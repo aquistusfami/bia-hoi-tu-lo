@@ -52,7 +52,7 @@ Không gắn cố định một bàn với một order và một hóa đơn. Ví
 | Giao dịch thanh toán | Một lần thu tiền theo một phương thức | 1 hóa đơn có nhiều giao dịch (thanh toán hỗn hợp) |
 | Ca làm việc | Khoảng thời gian làm việc của nhân viên | Độc lập với phiên: phiên có thể kéo qua nhiều ca |
 
-**Số lượng trên mỗi dòng món cần phân biệt:** đã gọi, đã gửi bếp/quầy, đã chuẩn bị, đã phục vụ, đã hủy, đã trả, tính tiền.
+**Số lượng trên mỗi dòng món cần phân biệt:** đã gọi, đã gửi bếp/quầy, đã chuẩn bị, đã phục vụ, đã hủy, đã trả, được miễn, tính tiền.
 
 **Đơn vị bán:** một món có nhiều đơn vị, mỗi đơn vị có giá và quy cách riêng. Ví dụ bia hơi bán theo cốc, ca, lít; bia chai theo chai, két; đồ ăn theo đĩa, suất; lẩu theo nồi.
 
