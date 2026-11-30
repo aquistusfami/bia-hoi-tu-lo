@@ -112,7 +112,7 @@ Trạng thái (chép từ sơ đồ trong doc; _nghiêng_ = ngoại lệ/tùy ch
 | --- | --- | --- |
 | Bàn | Trống → Có khách → **Chờ dọn** → Trống (dọn xong, NV16) | Ngừng sử dụng: trạng thái quản trị. Bàn chỉ về Trống sau khi dọn xong, không phải ngay khi thanh toán |
 | Đặt bàn | Đã đặt → Đã nhận khách | _Hủy / Không đến_. Lịch đặt tách khỏi trạng thái bàn hiện tại |
-| Phiên phục vụ | Đang phục vụ → Chờ thanh toán → Đã thanh toán → Đã đóng | Chờ thanh toán → Đang phục vụ khi gọi thêm sau tạm tính |
+| Phiên phục vụ | Đang phục vụ → Chờ thanh toán → Đã thanh toán → Đã đóng | Chờ thanh toán → Đang phục vụ khi gọi thêm sau tạm tính; Đã thanh toán → Đang phục vụ khi khách chưa rời mà gọi thêm (hóa đơn mới) |
 | Dòng món | Chưa gửi → Đã gửi → Đang làm → Sẵn sàng → Đã phục vụ | _Đã hủy_ (từ mọi trạng thái trước khi phục vụ); _Đã trả_ (sau Đã phục vụ) |
 | Hóa đơn | Mở → _Trả một phần_ → Đã thanh toán | _Đã điều chỉnh_ (NV29, quản ca duyệt) |
 
@@ -166,7 +166,7 @@ Không xóa lịch sử món đã gửi bếp hoặc đã phục vụ; mọi h�
 - Phương thức: tiền mặt, chuyển khoản/VietQR, thẻ (ghi nhận), khấu trừ cọc. Không có ghi nợ khách.
 - Không xác nhận chuyển khoản chỉ dựa vào ảnh chụp của khách.
 - Không cho hai thu ngân cùng thanh toán một hóa đơn.
-- Ngoại lệ phải xử lý: chuyển khoản chưa về, gọi thêm sau tạm tính, trả thiếu, trả thừa, ghi nhận trùng, khách không đồng ý hóa đơn.
+- Ngoại lệ phải xử lý: chuyển khoản chưa về, gọi thêm sau tạm tính, gọi thêm sau khi đã thanh toán (hóa đơn mới), trả thiếu, trả thừa, ghi nhận trùng, khách không đồng ý hóa đơn.
 
 ### Chuyển, ghép, tách bàn
 
@@ -176,7 +176,7 @@ Không xóa lịch sử món đã gửi bếp hoặc đã phục vụ; mọi h�
 
 ### Ca và bàn giao
 
-Bàn giao ca khi khách vẫn đang ngồi phải kèm: bàn đang phục vụ, order chờ làm, món đã làm chưa mang ra, khoản đã thu, tiền cọc, hóa đơn chưa trả, yêu cầu đổi/hủy chưa xử lý, chênh lệch tiền.
+Bàn giao ca khi khách vẫn đang ngồi phải kèm: bàn đang phục vụ, order chờ làm, món đã làm chưa mang ra, tiền cọc, hóa đơn chưa trả, yêu cầu đổi/hủy chưa xử lý; nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền.
 
 ### Kỹ thuật (để thiết kế hệ thống)
 
@@ -283,7 +283,7 @@ Cả nhóm chốt các điểm này trước khi viết Business Rules và vẽ 
 
 **Mới phát sinh (thuế, xem nhóm H ở tab** **[`02-quy-tac-nghiep-vu.md`](02-quy-tac-nghiep-vu.md)****):**
 
-- [ ] Giá niêm yết đã gồm thuế GTGT hay chưa (đề xuất: đã gồm)
+- [x] Giá niêm yết đã gồm thuế GTGT (đã chốt: đã gồm)
 - [ ] Quán tính thuế theo phương pháp khấu trừ hay tỷ lệ % doanh thu (đề xuất: khấu trừ khi demo, hệ thống hỗ trợ cả hai)
 - [ ] Đưa xuất dữ liệu hóa đơn điện tử lên tầng "Nên có" thay vì "Mở rộng", vì quán bia hơi vừa và lớn thường thuộc diện bắt buộc
 
@@ -326,7 +326,7 @@ Dùng 31 kịch bản dưới đây để thử đặc tả: tick khi quy trình
 - [ ] Khách gọi thêm sau khi nhận phiếu tạm tính
 - [ ] Chuyển khoản chưa thành công
 - [ ] Hai thu ngân thao tác trên cùng hóa đơn
-- [ ] Khách thanh toán xong nhưng chưa rời bàn
+- [ ] Khách thanh toán xong nhưng chưa rời bàn, gọi thêm vài cốc
 - [ ] Phát hiện sai hóa đơn sau khi thanh toán
 
 ### Vận hành
@@ -339,7 +339,7 @@ Dùng 31 kịch bản dưới đây để thử đặc tả: tick khi quy trình
 
 ### Bước tiếp theo
 
-1. Chốt 3 điểm thuế còn mở ở mục 9 (điểm 1–12 đã chốt).
+1. Chốt 2 điểm thuế còn mở ở mục 9 (điểm 1–12 và giá niêm yết gồm thuế đã chốt).
 2. Viết bộ Business Rules có mã cho từng nhóm A–H (đã xong, tab Quy tắc nghiệp vụ).
 3. Viết đặc tả từng nghiệp vụ: điều kiện bắt đầu/kết thúc, luồng chính, luồng thay thế, ngoại lệ, quy tắc áp dụng.
 4. Lập ma trận truy vết NV01–NV17 với nghiệp vụ của nhóm.

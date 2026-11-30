@@ -49,7 +49,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-B01 | Chỉ gọi món cho phiên đang phục vụ hoặc chờ thanh toán; gọi món khi phiên đang chờ thanh toán thì phiên quay về Đang phục vụ và phiếu tạm tính cũ hết hiệu lực. | NV04, NV09 | Ràng buộc |
+| BR-B01 | Chỉ gọi món cho phiên chưa đóng (Đang phục vụ, Chờ thanh toán, Đã thanh toán). Gọi món khi phiên Chờ thanh toán thì phiên quay về Đang phục vụ và phiếu tạm tính cũ hết hiệu lực. Gọi món khi phiên Đã thanh toán (khách chưa rời) thì phiên quay về Đang phục vụ, các dòng món mới thuộc một hóa đơn mới; hóa đơn đã thanh toán giữ nguyên (BR-E15). | NV04, NV09, NV14 | Ràng buộc |
 | BR-B02 | Mỗi dòng món phải có món, đơn vị bán, số lượng > 0; giá lấy theo đơn vị bán tại thời điểm gọi và không đổi khi bảng giá thay đổi sau đó. | NV04 | Ràng buộc |
 | BR-B03 | Không cho gọi món đang bị đánh dấu hết, hoặc gọi vượt số suất còn lại nếu món có giới hạn. | NV03, NV04 | Ràng buộc |
 | BR-B04 | Order chỉ được gửi sau khi nhân viên xác nhận đã đọc lại cho khách; trước khi gửi dòng món ở trạng thái Chưa gửi và sửa/xóa tự do. | NV04 | Ràng buộc |
@@ -74,7 +74,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-C06 | Mọi hủy, đổi, trả phải có lý do chọn từ danh sách (khách đổi ý, hết món, ghi nhầm, lỗi chất lượng, phục vụ nhầm, khác). | NV10, NV11 | Ràng buộc |
 | BR-C07 | Không xóa dòng món đã gửi; hủy chỉ đổi trạng thái và số lượng hủy, lịch sử giữ nguyên. | NV10 | Ràng buộc |
 | BR-C08 | Trả đồ đã phục vụ chỉ theo P07 (chai/lon nguyên nắp); quầy bia phải xác nhận đã nhận lại đúng số lượng mới ghi số đã trả. | NV26 | Phê duyệt |
-| BR-C09 | Phục vụ nhầm bàn: ghi phục vụ cho đúng phiên, dòng nhầm được thu hồi hoặc hủy với lý do "phục vụ nhầm". | NV11 | Ràng buộc |
+| BR-C09 | Phục vụ nhầm bàn: món mang nhầm không tính là đã phục vụ cho phiên đúng; bếp/quầy làm lại cho phiên đúng. Phần mang nhầm: chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; bàn nhận nhầm đã dùng và đồng ý trả thì chuyển phần đã dùng sang phiên của bàn đó để tính tiền; không đồng ý thì miễn tiền theo BR-C10 (quản ca duyệt). | NV11 | Ràng buộc |
 | BR-C10 | Món lỗi chất lượng được làm lại hoặc miễn tiền; miễn tiền cần quản ca duyệt và ghi vào số lượng được miễn. | NV11 | Phê duyệt |
 | BR-C11 | Chăm sóc bàn (thay đá, dọn rác, hỏi hài lòng) không tạo dòng món; đồ tính tiền (khăn lạnh, đá thêm nếu quán tính) phải gọi như món. | NV08 | Ràng buộc |
 
@@ -118,7 +118,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-E11 | Giao dịch chuyển khoản ở trạng thái Chờ xác nhận cho đến khi thu ngân thấy tiền về tài khoản quán; không dựa vào ảnh chụp của khách. Quá P08 chưa về thì báo quản ca. | NV14 | Ràng buộc |
 | BR-E12 | Một hóa đơn chỉ một thu ngân thao tác tại một thời điểm; giao dịch trùng mã bị chặn. | NV14 | Ràng buộc |
 | BR-E13 | Giảm giá trong P05 thu ngân tự áp; vượt P05 cần PIN quản ca. Mọi giảm giá ghi lý do. | NV28 | Phê duyệt |
-| BR-E14 | Khi mọi hóa đơn đã thanh toán, phiên sang Đã thanh toán nhưng bàn vẫn Có khách; phiên đóng và bàn sang Chờ dọn khi nhân viên xác nhận khách đã rời (NV15). | NV14, NV15 | Kích hoạt |
+| BR-E14 | Khi mọi hóa đơn đã thanh toán, phiên sang Đã thanh toán nhưng bàn vẫn Có khách; phiên đóng và bàn sang Chờ dọn khi nhân viên xác nhận khách đã rời (NV15). Khách gọi thêm trước khi rời thì xử lý theo BR-B01. | NV14, NV15 | Kích hoạt |
 | BR-E15 | Hóa đơn đã thanh toán không sửa; sai sót xử lý bằng chứng từ điều chỉnh liên kết hóa đơn gốc, quản ca duyệt; hoàn tiền qua phương thức gốc khi có thể. | NV29 | Phê duyệt |
 | BR-E16 | Không ghi nợ: phiên không đóng khi còn số phải trả > 0; khách bỏ về không trả thì quản ca ghi nhận sự cố và đóng phiên với khoản thất thu. | NV14, NV11 | Phê duyệt |
 
@@ -130,7 +130,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. | NV01, NV17 | Kích hoạt |
 | BR-F03 | Ca và phiên độc lập: kết thúc ca không đóng phiên, không đổi order hay hóa đơn. | NV17 | Ràng buộc |
 | BR-F04 | Nhân viên phục vụ còn phiên đang mở chỉ kết thúc ca khi đã bàn giao cho người nhận hoặc quản ca. | NV17 | Ràng buộc |
-| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
+| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý; nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
 | BR-F06 | Chốt ca thu ngân: hệ thống tính số thu theo từng phương thức; thu ngân nhập tiền mặt thực đếm; chênh lệch = thực đếm − sổ sách. | NV30 | Tính toán |
 | BR-F07 | Mọi chênh lệch ≠ 0 đều ghi nhận; vượt P09 phải lập biên bản có giải trình và quản ca xác nhận. | NV30 | Phê duyệt |
 | BR-F08 | Báo cáo chốt ca kèm danh sách hủy món, giảm giá, miễn tiền, hoàn tiền trong ca, giao dịch chuyển khoản còn Chờ xác nhận. | NV30 | Kích hoạt |
