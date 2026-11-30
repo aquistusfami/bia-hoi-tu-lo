@@ -1,6 +1,6 @@
 # Quy tắc nghiệp vụ (Business Rules)
 
-Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh mục nghiệp vụ, thêm nhóm G cho phân quyền và hệ thống. Mỗi quy tắc có mã để truy vết tới đặc tả nghiệp vụ, biểu đồ và kiểm thử.
+Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh mục nghiệp vụ, thêm nhóm G cho phân quyền và hệ thống, nhóm H cho thuế và hóa đơn. Mỗi quy tắc có mã để truy vết tới đặc tả nghiệp vụ, biểu đồ và kiểm thử.
 
 ## Quy ước và tham số
 

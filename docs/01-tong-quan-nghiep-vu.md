@@ -34,7 +34,7 @@ Có 6 vai trò con người. Quán nhỏ có thể để một người kiêm nh
 
 - Lễ tân không là tác nhân riêng: quyền nhận đặt bàn cấp cho phục vụ hoặc thu ngân.
 - Trong UML, hệ thống POS là chính hệ thống nhóm xây dựng nên không phải actor. Khách là tác nhân nghiệp vụ, có làn riêng trong biểu đồ hoạt động. Đặt bàn, gọi món, kiểm đồ, thanh toán đều do nhân viên ghi nhận, nên khách không là tác nhân của các use case đó. Khách chỉ là tác nhân hệ thống của một use case: theo dõi order tại bàn bằng QR (NV31, BR-B12). Gọi món qua QR vẫn thuộc tầng Mở rộng.
-- Ma trận phân quyền chi tiết còn phải làm lại (bản trước bị mất ký hiệu khi dán).
+- Ma trận phân quyền chi tiết cho 6 vai trò nằm ở tab Quy tắc nghiệp vụ, nhóm G.
 
 ## 3. Khái niệm cốt lõi
 
@@ -102,7 +102,7 @@ Gồm 31 nghiệp vụ chia 6 nhóm: NV01–NV17 của thầy giữ nguyên mã,
 | NV30 | Chốt ca thu ngân, đối soát tiền | Thu ngân, quản ca | F | Bổ sung | Đối chiếu theo từng phương thức, tiền cọc, đơn hủy, giảm giá; quản ca xác nhận chênh lệch |
 | NV31 | Theo dõi order tại bàn | Khách hàng | B | Bổ sung | Khách quét QR của phiên để xem món đang làm, sẵn sàng, đã phục vụ; chỉ xem, không gọi món; QR theo phiên (BR-B12) |
 
-Mã NV18–NV31 và cách chia nhóm là đề xuất, cần nhóm chốt (mục 9).
+Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 
 ## 6. Vòng đời trạng thái
 
@@ -120,7 +120,7 @@ Trạng thái (chép từ sơ đồ trong doc; _nghiêng_ = ngoại lệ/tùy ch
 
 ## 7. Quy tắc nghiệp vụ chính
 
-Các quy tắc dưới đây là bản khởi đầu. Bước tiếp theo là viết đầy đủ bộ Business Rules có mã (BR01, BR02...) trước khi vẽ UML.
+Các quy tắc dưới đây là bản tóm tắt.
 
 Bộ quy tắc đầy đủ có mã (BR) nằm ở tab [`02-quy-tac-nghiep-vu.md`](02-quy-tac-nghiep-vu.md).
 
@@ -186,12 +186,12 @@ Bàn giao ca khi khách vẫn đang ngồi phải kèm: bàn đang phục vụ, 
 
 ## 8. Phân tầng phạm vi
 
-Phần phân tích đặc tả đủ 30 nghiệp vụ. Phần cài đặt chia ba tầng để vừa sức nhóm 5 người trước hạn tháng 12. Việc xếp tầng dưới đây là đề xuất, cần nhóm chốt.
+Phần phân tích đặc tả đủ 31 nghiệp vụ. Phần cài đặt chia ba tầng để vừa sức nhóm 5 người trước hạn tháng 12. Việc xếp tầng dưới đây đã chốt (mục 9, điểm 10).
 
 | Tầng | Nghiệp vụ / chức năng |
 | --- | --- |
-| 1. Bắt buộc cài đặt | Nhận ca, sơ đồ bàn và trạng thái bàn, đón khách mở phiên, gọi món và gọi thêm, gửi bếp/quầy, bếp/quầy cập nhật trạng thái món, báo hết món, phục vụ, đổi/hủy món, chuyển bàn, kiểm đồ và tạm tính, thanh toán tiền mặt/chuyển khoản, dọn bàn, bàn giao ca, nhật ký thao tác, phân quyền theo vai trò |
-| 2. Nên có | Đặt bàn đầy đủ (đổi, hủy, không đến), ghép bàn, tách hóa đơn, thanh toán hỗn hợp và một phần, giảm giá có phê duyệt, chốt ca thu ngân, cập nhật thời gian thực, chống order trùng, theo dõi order tại bàn qua QR (NV31, làm sau ghép bàn) |
+| 1. Bắt buộc cài đặt | Nhận ca, sơ đồ bàn và trạng thái bàn, đón khách mở phiên, gọi món và gọi thêm, gửi bếp/quầy, bếp/quầy cập nhật trạng thái món, báo hết món, phục vụ, đổi/hủy món, chuyển bàn, kiểm đồ và tạm tính, thanh toán tiền mặt/chuyển khoản, dọn bàn, bàn giao ca, nhật ký thao tác, phân quyền theo vai trò, cập nhật thời gian thực cho bếp/quầy (WebSocket), chống order trùng (BR-B06) |
+| 2. Nên có | Đặt bàn đầy đủ (đổi, hủy, không đến), ghép bàn, tách hóa đơn, thanh toán hỗn hợp và một phần, giảm giá có phê duyệt, chốt ca thu ngân, theo dõi order tại bàn qua QR (NV31). Thứ tự cài đặt: đặt bàn cơ bản → tách hóa đơn theo món → thanh toán hỗn hợp → ghép bàn → QR (NV31); các mục còn lại làm nếu còn giờ |
 | 3. Mở rộng | Tách phiên, đặt cọc và khấu trừ cọc, hoàn tiền sau thanh toán, giới hạn số suất, QR khách tự gọi món, tích hợp hóa đơn điện tử, vận hành khi mất mạng |
 | Ngoài phạm vi | Nhập hàng, quản lý kho, nhà cung cấp, lương, kế toán, giao hàng, chuỗi chi nhánh, ghi nợ khách |
 
@@ -269,7 +269,7 @@ Cả nhóm chốt các điểm này trước khi viết Business Rules và vẽ 
 | # | Vấn đề | Đề xuất hiện tại | Trạng thái |
 | --- | --- | --- | --- |
 | 1 | Kiến trúc và công nghệ (bảo mật dữ liệu khách, tiện lợi, dễ quản lý và bảo trì) | Xem phần Kiến trúc đề xuất ở mục 8; nhóm xem lại và đối chiếu yêu cầu cài đặt của thầy | Đã chốt |
-| 2 | Cách đánh số và chia nhóm nghiệp vụ | Giữ NV01–NV17, bổ sung NV18–NV30, cột nhóm A–F | Đã chốt |
+| 2 | Cách đánh số và chia nhóm nghiệp vụ | Giữ NV01–NV17, bổ sung NV18–NV31, cột nhóm A–F | Đã chốt |
 | 3 | Mô hình Bàn – Phiên – Order – Hóa đơn | Dùng mô hình tách rời ở mục 3 | Đã chốt |
 | 4 | Đơn vị bán và chính sách trả bia (theo chai hay theo két) | Nhiều đơn vị mỗi món; trả chai nguyên vẹn; két giá riêng theo chính sách riêng | Đã chốt |
 | 5 | Phạm vi thanh toán (tách bill 3 kiểu, trả một phần, hỗn hợp, đặt cọc, hoàn tiền) | Đặc tả đủ; cài đặt theo tầng ở mục 8 | Đã chốt |
@@ -339,8 +339,8 @@ Dùng 31 kịch bản dưới đây để thử đặc tả: tick khi quy trình
 
 ### Bước tiếp theo
 
-1. Chốt các điểm ở mục 9, ưu tiên điểm 1–5.
-2. Viết bộ Business Rules có mã cho từng nhóm A–F.
+1. Chốt 3 điểm thuế còn mở ở mục 9 (điểm 1–12 đã chốt).
+2. Viết bộ Business Rules có mã cho từng nhóm A–H (đã xong, tab Quy tắc nghiệp vụ).
 3. Viết đặc tả từng nghiệp vụ: điều kiện bắt đầu/kết thúc, luồng chính, luồng thay thế, ngoại lệ, quy tắc áp dụng.
 4. Lập ma trận truy vết NV01–NV17 với nghiệp vụ của nhóm.
 5. Vẽ biểu đồ trạng thái, rồi biểu đồ hoạt động, use case, ERD.
