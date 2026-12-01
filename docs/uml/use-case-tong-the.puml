@@ -1,0 +1,156 @@
+@startuml use-case-tong-the
+' Biểu đồ use case tổng thể (việc 2).
+' Nguồn: docs/01-tong-quan-nghiep-vu.md, mục 2 (tác nhân) và mục 5 (danh sách use case, quan hệ).
+' Danh sách use case đổi thì sửa file này cùng lúc.
+' Bố cục: gói A–D cột trái, E–H cột phải. "---" chỉ kéo dài cạnh qua một cột, nghĩa vẫn là liên kết thường.
+left to right direction
+skinparam shadowing false
+skinparam ArrowColor black
+skinparam ActorBorderColor black
+skinparam ActorBackgroundColor white
+skinparam UsecaseBorderColor black
+skinparam UsecaseBackgroundColor white
+skinparam PackageBorderColor #555555
+skinparam RectangleBorderColor black
+skinparam LegendBackgroundColor white
+
+actor "Khách hàng" as KH
+actor "Nhân viên phục vụ" as PV
+actor "Nhân viên bếp" as BEP
+actor "Nhân viên quầy bia" as QB
+actor "//Nhân viên//" as NV
+actor "Thu ngân" as TN
+actor "Quản lý / quản ca" as QL
+
+rectangle "Hệ thống quản lý phục vụ bàn – Bia hơi Tự Lo" {
+  package "A. Đặt bàn và đón khách" {
+    usecase "UC-A01\nTiếp nhận đặt bàn" as A01 #E8E8E8
+    usecase "UC-A02\nThay đổi, hủy đặt bàn" as A02 #E8E8E8
+    usecase "UC-A03\nXử lý khách đặt\nđến muộn, không đến" as A03 #E8E8E8
+    usecase "UC-A04 ★\nĐón khách, mở phiên" as A04
+  }
+  package "B. Gọi món và điều phối" {
+    usecase "UC-B01 ★\nGọi món, gọi thêm,\ngửi bếp/quầy" as B01
+    usecase "UC-B02 ★\nChế biến, cập nhật\ntrạng thái món" as B02
+    usecase "UC-B03\nBáo hết món" as B03
+    usecase "UC-B04\nTheo dõi khu vực\nvà món sẵn sàng" as B04
+    usecase "UC-B05\nTheo dõi order\ntại bàn qua QR" as B05 #E8E8E8
+  }
+  package "C. Phục vụ và điều chỉnh" {
+    usecase "UC-C01 ★\nPhục vụ món" as C01
+    usecase "UC-C02 ★\nĐổi, hủy món,\nxử lý sự cố món\n--\nĐiểm mở rộng:\nhủy món đã làm (BR-C04),\nmiễn tiền (BR-C10)" as C02
+  }
+  package "D. Thay đổi bàn" {
+    usecase "UC-D01 ★\nChuyển bàn" as D01
+    usecase "UC-D02\nGhép bàn, gộp phiên" as D02 #E8E8E8
+    usecase "UC-D03\nTách phiên" as D03 #line.dashed
+  }
+  package "E. Thanh toán" {
+    usecase "UC-E01 ★\nKiểm đồ, lập tạm tính" as E01
+    usecase "UC-E02 ★\nThanh toán" as E02
+    usecase "UC-E03\nTách hóa đơn" as E03 #E8E8E8
+    usecase "UC-E04\nÁp dụng giảm giá\n--\nĐiểm mở rộng:\ngiảm giá vượt P05" as E04 #E8E8E8
+    usecase "UC-E05\nĐiều chỉnh, hoàn tiền\nsau thanh toán\n--\nĐiểm mở rộng:\nlập chứng từ điều chỉnh (BR-E15)" as E05 #line.dashed
+  }
+  package "F. Ca và bàn giao" {
+    usecase "UC-F01\nNhận ca, nhận khu vực" as F01
+    usecase "UC-F02 ★\nBàn giao, kết thúc ca" as F02
+    usecase "UC-F03\nChốt ca thu ngân,\nđối soát tiền" as F03 #E8E8E8
+    usecase "UC-F04\nKết thúc phiên" as F04
+    usecase "UC-F05\nDọn bàn" as F05
+  }
+  package "G. Phân quyền, bảo mật, nhật ký" {
+    usecase "UC-G01\nĐăng nhập bằng\ntài khoản hoặc PIN" as G01
+    usecase "UC-G02\nQuản lý tài khoản, vai trò" as G02
+    usecase "UC-G03\nQuản lý danh mục\nvà tham số" as G03
+    usecase "UC-G04\nPhê duyệt bằng\nPIN quản ca" as G04
+    usecase "UC-G05\nXem nhật ký thao tác" as G05
+  }
+  package "H. Thuế và hóa đơn" {
+    usecase "UC-H01\nQuản lý thuế suất theo nhóm món,\nxem doanh thu theo nhóm thuế" as H01
+  }
+}
+
+' Tác nhân bên trái
+KH -- B05
+PV -- A01
+PV -- A02
+PV -- A03
+PV -- A04
+PV -- B01
+PV -- B04
+PV -- C01
+PV -- C02
+PV -- D01
+PV -- D02
+PV -- D03
+PV --- E01
+PV --- F01
+PV --- F02
+PV --- F04
+PV --- F05
+BEP -- B02
+BEP -- B03
+BEP -- C02
+QB -- B02
+QB -- B03
+QB -- C02
+QB --- E01
+
+' Tác nhân bên phải
+A01 --- TN
+A02 --- TN
+D01 --- TN
+D02 --- TN
+D03 --- TN
+E01 -- TN
+E02 -- TN
+E03 -- TN
+E04 -- TN
+E05 -- TN
+F03 -- TN
+A03 --- QL
+C02 --- QL
+E04 -- QL
+E05 -- QL
+F01 -- QL
+F02 -- QL
+F03 -- QL
+G02 -- QL
+G03 -- QL
+G04 -- QL
+G05 -- QL
+H01 -- QL
+
+' Mọi nhân viên đăng nhập (UC-G01); khách không đăng nhập
+PV --|> NV
+BEP --|> NV
+QB --|> NV
+NV <|-- TN
+NV <|-- QL
+NV -- G01
+
+' Quản ca duyệt ngoại lệ; ghi riêng người duyệt và người thực hiện (BR-G04)
+C02 <.. G04 : <<extend>>
+G04 .> E04 : <<extend>>
+G04 .> E05 : <<extend>>
+
+' Cạnh ẩn chỉ giữ bố cục hai cột và vị trí tác nhân; thứ tự gói trong cột do Graphviz tự xếp
+B01 -[hidden]> A01
+C01 -[hidden]> B01
+D01 -[hidden]> C01
+F01 -[hidden]> E01
+G01 -[hidden]> F01
+H01 -[hidden]> G01
+PV -[hidden]> QB
+QB -[hidden]> BEP
+BEP -[hidden]> KH
+QL -[hidden]> TN
+
+legend right
+  ★ use case chính: vẽ đủ biểu đồ phân tích, thiết kế (việc 6–7)
+  <back:#FFFFFF> Nền trắng </back> tầng Bắt buộc · <back:#E8E8E8> nền xám </back> tầng Nên có · viền nét đứt: tầng Mở rộng, chỉ đặc tả
+  //Nhân viên//: tác nhân trừu tượng. Đăng nhập là tiền điều kiện của mọi use case nhân viên, không vẽ «include»
+  NV08 Chăm sóc bàn làm tay, không ghi vào hệ thống nên không có use case (BR-C11)
+endlegend
+@enduml
