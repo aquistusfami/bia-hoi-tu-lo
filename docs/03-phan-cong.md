@@ -66,7 +66,7 @@ Tiến độ thật cập nhật trên doc / GitHub Projects; bảng dưới là
 - **GitHub:** mỗi việc là một issue trên GitHub Projects; mỗi chức năng một nhánh `feature/<tên>`; merge vào `main` qua pull request, ít nhất một người khác review.
 - **Review chéo theo cặp** vì phần việc phụ thuộc nhau: TV2 ↔ TV3 (phiên và order), TV4 ↔ TV5 (dòng món và tính tiền), TV1 review các thay đổi chạm kiến trúc hoặc CSDL chung.
 - **Đổi mô hình chung** (lớp miền, bảng CSDL, giao diện module) phải báo cả nhóm và để TV5 hoặc TV1 cập nhật, không ai tự sửa một mình.
-- **Biểu đồ:** vẽ bằng PlantUML, file `.puml` lưu trong thư mục `docs/` của repo; cùng quy ước đặt tên và màu swimlane như mẫu NV05.
+- **Biểu đồ:** vẽ bằng PlantUML, file `.puml` lưu trong thư mục `docs/uml/` của repo; cùng quy ước đặt tên và màu swimlane như mẫu NV05.
 - **Báo cáo:** mỗi người viết phần nhóm nghiệp vụ của mình theo mẫu tài liệu Đăng nhập (đặc tả → phân tích → thiết kế → mã → kiểm thử); TV1 ghép và thống nhất.
 - **Trễ việc:** đổi trạng thái sang "Trễ" và báo ngay trong nhóm, không để tới buổi họp; hai mốc kiểm tra quan trọng nhất là 06/12 (thiết kế xong) và 10/12 (demo nội bộ chạy được); trễ mốc nào thì cắt bớt mục "Nên có" ngay, không lấn vào thời gian dự phòng.
 

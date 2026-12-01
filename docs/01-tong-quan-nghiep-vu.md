@@ -1,6 +1,6 @@
 # Tổng quan nghiệp vụ – Hệ thống quản lý phục vụ bàn nhà hàng bia hơi
 
-Cập nhật: 26/11/2026
+Cập nhật: 01/12/2026
 
 ## 1. Đề bài và phạm vi
 
@@ -104,6 +104,51 @@ Gồm 31 nghiệp vụ chia 6 nhóm: NV01–NV17 của thầy giữ nguyên mã,
 
 Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 
+### Danh sách use case và ma trận NV → UC
+
+Đề xuất cho việc 1 (tab Phân công); nhóm chốt rồi mới tách việc. Một use case là một mục tiêu trọn vẹn của tác nhân khi dùng hệ thống, nên một use case có thể gom nhiều nghiệp vụ. ★ là use case chính, vẽ đủ biểu đồ (việc 6–7); các use case còn lại chỉ cần đặc tả ngắn. Cột Tầng theo mục 8.
+
+| Mã | Use case | Tác nhân chính | NV | Tầng | Phụ trách |
+| --- | --- | --- | --- | --- | --- |
+| UC-A01 | Tiếp nhận đặt bàn | Phục vụ, thu ngân | NV18 | Nên có, ưu tiên 1 | TV2 |
+| UC-A02 | Thay đổi, hủy đặt bàn | Phục vụ, thu ngân | NV19 | Nên có | TV2 |
+| UC-A03 | Xử lý khách đặt đến muộn, không đến | Phục vụ, quản ca | NV20 | Nên có | TV2 |
+| UC-A04 ★ | Đón khách, mở phiên | Phục vụ | NV02 | Bắt buộc | TV2 |
+| UC-B01 ★ | Gọi món, gọi thêm, gửi bếp/quầy | Phục vụ | NV03, NV04, NV05, NV09 | Bắt buộc | TV3 |
+| UC-B02 ★ | Chế biến, cập nhật trạng thái món | Bếp, quầy bia | NV21 | Bắt buộc | TV3 |
+| UC-B03 | Báo hết món | Bếp, quầy bia | NV22, NV06 | Bắt buộc | TV3 |
+| UC-B04 | Theo dõi khu vực và món sẵn sàng | Phục vụ | NV12 | Bắt buộc | TV3 (màn hình sơ đồ bàn: TV2) |
+| UC-B05 | Theo dõi order tại bàn qua QR | Khách hàng | NV31 | Nên có, ưu tiên 5 | TV3 |
+| UC-C01 ★ | Phục vụ món | Phục vụ | NV07 | Bắt buộc | TV5 |
+| UC-C02 ★ | Đổi, hủy món, xử lý sự cố món | Phục vụ, bếp/quầy, quản ca | NV06, NV10, NV11 | Bắt buộc | TV5 |
+| UC-D01 ★ | Chuyển bàn | Phục vụ, thu ngân | NV23 | Bắt buộc | TV2 |
+| UC-D02 | Ghép bàn, gộp phiên | Phục vụ, thu ngân | NV24 | Nên có, ưu tiên 4 | TV2 |
+| UC-D03 | Tách phiên | Phục vụ, thu ngân | NV25 | Mở rộng (chỉ đặc tả) | TV2 |
+| UC-E01 ★ | Kiểm đồ, lập tạm tính | Phục vụ, quầy bia, thu ngân | NV13, NV26 | Bắt buộc | TV4 |
+| UC-E02 ★ | Thanh toán | Thu ngân | NV14 | Bắt buộc với tiền mặt, chuyển khoản; hỗn hợp: Nên có, ưu tiên 3; một phần: Nên có | TV4 |
+| UC-E03 | Tách hóa đơn | Thu ngân | NV27 | Nên có, ưu tiên 2 (theo món) | TV4 |
+| UC-E04 | Áp dụng giảm giá | Thu ngân, quản ca | NV28 | Nên có | TV4 |
+| UC-E05 | Điều chỉnh, hoàn tiền sau thanh toán | Thu ngân, quản ca | NV29 | Mở rộng (chỉ đặc tả) | TV4 |
+| UC-F01 | Nhận ca, nhận khu vực | Phục vụ, quản ca | NV01 | Bắt buộc | TV1 |
+| UC-F02 ★ | Bàn giao, kết thúc ca | Phục vụ, quản ca | NV17 | Bắt buộc | TV1 |
+| UC-F03 | Chốt ca thu ngân, đối soát tiền | Thu ngân, quản ca | NV30 | Nên có | TV1 |
+| UC-F04 | Kết thúc phiên | Phục vụ | NV15 | Bắt buộc | TV2 |
+| UC-F05 | Dọn bàn | Phục vụ | NV16 | Bắt buộc | TV2 |
+| UC-G01 | Đăng nhập bằng tài khoản hoặc PIN | Mọi nhân viên | – | Bắt buộc (đã có mẫu) | TV1 |
+| UC-G02 | Quản lý tài khoản, vai trò | Quản lý | – | Bắt buộc | TV1 |
+| UC-G03 | Quản lý danh mục và tham số | Quản lý | – | Bắt buộc | TV2 (khu vực, bàn), TV3 (thực đơn, đơn vị bán), TV1 (ca, tham số P) |
+| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV28, NV29 | Bắt buộc | TV1 |
+| UC-G05 | Xem nhật ký thao tác | Quản ca | – | Bắt buộc | TV1 |
+| UC-H01 | Quản lý thuế suất theo nhóm món, xem doanh thu theo nhóm thuế | Quản lý | – (nhóm H) | Bắt buộc | TV4 |
+
+**Quan hệ giữa các use case** (dùng cho biểu đồ use case tổng thể, việc 2):
+
+- UC-G04 «extend» UC-C02 (hủy món từ Sẵn sàng trở đi, miễn tiền), UC-E04 (giảm giá vượt P05) và UC-E05; ghi riêng người duyệt và người thực hiện (BR-G04).
+- Đăng nhập là tiền điều kiện của mọi use case nhân viên, không vẽ «include» tới từng use case.
+- Khách hàng chỉ là tác nhân của UC-B05; các việc khác của khách do nhân viên ghi nhận (mục 2).
+- Không thành use case riêng: NV03 Tư vấn món nằm trong UC-B01 (thực đơn chỉ hiện món còn phục vụ được); NV08 Chăm sóc bàn làm tay, không ghi vào hệ thống (BR-C11).
+- Đủ 31 nghiệp vụ: 30 nghiệp vụ thuộc ít nhất một use case, riêng NV08 không có use case như trên.
+
 ## 6. Vòng đời trạng thái
 
 Trạng thái (chép từ sơ đồ trong doc; _nghiêng_ = ngoại lệ/tùy chọn):
@@ -137,7 +182,7 @@ Bộ quy tắc đầy đủ có mã (BR) nằm ở tab [`02-quy-tac-nghiep-vu.md
 | --- | --- |
 | Chưa gửi bếp/quầy | Phục vụ được sửa hoặc xóa |
 | Đã gửi, chưa làm | Gửi yêu cầu hủy tới bếp/quầy |
-| Đang làm | Bếp/quầy xác nhận có dừng được không |
+| Đang làm | Bếp/quầy xác nhận có dừng được không; không dừng được mà khách vẫn hủy thì xử lý như món đã làm xong |
 | Đã làm xong | Quản ca quyết định |
 | Đã phục vụ, chưa dùng | Được trả nếu chính sách quán cho phép |
 | Đã dùng | Không trả thông thường |
@@ -190,7 +235,7 @@ Phần phân tích đặc tả đủ 31 nghiệp vụ. Phần cài đặt chia b
 
 | Tầng | Nghiệp vụ / chức năng |
 | --- | --- |
-| 1. Bắt buộc cài đặt | Nhận ca, sơ đồ bàn và trạng thái bàn, đón khách mở phiên, gọi món và gọi thêm, gửi bếp/quầy, bếp/quầy cập nhật trạng thái món, báo hết món, phục vụ, đổi/hủy món, chuyển bàn, kiểm đồ và tạm tính, thanh toán tiền mặt/chuyển khoản, dọn bàn, bàn giao ca, nhật ký thao tác, phân quyền theo vai trò, cập nhật thời gian thực cho bếp/quầy (WebSocket), chống order trùng (BR-B06) |
+| 1. Bắt buộc cài đặt | Nhận ca, sơ đồ bàn và trạng thái bàn, đón khách mở phiên, gọi món và gọi thêm, gửi bếp/quầy, bếp/quầy cập nhật trạng thái món, báo hết món, phục vụ, đổi/hủy món, chuyển bàn, kiểm đồ và tạm tính, thanh toán tiền mặt/chuyển khoản, dọn bàn, bàn giao ca, nhật ký thao tác, phân quyền theo vai trò, cập nhật thời gian thực cho bếp/quầy (WebSocket), chống order trùng (BR-B06), thuế GTGT theo nhóm món có ngày hiệu lực: tách thuế trên hóa đơn theo phương pháp khấu trừ, báo cáo doanh thu theo nhóm thuế (nhóm H) |
 | 2. Nên có | Đặt bàn đầy đủ (đổi, hủy, không đến), ghép bàn, tách hóa đơn, thanh toán hỗn hợp và một phần, giảm giá có phê duyệt, chốt ca thu ngân, theo dõi order tại bàn qua QR (NV31). Thứ tự cài đặt: đặt bàn cơ bản → tách hóa đơn theo món → thanh toán hỗn hợp → ghép bàn → QR (NV31); các mục còn lại làm nếu còn giờ |
 | 3. Mở rộng | Tách phiên, đặt cọc và khấu trừ cọc, hoàn tiền sau thanh toán, giới hạn số suất, QR khách tự gọi món, tích hợp hóa đơn điện tử, vận hành khi mất mạng |
 | Ngoài phạm vi | Nhập hàng, quản lý kho, nhà cung cấp, lương, kế toán, giao hàng, chuỗi chi nhánh, ghi nợ khách |
@@ -224,7 +269,7 @@ Mọi yêu cầu từ thiết bị đi qua lớp xác thực, phân quyền và 
 - **Mã hóa:** HTTPS cho mọi kết nối; mã hóa cột số điện thoại trong CSDL; file sao lưu được mã hóa.
 - **Không lưu dữ liệu thanh toán nhạy cảm:** không lưu số thẻ hay tài khoản khách, chỉ lưu phương thức, số tiền, mã giao dịch.
 - **Thời hạn lưu:** thông tin liên hệ của lượt đặt bàn được xóa hoặc ẩn danh sau một thời hạn do quán quy định (đề xuất 90 ngày); số liệu doanh thu vẫn giữ.
-- **Tuân thủ:** đối chiếu quy định hiện hành về bảo vệ dữ liệu cá nhân tại Việt Nam (nhóm cần tra văn bản cụ thể khi viết báo cáo).
+- **Tuân thủ:** đối chiếu Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP, cùng có hiệu lực từ 01/01/2026 ([luật](https://chinhphu.vn/?pageid=27160&docid=214590&classid=1&typegroupid=3), [nghị định](https://vanban.chinhphu.vn/?pageid=27160&docid=216387)); khi nhận đặt bàn, báo khách số điện thoại chỉ dùng để liên hệ về lượt đặt và được xóa theo thời hạn lưu ở trên.
 
 **Bảo mật truy cập và chống gian lận**
 
@@ -248,6 +293,22 @@ Mọi yêu cầu từ thiết bị đi qua lớp xác thực, phân quyền và 
 - Tham số chính sách quán (thời gian giữ bàn, ngưỡng giảm giá, chính sách trả bia) lưu trong bảng cấu hình, quản lý sửa được, không phải sửa mã.
 - Ghi log và kiểm tra tình trạng (health check); sao lưu tự động và có hướng dẫn khôi phục.
 
+**Chỉ tiêu phi chức năng (đo được, dùng khi nghiệm thu)**
+
+Giả định tải để thiết kế và kiểm thử: quán 100 bàn, 40 thiết bị đăng nhập cùng lúc, giờ cao điểm 600 lượt gửi order mỗi giờ. Các số này cần xác nhận khi phỏng vấn quán (mục 9).
+
+| Mã | Chỉ tiêu | Cách kiểm |
+| --- | --- | --- |
+| NFR01 | Order gửi đi hiện trên màn hình bếp/quầy trong ≤ 2 giây ở 95% lượt gửi, với tải giả định | Script gửi order tự động; so giờ máy chủ lúc nhận order và lúc đẩy qua WebSocket |
+| NFR02 | Thao tác thường (mở bàn, thêm món, đổi trạng thái món) phản hồi ≤ 1 giây | Đo trên điện thoại tầm trung qua Wi-Fi của quán |
+| NFR03 | Gọi một món ≤ 3 chạm trước bước xác nhận đọc lại; gọi lại một dòng bia đã gọi chỉ cần 1 chạm cộng xác nhận (BR-B04) | Đếm số chạm theo kịch bản 8 ở mục 10 |
+| NFR04 | Mất Wi-Fi: ứng dụng tự kết nối lại trong ≤ 10 giây; order gửi lại không bị trùng (BR-B06); màn hình bếp/quầy tải lại đủ phiếu đang chờ | Tắt Wi-Fi của thiết bị giữa lúc gửi order |
+| NFR05 | Máy chủ khởi động lại thì chạy lại trong ≤ 3 phút, không mất order đã gửi hay giao dịch đã ghi | Tắt container giữa buổi demo rồi chạy lại |
+| NFR06 | Mọi quy tắc tính tiền và thuế (BR-E03, BR-E06, BR-E07, BR-H03, BR-H06) có kiểm thử tự động và đều đạt | Chạy bộ kiểm thử tự động trước khi merge |
+| NFR07 | Chạy trên trình duyệt của điện thoại Android/iOS, tablet bếp/quầy và laptop thu ngân; không cài ứng dụng | Thử trên 3 loại thiết bị |
+| NFR08 | Nhân viên mới làm được luồng mở bàn → gọi món → phục vụ sau ≤ 15 phút hướng dẫn | Thử với 2 người ngoài nhóm |
+| NFR09 | Chữ ≥ 16px, nút bấm ≥ 44px; trạng thái bàn và món phân biệt bằng cả màu và chữ, đọc được trong quán tối và ồn | Kiểm từng màn hình theo danh sách này |
+
 **Vị trí máy chủ (đã chọn): đặt tại quán, trong mạng nội bộ.** Hệ thống vẫn chạy khi mất internet, demo không phụ thuộc mạng ngoài, và dữ liệu khách nằm tại quán. Đổi lại, quán phải tự lo máy chủ và sao lưu, nên thiết kế cần thêm:
 
 - **Mạng:** Wi-Fi riêng cho thiết bị nhân viên, tách khỏi Wi-Fi của khách.
@@ -256,11 +317,20 @@ Mọi yêu cầu từ thiết bị đi qua lớp xác thực, phân quyền và 
 - **Điện:** nên có bộ lưu điện (UPS) cho máy chủ và bộ phát Wi-Fi.
 - **Truy cập từ xa** cho chủ quán: ngoài phạm vi; nếu cần sau này thì dùng VPN, không mở cổng ra internet.
 
+**Khi hệ thống gặp sự cố** (máy chủ đặt tại quán là điểm hỏng duy nhất, nên quán cần quy trình làm tay; quy trình dưới đây chỉ dùng chức năng sẵn có, chế độ chạy khi mất mạng vẫn thuộc tầng Mở rộng):
+
+1. **Một thiết bị mất Wi-Fi:** đổi sang thiết bị khác, đăng nhập bằng PIN; order đã bấm gửi tự gửi lại khi có mạng, không tạo order trùng (BR-B06).
+2. **Máy chủ hoặc mạng nội bộ dừng quá 5 phút:** quản ca cho chuyển sang phiếu order giấy in sẵn (bàn, món, đơn vị, số lượng, giờ, người ghi); bếp/quầy làm theo phiếu; thu ngân tính tiền theo bảng giá in sẵn.
+3. **Hệ thống chạy lại:** các phiên mở trước sự cố vẫn còn trong CSDL. Phục vụ nhập bù phiếu giấy vào đúng phiên trước khi lập tạm tính, ghi chú "nhập bù"; bếp/quầy chuyển ngay các dòng này tới Sẵn sàng, phục vụ xác nhận đã phục vụ. Phiên đã thu tiền bằng giấy thì thu ngân ghi giao dịch theo phiếu thu rồi kết thúc phiên.
+4. **Phiên mở và đóng trọn trong lúc dừng:** không nhập lại; giữ phiếu giấy và phiếu thu, thu ngân ghi vào biên bản chốt ca để quản ca đối chiếu chênh lệch (BR-F07).
+5. **Mất điện:** bộ lưu điện cho máy chủ và bộ phát Wi-Fi cần giữ được ít nhất 15 phút, đủ để chuyển sang phiếu giấy và tắt máy chủ an toàn.
+6. **Hỏng hẳn máy chủ:** khôi phục bản sao lưu gần nhất sang máy khác theo hướng dẫn khôi phục (BR-G11). Dữ liệu sau bản sao lưu đó bị mất; các phiên đang phục vụ lập lại từ phiếu bếp/quầy và hóa đơn đã in.
+
 **Cách demo:** một laptop chạy Docker Compose làm máy chủ; điện thoại và laptop khác vào cùng Wi-Fi hoặc hotspot, mở trình duyệt theo địa chỉ IP nội bộ của máy chủ, mỗi máy đóng một vai (phục vụ, bếp/quầy, thu ngân, quản lý). Không cần internet.
 
 **Công nghệ gợi ý:** frontend React hoặc Vue; backend Spring Boot hoặc Node.js (NestJS); PostgreSQL. Chọn theo ngôn ngữ nhóm quen nhất.
 
-**Biểu đồ cần có:** Activity (có swimlane) cho quy trình độc lập; Use Case toàn hệ thống; Sequence cho nghiệp vụ nhiều thành phần (gửi bếp, thanh toán, chuyển bàn); State Machine cho bàn, đặt bàn, phiên, dòng món, hóa đơn; Class Diagram; ERD.
+**Biểu đồ cần có:** Activity (có swimlane) cho quy trình độc lập; Use Case toàn hệ thống; Sequence cho nghiệp vụ nhiều thành phần (gửi bếp, thanh toán, chuyển bàn); State Machine cho bàn, đặt bàn, phiên, dòng món, hóa đơn, ca, giao dịch thanh toán; biểu đồ lớp phân tích (biên/điều khiển/thực thể) cho use case chính; Class Diagram thiết kế; biểu đồ gói (8 module) và biểu đồ triển khai (máy chủ tại quán, thiết bị truy cập qua LAN); ERD.
 
 ## 9. Điểm cần thống nhất
 
@@ -284,66 +354,88 @@ Cả nhóm chốt các điểm này trước khi viết Business Rules và vẽ 
 **Mới phát sinh (thuế, xem nhóm H ở tab** **[`02-quy-tac-nghiep-vu.md`](02-quy-tac-nghiep-vu.md)****):**
 
 - [x] Giá niêm yết đã gồm thuế GTGT (đã chốt: đã gồm)
-- [ ] Quán tính thuế theo phương pháp khấu trừ hay tỷ lệ % doanh thu (đề xuất: khấu trừ khi demo, hệ thống hỗ trợ cả hai)
-- [ ] Đưa xuất dữ liệu hóa đơn điện tử lên tầng "Nên có" thay vì "Mở rộng", vì quán bia hơi vừa và lớn thường thuộc diện bắt buộc
+- [x] Quán tính thuế theo phương pháp khấu trừ hay tỷ lệ % doanh thu (đã chốt: cài đặt theo phương pháp khấu trừ)
+- [x] Đưa xuất dữ liệu hóa đơn điện tử lên tầng "Nên có" thay vì "Mở rộng", vì quán bia hơi vừa và lớn thường thuộc diện bắt buộc (đã chốt: giữ ở tầng Mở rộng, chỉ nêu trong báo cáo)
+
+**Giả định cần xác nhận tại quán**
+
+Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung cấp phần mềm POS (mục Nguồn tham khảo), chưa khảo sát tại quán. Trước 04/12, nhóm phỏng vấn khoảng 30 phút một quản lý và một nhân viên phục vụ của một quán bia hơi thật, ghi câu trả lời vào đây và vào chương 1 báo cáo. Câu trả lời khác giả định thì sửa giá trị tham số P (tab Quy tắc nghiệp vụ) hoặc báo cả nhóm, không tự đổi quy tắc.
+
+- [x] Quy mô: số bàn, số khu vực, số nhân viên mỗi ca, giờ cao điểm (so với giả định 100 bàn, 40 thiết bị, 600 lượt gửi order mỗi giờ ở mục 8).
+- [x] Ai rót bia hơi: quầy bia riêng hay phục vụ tự rót.
+- [x] Đơn vị khách hay gọi (cốc, ca, bình, tháp); đá, khăn lạnh, lạc có tính tiền không (BR-C11).
+- [x] Thu tiền tại bàn hay tại quầy; phục vụ có thu hộ tiền không (BR-F05).
+- [x] Hiện quán đối chiếu chuyển khoản thế nào: xem điện thoại, loa báo tiền hay sao kê (BR-E11).
+- [x] Giá trị thực tế của P01 (giữ bàn khi khách đặt đến muộn), P05 (mức giảm giá thu ngân tự áp), P06 (chờ món bao lâu thì cảnh báo chậm), P07 (chính sách trả đồ uống), P08 (chờ xác nhận chuyển khoản bao lâu thì báo quản ca).
+- [x] Quán đang xử lý thế nào khi mất điện, mất mạng (so với quy trình sự cố ở mục 8).
 
 ## 10. Kịch bản nghiệm thu và bước tiếp theo
 
-Dùng 31 kịch bản dưới đây để thử đặc tả: tick khi quy trình đã xử lý được tình huống; chưa xử lý được thì xem lại nghiệp vụ liên quan.
+31 kịch bản dưới đây là tiêu chí nghiệm thu: cột Kết quả mong đợi là điều kiện đạt khi kiểm thử (việc 13, tab Phân công). Kịch bản tầng Mở rộng chỉ kiểm trên đặc tả; kịch bản tầng Nên có chưa cài đặt thì ghi "chưa làm" trong bảng kết quả kiểm thử.
 
 ### Đón khách và đặt bàn
 
-- [ ] Khách đến trực tiếp khi còn bàn
-- [ ] Khách đến khi hết bàn
-- [ ] Đoàn 30 người đặt nhiều bàn
-- [ ] Khách đặt bàn đến muộn hoặc không đến
-- [ ] Khách thay đổi số người
+| # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
+| --- | --- | --- | --- | --- |
+| 1 | Khách đến trực tiếp khi còn bàn | Chỉ chọn được bàn Trống không bị giữ cho lượt đặt sắp tới (từ P04 trước giờ đặt); mở phiên ghi số khách (≥ 1) và người phụ trách; bàn sang Có khách | BR-A04, BR-A10 | Bắt buộc |
+| 2 | Khách đến khi hết bàn | Không còn bàn phù hợp thì báo khách chờ hoặc từ chối; không mở phiên trên bàn đang có khách hoặc đang được giữ | BR-A04, BR-A11, BR-D09 | Bắt buộc |
+| 3 | Đoàn 30 người đặt nhiều bàn | Lượt đặt ghi đủ tên, số điện thoại, số khách, giờ đến; giữ nhiều bàn, tổng sức chứa ≥ 30, không bàn nào bị giữ cho lượt khác có khung giờ chồng lấn (giờ đến + P02 + P03); khi đoàn đến, mở một phiên nhận đủ các bàn đã giữ, lượt đặt sang Đã nhận khách | BR-A01–A03, BR-A09 | Nên có |
+| 4 | Khách đặt bàn đến muộn hoặc không đến | Quá giờ đến cộng P01 thì hệ thống báo; nhân viên gia hạn một lần hoặc ghi Không đến, bàn hết bị giữ | BR-A07 | Nên có |
+| 5 | Khách thay đổi số người | Trước khi đến: kiểm lại sức chứa và khung giờ, không đạt thì đề xuất bàn hoặc giờ khác; khi đến mà đông hơn sức chứa: thêm bàn trống liền kề vào phiên; đang ngồi thêm người: thêm bàn Trống vào phiên, dùng chung order và hóa đơn | BR-A05, BR-A11, BR-D03 | Nên có |
 
 ### Gọi món và phục vụ
 
-- [ ] Hai nhân viên cùng gọi món cho một bàn
-- [ ] Một món chỉ phục vụ được một phần
-- [ ] Khách gọi thêm bia nhiều lần
-- [ ] Khách đổi món đang chế biến
-- [ ] Bếp hoặc quầy bia báo hết món sau khi đã nhận order
-- [ ] Nhân viên mang nhầm món
-- [ ] Khách trả lại bia chưa mở
-- [ ] Khách quét QR xem món của bàn đang ở đâu; QR của phiên đã đóng không xem được nữa
+| # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
+| --- | --- | --- | --- | --- |
+| 6 | Hai nhân viên cùng gọi món cho một bàn | Hai order riêng trong cùng phiên, không order nào ghi đè order kia | BR-B07 | Bắt buộc |
+| 7 | Một món chỉ phục vụ được một phần | Ghi số lượng đã phục vụ theo từng lượt; phần chưa làm hủy với lý do "hết món" hoặc đổi món nếu khách đồng ý; chỉ tính tiền phần đã phục vụ | BR-C01, BR-C03, BR-E03 | Bắt buộc |
+| 8 | Khách gọi thêm bia nhiều lần | Mỗi lần gọi là một order mới, tự chuyển tới quầy bia; gọi lại một dòng bia đã gọi ≤ 2 chạm, kể cả bước xác nhận đọc lại; tạm tính cộng đủ các lần | BR-B04, BR-B05, NFR03 | Bắt buộc |
+| 9 | Khách đổi món đang chế biến | Hủy theo trạng thái: Đang làm thì bếp/quầy xác nhận còn dừng được; không dừng được thì phục vụ hỏi khách, khách vẫn đổi thì quản ca duyệt như món đã làm (duyệt: Đã hủy, không tính tiền, ghi nhật ký; từ chối: món vẫn phục vụ và tính tiền); dòng nhiều phần thì phần chưa làm hủy ngay; từ Sẵn sàng trở đi thì quản ca duyệt; dòng cũ hủy có lý do và liên kết với dòng mới | BR-C04–C06 | Bắt buộc |
+| 10 | Bếp hoặc quầy bia báo hết món sau khi đã nhận order | Món bị khóa, không gọi được nữa; hệ thống liệt kê các dòng đã gửi chưa làm để phục vụ báo khách, hủy với lý do "hết món" hoặc đổi món | BR-B03, BR-B10, BR-C03 | Bắt buộc |
+| 11 | Nhân viên mang nhầm món | Món mang nhầm không tính là đã phục vụ cho phiên đúng, bếp/quầy làm lại; phần nhầm chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; đã dùng thì chuyển sang phiên của bàn nhận nhầm nếu khách bàn đó đồng ý trả, nếu không thì miễn tiền (quản ca duyệt) | BR-C09, BR-C10 | Bắt buộc |
+| 12 | Khách trả lại bia chưa mở | Chỉ nhận chai/lon còn nguyên nắp, bia hơi đã rót không trả (P07); quầy bia xác nhận đã nhận lại đúng số lượng mới ghi số trả; số lượng trả không tính tiền, riêng chai trả từ két bán giá riêng thì trừ theo giá hoàn mỗi chai khai báo trên đơn vị "két", không theo giá lẻ | BR-C08, BR-E02–E04 | Bắt buộc |
+| 13 | Khách quét QR xem món của bàn đang ở đâu; QR của phiên đã đóng không xem được nữa | Trang chỉ đọc, không cần đăng nhập, hiện món và trạng thái theo thời gian thực, không hiện thông tin khách hay nhân viên; phiên đóng thì mã hết hiệu lực | BR-B12 | Nên có |
 
 ### Thay đổi bàn
 
-- [ ] Khách chuyển bàn khi món đang chế biến
-- [ ] Ghép nhiều bàn cho một đoàn
-- [ ] Hai nhóm đang ăn muốn gộp chung
-- [ ] Một nhóm tách thành hai nhóm
+| # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
+| --- | --- | --- | --- | --- |
+| 14 | Khách chuyển bàn khi món đang chế biến | Chỉ chuyển tới bàn Trống không bị giữ; order giữ nguyên, bếp/quầy nhận vị trí mới; bàn cũ sang Chờ dọn | BR-D01, BR-D02 | Bắt buộc |
+| 15 | Ghép nhiều bàn cho một đoàn | Bàn thêm vào phải đang Trống; mọi bàn của phiên sang Có khách, dùng chung order và hóa đơn; mỗi bàn thuộc tối đa một phiên đang mở | BR-D03, BR-D09 | Nên có |
+| 16 | Hai nhóm đang ăn muốn gộp chung | Cần xác nhận của nhân viên và đại diện hai nhóm, không gộp tự động khi chuyển vào bàn đang có khách; order và khoản đã trả chuyển sang phiên còn lại, phiên bị gộp đóng với lý do "đã gộp", lịch sử giữ nguyên; không gộp khi có hóa đơn đang thanh toán dở | BR-D04–D06 | Nên có |
+| 17 | Một nhóm tách thành hai nhóm | Chỉ kiểm trên đặc tả: chọn bàn và dòng món (có thể một phần số lượng) chuyển sang phiên mới, tổng số lượng hai phiên bằng trước khi tách; khoản đã trả ở lại phiên gốc trừ khi thu ngân chỉ định chuyển | BR-D07, BR-D08 | Mở rộng |
 
 ### Thanh toán
 
-- [ ] Kiểm đồ và điều chỉnh trước khi tính tiền
-- [ ] Một khách thanh toán trước rồi rời bàn
-- [ ] Chia đều hoặc tách bill theo món
-- [ ] Thanh toán kết hợp tiền mặt và chuyển khoản
-- [ ] Khách gọi thêm sau khi nhận phiếu tạm tính
-- [ ] Chuyển khoản chưa thành công
-- [ ] Hai thu ngân thao tác trên cùng hóa đơn
-- [ ] Khách thanh toán xong nhưng chưa rời bàn, gọi thêm vài cốc
-- [ ] Phát hiện sai hóa đơn sau khi thanh toán
+| # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
+| --- | --- | --- | --- | --- |
+| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng đã gửi chưa phục vụ phải phục vụ hoặc hủy trước; kiểm đồ làm trước tạm tính, bắt buộc với chai/lon/két, đồ trả có quầy bia xác nhận; tạm tính theo công thức, chỉ để xem và hết hiệu lực khi dòng món thay đổi | BR-E01–E03, BR-E05 | Bắt buộc |
+| 19 | Một khách thanh toán trước rồi rời bàn | Tách hóa đơn theo món cho khách đó hoặc thu một phần; phiên vẫn mở cho những người ở lại, còn phải trả = phải trả − đã thu | BR-E07, BR-E08 | Nên có |
+| 20 | Chia đều hoặc tách bill theo món | Theo món: mỗi đơn vị thuộc đúng một hóa đơn; chia đều: làm tròn 1.000đ, phần dư vào hóa đơn đầu; tổng các hóa đơn bằng số phải trả; mỗi hóa đơn tính thuế riêng theo dòng nó chứa, chia đều thì phân bổ theo tỷ lệ nhóm thuế của phiên | BR-E07, BR-H06 | Nên có |
+| 21 | Thanh toán kết hợp tiền mặt và chuyển khoản | Một hóa đơn nhận nhiều giao dịch; chỉ sang Đã thanh toán khi tổng giao dịch thành công bằng số phải trả (chuyển khoản còn Chờ xác nhận chưa tính); tiền mặt dư thì ghi tiền thối | BR-E09, BR-E11 | Nên có |
+| 22 | Khách gọi thêm sau khi nhận phiếu tạm tính | Phiên về Đang phục vụ; tạm tính cũ hết hiệu lực | BR-B01, BR-E05 | Bắt buộc |
+| 23 | Chuyển khoản chưa thành công | Mã QR sinh theo từng hóa đơn, ghi sẵn số tiền và nội dung là mã hóa đơn; giao dịch ở Chờ xác nhận tới khi thu ngân thấy tiền về, không dựa vào ảnh chụp; quá P08 thì báo quản ca; không ghi nợ: phiên không đóng khi còn phải trả, khách bỏ về không trả thì quản ca ghi sự cố và đóng phiên với khoản thất thu | BR-E11, BR-E16 | Bắt buộc |
+| 24 | Hai thu ngân thao tác trên cùng hóa đơn | Mỗi hóa đơn chỉ một thu ngân thao tác tại một thời điểm; người thứ hai bị chặn, không phát sinh giao dịch trùng | BR-E12 | Bắt buộc |
+| 25 | Khách thanh toán xong nhưng chưa rời bàn, gọi thêm vài cốc | Trả xong thì phiên ở Đã thanh toán, bàn vẫn Có khách; gọi thêm thì phiên về Đang phục vụ, món mới vào hóa đơn mới, hóa đơn đã trả giữ nguyên | BR-B01, BR-E14, BR-E15 | Bắt buộc |
+| 26 | Phát hiện sai hóa đơn sau khi thanh toán | Chỉ kiểm trên đặc tả: không sửa hóa đơn gốc; lập chứng từ điều chỉnh liên kết hóa đơn gốc, quản ca duyệt, hoàn tiền qua phương thức gốc khi có thể; ghi riêng người duyệt và người thực hiện, quản ca không tự duyệt hoàn tiền cho giao dịch mình thu | BR-E15, BR-G04 | Mở rộng |
 
 ### Vận hành
 
-- [ ] Nhân viên hết ca nhưng khách vẫn đang ăn
-- [ ] Ca sau tiếp nhận yêu cầu chưa xử lý
-- [ ] Mất mạng trong lúc gửi order
-- [ ] Gửi lại yêu cầu không tạo order trùng
-- [ ] Quản ca kiểm tra lịch sử hủy món và chênh lệch tiền
+| # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
+| --- | --- | --- | --- | --- |
+| 27 | Nhân viên hết ca nhưng khách vẫn đang ăn | Không kết thúc ca khi còn phiên chưa bàn giao cho người nhận hoặc quản ca; biên bản bàn giao tự lập; phiên vẫn mở, order và hóa đơn giữ nguyên | BR-F03–F05 | Bắt buộc |
+| 28 | Ca sau tiếp nhận yêu cầu chưa xử lý | Biên bản liệt kê bàn đang phục vụ và việc dở (order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, yêu cầu đổi/hủy), kèm khoản đã thu hộ và chênh lệch tiền nếu có; người nhận xác nhận và thành người phụ trách các phiên trong khu vực | BR-F02, BR-F05 | Bắt buộc |
+| 29 | Mất mạng trong lúc gửi order | Ứng dụng tự kết nối lại trong ≤ 10 giây; gửi lại cùng mã chống trùng, bếp/quầy chỉ nhận một phiếu, màn hình bếp/quầy tải lại đủ phiếu đang chờ; mất mạng lâu thì làm theo quy trình sự cố ở mục 8 | BR-B06, NFR04 | Bắt buộc |
+| 30 | Gửi lại yêu cầu không tạo order trùng | Gửi lại hoặc in lại không tạo order mới | BR-B06 | Bắt buộc |
+| 31 | Quản ca kiểm tra lịch sử hủy món và chênh lệch tiền | Nhật ký chỉ ghi thêm, đủ người thực hiện, giờ máy chủ, thiết bị, giá trị trước/sau, lý do; báo cáo chốt ca có chênh lệch (thực đếm − sổ sách), danh sách hủy món, giảm giá, miễn tiền, chuyển khoản còn Chờ xác nhận; chênh lệch vượt P09 phải lập biên bản giải trình, quản ca xác nhận | BR-G05, BR-G10, BR-F06–F08 | Bắt buộc (nhật ký); Nên có (chốt ca) |
 
 ### Bước tiếp theo
 
-1. Chốt 2 điểm thuế còn mở ở mục 9 (điểm 1–12 và giá niêm yết gồm thuế đã chốt).
+1. Các điểm ở mục 9 đã chốt; còn phỏng vấn một quán bia hơi thật để xác nhận các giả định ở mục 9 (trước 04/12).
 2. Viết bộ Business Rules có mã cho từng nhóm A–H (đã xong, tab Quy tắc nghiệp vụ).
-3. Viết đặc tả từng nghiệp vụ: điều kiện bắt đầu/kết thúc, luồng chính, luồng thay thế, ngoại lệ, quy tắc áp dụng.
-4. Lập ma trận truy vết NV01–NV17 với nghiệp vụ của nhóm.
-5. Vẽ biểu đồ trạng thái, rồi biểu đồ hoạt động, use case, ERD.
+3. Viết đặc tả từng use case ở mục 5 (việc 5, hạn 03/12): tiền điều kiện, hậu điều kiện, luồng chính, luồng thay thế, ngoại lệ, quy tắc áp dụng.
+4. Lập ma trận truy vết NV01–NV31 với use case (đã có ở mục 5; cập nhật khi danh sách use case thay đổi).
+5. Vẽ biểu đồ theo lịch ở tab Phân công: use case và mô hình miền (02/12) → biểu đồ hoạt động kèm đặc tả (03/12) → phân tích use case chính: lớp biên/điều khiển/thực thể, tuần tự (05/12) → thiết kế: lớp, tuần tự, trạng thái (06/12); ERD làm song song (05/12).
 
 ### Nguồn tham khảo
 
