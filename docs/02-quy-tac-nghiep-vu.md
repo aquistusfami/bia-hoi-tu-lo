@@ -38,7 +38,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-A04 | Lịch đặt không đổi trạng thái hiện tại của bàn. Từ P04 trước giờ đặt, bàn trống được giữ cho khách đặt và không xếp cho khách vãng lai. | NV02, NV18 | Ràng buộc |
 | BR-A05 | Đổi giờ hoặc số khách thì kiểm tra lại BR-A02 và BR-A03; không đạt thì đề xuất bàn hoặc giờ khác. | NV19 | Ràng buộc |
 | BR-A06 | Hủy đặt thì lượt đặt sang "Đã hủy" và các bàn giữ được giải phóng ngay; không xóa bản ghi. | NV19 | Kích hoạt |
-| BR-A07 | Quá giờ đến + P01 mà khách chưa đến, hệ thống báo; nhân viên xác nhận "Không đến" hoặc gia hạn một lần theo yêu cầu khách. | NV20 | Kích hoạt |
+| BR-A07 | Quá giờ đến + P01 mà khách chưa đến, hệ thống báo; nhân viên xác nhận "Không đến" hoặc gia hạn một lần theo yêu cầu khách. Xác nhận "Không đến" thì các bàn của lượt đặt hết bị giữ và xếp được cho khách khác. | NV20 | Kích hoạt |
 | BR-A08 | Khách đặt đến sớm được xếp vào bàn giữ nếu bàn đang Trống, hoặc bàn trống khác đủ sức chứa. | NV02 | Ràng buộc |
 | BR-A09 | Đón khách đã đặt thì mở phiên từ lượt đặt: phiên nhận đủ các bàn giữ, lượt đặt sang "Đã nhận khách". | NV02 | Kích hoạt |
 | BR-A10 | Chỉ mở phiên trên bàn đang Trống; mọi phiên phải ghi số khách (≥ 1) và nhân viên phụ trách. | NV02 | Ràng buộc |
@@ -69,7 +69,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-C01 | Phục vụ được ghi theo số lượng; một dòng món có thể phục vụ nhiều lần. Số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi − số đã hủy. | NV07 | Ràng buộc |
 | BR-C02 | Phục vụ đủ số lượng còn hiệu lực thì dòng món sang Đã phục vụ. | NV07 | Kích hoạt |
 | BR-C03 | Món không phục vụ được (hết, lỗi) thì phần chưa làm được hủy với lý do "hết món" hoặc đổi sang món khác nếu khách đồng ý; phần đã phục vụ giữ nguyên. | NV06 | Ràng buộc |
-| BR-C04 | Quyền hủy theo trạng thái dòng món: Chưa gửi → phục vụ tự xóa; Đã gửi → gửi yêu cầu, bếp/quầy xác nhận; Đang làm → bếp/quầy xác nhận dừng được; Sẵn sàng trở đi → quản ca duyệt. | NV10 | Phê duyệt |
+| BR-C04 | Quyền hủy theo trạng thái dòng món: Chưa gửi → phục vụ tự xóa; Đã gửi → gửi yêu cầu, bếp/quầy xác nhận; Đang làm → bếp/quầy xác nhận dừng được, không dừng được thì phục vụ hỏi khách, khách vẫn muốn hủy/đổi thì xử lý như món đã làm: quản ca duyệt (duyệt → Đã hủy, không tính tiền, ghi nhật ký; từ chối → món vẫn phục vụ và tính tiền); Sẵn sàng trở đi → quản ca duyệt. Dòng nhiều phần: phần chưa làm hủy ngay, phần đang làm theo nhánh Đang làm. | NV10 | Phê duyệt |
 | BR-C05 | Đổi món = hủy dòng cũ theo BR-C04 + gọi dòng mới; hai dòng được liên kết để truy vết. | NV10 | Ràng buộc |
 | BR-C06 | Mọi hủy, đổi, trả phải có lý do chọn từ danh sách (khách đổi ý, hết món, ghi nhầm, lỗi chất lượng, phục vụ nhầm, khác). | NV10, NV11 | Ràng buộc |
 | BR-C07 | Không xóa dòng món đã gửi; hủy chỉ đổi trạng thái và số lượng hủy, lịch sử giữ nguyên. | NV10 | Ràng buộc |
@@ -115,7 +115,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-E08 | Thanh toán một phần không đóng phiên; còn phải trả = phải trả − đã thu. | NV14 | Tính toán |
 | BR-E09 | Một hóa đơn có nhiều giao dịch; hóa đơn Đã thanh toán khi tổng giao dịch thành công = số phải trả. Tiền mặt dư thì ghi tiền thối; chuyển khoản dư thì hoàn theo BR-E15. | NV14 | Tính toán |
 | BR-E10 | Tiền cọc khấu trừ vào hóa đơn cuối của phiên; cọc lớn hơn số phải trả thì hoàn phần chênh, quản ca duyệt. | NV14 | Tính toán |
-| BR-E11 | Giao dịch chuyển khoản ở trạng thái Chờ xác nhận cho đến khi thu ngân thấy tiền về tài khoản quán; không dựa vào ảnh chụp của khách. Quá P08 chưa về thì báo quản ca. | NV14 | Ràng buộc |
+| BR-E11 | Giao dịch chuyển khoản ở trạng thái Chờ xác nhận cho đến khi thu ngân thấy tiền về tài khoản quán; không dựa vào ảnh chụp của khách. Mã QR chuyển khoản sinh theo từng hóa đơn, ghi sẵn số tiền và nội dung là mã hóa đơn, để thu ngân đối chiếu đúng khoản tiền về. Quá P08 chưa về thì báo quản ca. | NV14 | Ràng buộc |
 | BR-E12 | Một hóa đơn chỉ một thu ngân thao tác tại một thời điểm; giao dịch trùng mã bị chặn. | NV14 | Ràng buộc |
 | BR-E13 | Giảm giá trong P05 thu ngân tự áp; vượt P05 cần PIN quản ca. Mọi giảm giá ghi lý do. | NV28 | Phê duyệt |
 | BR-E14 | Khi mọi hóa đơn đã thanh toán, phiên sang Đã thanh toán nhưng bàn vẫn Có khách; phiên đóng và bàn sang Chờ dọn khi nhân viên xác nhận khách đã rời (NV15). Khách gọi thêm trước khi rời thì xử lý theo BR-B01. | NV14, NV15 | Kích hoạt |
@@ -211,7 +211,7 @@ Hệ thống phải tính đúng thuế GTGT trên hóa đơn và xuất đượ
 | --- | --- | --- |
 | P13 | Nhóm thuế và thuế suất có thời hạn (phương pháp khấu trừ) | Đồ ăn, đồ uống không cồn: 8% (01/07/2025–31/12/2026), từ 01/01/2027: 10% · Bia, rượu: 10% |
 | P14 | Giá niêm yết đã gồm thuế | Có |
-| P15 | Phương pháp tính thuế của quán | Khấu trừ khi demo; hỗ trợ cả tỷ lệ % và dưới ngưỡng |
+| P15 | Phương pháp tính thuế của quán | Khấu trừ, chỉ cài phương pháp này; tỷ lệ % và dưới ngưỡng chỉ trình bày trong phân tích và thiết kế |
 | P16 | Tỷ lệ % GTGT ngành ăn uống và mức giảm (phương pháp tỷ lệ %) | 3%; giảm 20% tỷ lệ đến 31/12/2026, không áp cho bia rượu |
 | P17 | Dùng hóa đơn điện tử từ máy tính tiền | Có |
 | P18 | Phụ thu (phí phục vụ, ngày lễ) | 0% |
