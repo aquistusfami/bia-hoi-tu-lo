@@ -1,0 +1,26 @@
+{
+	# Máy chủ chạy trong LAN của quán, không có tên miền: chứng chỉ do CA nội bộ của Caddy cấp
+	# ngay khi có máy vào bằng IP. Trình duyệt sẽ cảnh báo lần đầu (xem README).
+	local_certs
+	skip_install_trust
+}
+
+https:// {
+	tls internal {
+		on_demand
+	}
+	encode
+	# API và WebSocket (nếu đặt dưới /api) chuyển sang backend.
+	handle /api/* {
+		reverse_proxy backend:3000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http:// {
+	redir https://{host}{uri}
+}
