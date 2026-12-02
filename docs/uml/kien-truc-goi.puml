@@ -1,0 +1,125 @@
+@startuml kien-truc-goi
+' Biểu đồ gói và kiến trúc tầng (việc 2).
+' Nguồn: docs/01-tong-quan-nghiep-vu.md, mục "Kiến trúc đề xuất" (bảng Các lớp, Module backend); công nghệ chốt 01/12/2026 (CLAUDE.md).
+' Tên gói module = tên module trong code (NestJS). Đổi module, phụ thuộc hay dữ liệu module giữ thì báo cả nhóm (CLAUDE.md, Quy ước).
+skinparam shadowing false
+skinparam ArrowColor black
+skinparam PackageBorderColor black
+skinparam PackageBackgroundColor white
+skinparam DatabaseBorderColor black
+skinparam DatabaseBackgroundColor white
+skinparam LegendBackgroundColor white
+
+package "Tầng giao diện · React SPA (Vite), giao diện theo vai trò" as UI {
+  package "Phục vụ" as ui_pv {
+    label "sơ đồ bàn, đón khách, gọi món,\nphục vụ, chuyển bàn, bàn giao ca" as ui_pv_d
+  }
+  package "Bếp / quầy bia" as ui_bep {
+    label "phiếu chờ làm, cập nhật\ntrạng thái món, báo hết món" as ui_bep_d
+  }
+  package "Thu ngân" as ui_tn {
+    label "tạm tính, thanh toán,\nchốt ca" as ui_tn_d
+  }
+  package "Quản ca / quản lý" as ui_ql {
+    label "duyệt bằng PIN, danh mục, tham số,\ntài khoản, nhật ký, báo cáo" as ui_ql_d
+  }
+  package "Khách (QR)" as ui_qr {
+    label "theo dõi order tại bàn,\nkhông đăng nhập" as ui_qr_d
+  }
+  package "Dùng chung" as ui_core {
+    label "đăng nhập, PIN, gọi API,\nWebSocket tự nối lại (NFR04)" as ui_core_d
+  }
+}
+
+package "Tầng nghiệp vụ · NestJS (modular monolith)" as BE {
+  package "Module nghiệp vụ" as BIZ {
+    package shift [
+      **Ca & đối soát**
+      ca, khu vực nhận, bàn giao, chốt ca
+      UC-F01–F03
+    ]
+    package payment [
+      **Thanh toán**
+      tạm tính, hóa đơn (khóa lạc quan, BR-E12),
+      giao dịch, thuế suất theo nhóm món
+      UC-E01–E05, UC-H01
+    ]
+    package dispatch [
+      **Điều phối bếp/quầy**
+      phiếu bếp/quầy, in lại không tạo order
+      UC-B02, UC-B03
+    ]
+    package session [
+      **Phiên & order**
+      phiên, order, dòng món, trạng thái bàn
+      UC-A04, B01, B04, B05, C01, C02,
+      D01–D03, F04, F05
+    ]
+    package reservation [
+      **Đặt bàn**
+      lượt đặt, bàn giữ
+      UC-A01–A03
+    ]
+    package catalog [
+      **Danh mục**
+      khu vực, bàn, món, đơn vị bán, nhóm thuế,
+      món hết / số suất còn, tham số P
+      UC-G03
+    ]
+  }
+  package "Lớp dùng chung" as SHARED {
+    package auth [
+      **Tài khoản & phân quyền**
+      tài khoản, vai trò, PIN,
+      phê duyệt bằng PIN quản ca
+      UC-G01, G02, G04
+    ]
+    package audit [
+      **Nhật ký & báo cáo**
+      nhật ký chỉ ghi thêm (BR-G05),
+      danh sách lập từ nhật ký
+      UC-G05
+    ]
+    package common [
+      guard: xác thực, kiểm quyền (BR-G01), đang trong ca (BR-F01)
+      chống trùng khi gửi order (BR-B06) · giờ máy chủ (BR-G10)
+      realtime: WebSocket gateway, bus sự kiện
+      Prisma client
+    ]
+  }
+}
+
+database "PostgreSQL\nmigration bằng Prisma" as DB
+
+ui_pv ..> ui_core
+ui_bep ..> ui_core
+ui_tn ..> ui_core
+ui_ql ..> ui_core
+ui_qr ..> ui_core
+ui_core ..> BE : HTTPS (REST)\nWebSocket
+
+shift ..> payment
+shift ..> session
+shift ..> catalog
+payment ..> session
+payment ..> catalog
+dispatch ..> session
+dispatch ..> catalog
+session ..> reservation
+session ..> catalog
+reservation ..> catalog
+
+BIZ ..> SHARED
+auth ..> audit
+auth ..> common
+audit ..> common
+common ..> DB : Prisma
+
+legend right
+  A ..> B: A gọi service của B. Không có vòng phụ thuộc.
+  Mỗi module: Controller (REST) → Service (quy tắc BR, có kiểm thử) → Repository (Prisma, chỉ bảng của module mình).
+  Module nghiệp vụ dùng được mọi gói trong lớp dùng chung.
+  Chiều ngược đi qua bus sự kiện, không gọi thẳng: session phát "order đã gửi", "chuyển bàn" (BR-B05, BR-D02)
+  → dispatch lập phiếu, realtime đẩy tới màn hình bếp/quầy (NFR01).
+endlegend
+@enduml

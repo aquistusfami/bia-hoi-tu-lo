@@ -34,7 +34,7 @@ Bản gốc là Claude Doc https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf; c�
 
 ## Tech stack
 
-**Chưa chốt** (họp 30/11, hạn 01/12): backend Spring Boot (Java) hay NestJS (TypeScript); frontend React hay Vue. Cập nhật mục này và mục Lệnh sau khi chốt.
+Chốt 01/12/2026: backend **NestJS** (TypeScript), frontend **React** (Vite), **PostgreSQL**, truy cập CSDL và migration bằng **Prisma**. Điền mục Lệnh khi dựng xong khung dự án (việc 4).
 
 ## Lệnh
 
