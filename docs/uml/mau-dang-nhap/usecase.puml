@@ -1,0 +1,18 @@
+@startuml
+!include style.iuml
+actor "Nhân viên" as NV
+rectangle "Hệ thống phục vụ bàn nhà hàng bia hơi" {
+  usecase "Đăng nhập" as UC
+}
+NV -right-> UC
+actor "Phục vụ" as PV
+actor "Bếp" as B
+actor "Quầy bia" as QB
+actor "Thu ngân" as TN
+actor "Quản ca" as QC
+NV <|-- PV
+NV <|-- B
+NV <|-- QB
+NV <|-- TN
+NV <|-- QC
+@enduml

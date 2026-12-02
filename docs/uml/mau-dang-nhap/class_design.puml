@@ -1,0 +1,124 @@
+@startuml
+!include style.iuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 40
+
+package ui {
+  class ConsoleLoginForm <<boundary>> {
+    - controller : LoginController
+    + show() : void
+    - showError(result : AuthResult) : void
+    - openMainScreen(session : Session) : void
+  }
+}
+package application {
+  class LoginController <<control>> {
+    - authService : IAuthenticationService
+    - currentSession : Session
+    + login(username : String, password : char[]) : AuthResult
+    + getCurrentSession() : Session
+  }
+}
+package "auth <<subsystem>>" as auth {
+  interface IAuthenticationService {
+    + authenticate(username : String, password : char[]) : AuthResult
+  }
+  class AuthenticationService {
+    - policy : LockoutPolicy
+    - clock : Clock
+    + authenticate(username : String, password : char[]) : AuthResult
+  }
+  class AuthResult {
+    + outcome : LoginOutcome
+    + session : Session
+    + lockedUntil : Instant
+    + isSuccess() : boolean
+  }
+  class Pbkdf2PasswordHasher
+}
+package persistence {
+  interface IUserAccountRepository {
+    + findByUsername(username : String) : Optional<UserAccount>
+    + save(account : UserAccount) : void
+  }
+  interface ILoginRecordRepository {
+    + add(record : LoginRecord) : void
+    + findAll() : List<LoginRecord>
+  }
+  class InMemoryUserAccountRepository
+  class InMemoryLoginRecordRepository
+}
+package domain {
+  class UserAccount <<entity>> {
+    - username : String
+    - passwordHash : byte[]
+    - salt : byte[]
+    - role : Role
+    - status : AccountStatus
+    - failedAttempts : int
+    - lockedUntil : Instant
+    + {static} create(username, raw, role, hasher) : UserAccount
+    + isDisabled() : boolean
+    + isLocked(now : Instant) : boolean
+    + verifyPassword(raw : char[], hasher : PasswordHasher) : boolean
+    + recordFailedAttempt(now : Instant, policy : LockoutPolicy) : void
+    + resetFailedAttempts() : void
+  }
+  class Session <<entity>> {
+    - sessionId : String
+    - username : String
+    - role : Role
+    - createdAt : Instant
+  }
+  class LoginRecord <<entity>> {
+    + username : String
+    + time : Instant
+    + outcome : LoginOutcome
+  }
+  interface PasswordHasher {
+    + newSalt() : byte[]
+    + hash(raw : char[], salt : byte[]) : byte[]
+    + matches(raw : char[], salt : byte[], expected : byte[]) : boolean
+  }
+  class LockoutPolicy {
+    + maxFailedAttempts : int
+    + lockDuration : Duration
+  }
+  enum Role {
+    PHUC_VU
+    BEP
+    QUAY_BIA
+    THU_NGAN
+    QUAN_CA
+  }
+  enum AccountStatus {
+    ACTIVE
+    DISABLED
+  }
+  enum LoginOutcome {
+    SUCCESS
+    MISSING_INPUT
+    INVALID_CREDENTIALS
+    LOCKED
+    DISABLED
+  }
+}
+
+ConsoleLoginForm --> LoginController
+LoginController --> IAuthenticationService
+IAuthenticationService <|.. AuthenticationService
+AuthenticationService --> IUserAccountRepository
+AuthenticationService --> ILoginRecordRepository
+AuthenticationService --> PasswordHasher
+AuthenticationService --> LockoutPolicy
+AuthenticationService ..> AuthResult : <<create>>
+AuthResult --> "0..1" Session
+PasswordHasher <|.. Pbkdf2PasswordHasher
+IUserAccountRepository <|.. InMemoryUserAccountRepository
+ILoginRecordRepository <|.. InMemoryLoginRecordRepository
+UserAccount ..> PasswordHasher
+UserAccount --> Role
+UserAccount --> AccountStatus
+@enduml

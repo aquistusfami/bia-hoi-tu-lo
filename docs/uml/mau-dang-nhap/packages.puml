@@ -1,0 +1,30 @@
+@startuml
+!include style.iuml
+skinparam packageStyle rectangle
+hide members
+package ui {
+  class ConsoleLoginForm <<boundary>>
+}
+package application {
+  class LoginController <<control>>
+}
+package auth <<subsystem>> {
+  interface IAuthenticationService
+  class AuthenticationService
+  class Pbkdf2PasswordHasher
+}
+package persistence {
+  interface IUserAccountRepository
+  interface ILoginRecordRepository
+}
+package domain {
+  class UserAccount <<entity>>
+  class Session <<entity>>
+  class LoginRecord <<entity>>
+}
+ui ..> application
+application ..> auth
+auth ..> persistence
+persistence ..> domain
+auth ..> domain
+@enduml
