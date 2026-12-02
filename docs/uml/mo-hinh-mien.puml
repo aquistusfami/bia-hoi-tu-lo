@@ -1,0 +1,303 @@
+@startuml mo-hinh-mien
+' Mô hình miền (việc 3, TV5 soạn, TV1 review).
+' Nguồn: docs/01-tong-quan-nghiep-vu.md mục 3, docs/02-quy-tac-nghiep-vu.md; khớp backend/prisma/schema.prisma (PR #44): Account, Role, AccountStatus, Param, AuditLog.
+' Trang 1: toàn bộ mô hình (22 lớp). Trang 2: giá trị các kiểu liệt kê.
+' Tên lớp, thuộc tính, nhãn liên kết, giá trị liệt kê viết tiếng Anh (CLAUDE.md, Quy ước: tên lớp/biến/bảng).
+' Thuộc tính có kiểu là một lớp (vd. assignedStaff : Account) là liên kết tới lớp đó, viết dạng thuộc tính cho sơ đồ gọn.
+' Nghĩa tiếng Việt, module, ký hiệu: docs/uml/mo-hinh-mien.md.
+' Giống docs/uml/mau-dang-nhap/style.iuml (mẫu chung của nhóm), chép vào đây để file tự vẽ được trước khi PR #44 merge.
+skinparam defaultFontName "JetBrainsMono NFM"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam ArrowColor #333333
+skinparam BorderColor #333333
+skinparam classAttributeIconSize 0
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassHeaderBackgroundColor #E8EEF4
+skinparam ClassBorderColor #1F3A5F
+hide circle
+hide methods
+hide empty members
+skinparam nodesep 50
+skinparam ranksep 55
+
+class Reservation {
+  customerName
+  phone
+  guestCount
+  arrivalTime
+  note [0..1]
+  status : ReservationStatus
+}
+class Table {
+  code
+  capacity
+  status : TableStatus
+}
+class Area {
+  name
+}
+class ServiceSession {
+  guestCount
+  openedAt
+  closedAt [0..1]
+  status : SessionStatus
+  qrToken
+  assignedStaff : Account
+}
+class SessionTable {
+  attachedAt
+  detachedAt [0..1]
+}
+class Order {
+  requestKey
+  sentAt
+  sentBy : Account
+}
+class PrepTicket {
+  station : PrepStation
+  createdAt
+  printCount
+}
+class OrderLine {
+  unitPrice
+  note [0..1]
+  status : OrderLineStatus
+  qtyOrdered
+  qtySent
+  qtyPrepared
+  qtyServed
+  qtyCancelled
+  qtyReturned
+  qtyWaived
+  /qtyBillable
+  replaces : OrderLine [0..1]
+}
+class CancelRequest {
+  quantity
+  reason
+  status : CancelRequestStatus
+  stoppableQty [0..1]
+  requestedBy : Account
+  confirmedBy : Account [0..1]
+  approvedBy : Account [0..1]
+}
+class MenuItem {
+  name
+  station : PrepStation
+  isAlcohol
+  soldOut
+  portionLimit [0..1]
+}
+class SaleUnit {
+  name
+  price
+  bottlesPerUnit [0..1]
+  refundPerBottle [0..1]
+}
+class TaxGroup {
+  name
+}
+class TaxRate {
+  rate
+  validFrom
+  validTo [0..1]
+}
+class Invoice {
+  code
+  status : InvoiceStatus
+  issuedAt [0..1]
+  discountAmount
+  discountReason [0..1]
+  discountApprovedBy : Account [0..1]
+  /amountDue
+  /amountPaid
+}
+class InvoiceLine {
+  quantity
+  /amount
+}
+class Payment {
+  method : PaymentMethod
+  amount
+  status : PaymentStatus
+  reference [0..1]
+  paidAt
+}
+class Shift {
+  startedAt
+  endedAt [0..1]
+  status : ShiftStatus
+}
+class Handover {
+  createdAt
+  collectedOnBehalf
+  cashDifference [0..1]
+  confirmedAt [0..1]
+  approvedBy : Account [0..1]
+}
+class CashClosing {
+  countedCash
+  /expectedByMethod
+  /difference
+  explanation [0..1]
+  confirmedBy : Account [0..1]
+}
+class Account {
+  username
+  fullName
+  passwordHash
+  pinHash [0..1]
+  role : Role
+  status : AccountStatus
+  failedAttempts
+  lockedUntil [0..1]
+}
+class AuditLog {
+  at
+  actor : Account [0..1]
+  approver : Account [0..1]
+  device [0..1]
+  action
+  target [0..1]
+  before [0..1]
+  after [0..1]
+  reason [0..1]
+}
+class Param {
+  code
+  name
+  value
+}
+
+Reservation "0..1" -down- "0..1" ServiceSession : checked in as
+Reservation "*" -down- "1..*" Table : holds
+ServiceSession "*" -right- "1..*" Table : uses
+(ServiceSession, Table) .. SessionTable
+Table "*" -right- "1" Area
+ServiceSession "1" *-down- "*" Order
+ServiceSession "1" -down- "*" Invoice
+Order "1" -right- "1..2" PrepTicket
+Order "1" *-down- "1..*" OrderLine
+PrepTicket "1" -- "1..*" OrderLine
+OrderLine "1" -left- "*" CancelRequest
+OrderLine "*" -down- "1" SaleUnit
+SaleUnit "1..*" -left-* "1" MenuItem
+CancelRequest -[hidden]down- MenuItem
+MenuItem "*" -down- "1" TaxGroup
+TaxGroup "1" -right- "1..*" TaxRate
+OrderLine "*" -right- "*" Invoice
+(OrderLine, Invoice) .. InvoiceLine
+Invoice "1" *-right- "*" Payment
+Payment "*" -right- "1" Shift : collected in
+Shift "*" -up- "*" Area : covers
+Shift "1" -down- "0..1" CashClosing
+Handover "*" -left- "1" Shift : from
+Handover "*" -left- "0..1" Shift : to
+Shift "*" -down- "1" Account : staff
+Shift "*" -down- "1" Account : supervisor
+Account -[hidden]right- AuditLog
+Area -[hidden]right- Param
+newpage
+' Giống docs/uml/mau-dang-nhap/style.iuml (mẫu chung của nhóm), chép vào đây để file tự vẽ được trước khi PR #44 merge.
+skinparam defaultFontName "JetBrainsMono NFM"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam ArrowColor #333333
+skinparam BorderColor #333333
+skinparam classAttributeIconSize 0
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassHeaderBackgroundColor #E8EEF4
+skinparam ClassBorderColor #1F3A5F
+hide circle
+hide methods
+hide empty members
+skinparam nodesep 50
+skinparam ranksep 55
+
+enum Role {
+  PHUC_VU
+  BEP
+  QUAY_BIA
+  THU_NGAN
+  QUAN_CA
+}
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  NEEDS_CLEANING
+  OUT_OF_SERVICE
+}
+enum ReservationStatus {
+  BOOKED
+  CHECKED_IN
+  CANCELLED
+  NO_SHOW
+}
+enum SessionStatus {
+  SERVING
+  AWAITING_PAYMENT
+  PAID
+  CLOSED
+}
+enum OrderLineStatus {
+  NOT_SENT
+  SENT
+  IN_PROGRESS
+  READY
+  SERVED
+  CANCELLED
+  RETURNED
+}
+enum CancelRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  AWAITING_APPROVAL
+  APPROVED
+  DENIED
+}
+enum InvoiceStatus {
+  OPEN
+  PARTIALLY_PAID
+  PAID
+  ADJUSTED
+}
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  DEPOSIT
+}
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+enum PrepStation {
+  KITCHEN
+  BAR
+}
+enum ShiftStatus {
+  OPEN
+  HANDED_OVER
+  CLOSED
+}
+Role -[hidden]right- AccountStatus
+AccountStatus -[hidden]right- TableStatus
+TableStatus -[hidden]right- ReservationStatus
+ReservationStatus -[hidden]right- SessionStatus
+SessionStatus -[hidden]right- OrderLineStatus
+Role -[hidden]down- CancelRequestStatus
+CancelRequestStatus -[hidden]right- InvoiceStatus
+InvoiceStatus -[hidden]right- PaymentMethod
+PaymentMethod -[hidden]right- PaymentStatus
+PaymentStatus -[hidden]right- PrepStation
+PrepStation -[hidden]right- ShiftStatus
+@enduml
