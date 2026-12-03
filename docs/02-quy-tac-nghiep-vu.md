@@ -154,6 +154,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | Hủy món chưa làm | ✓ | xác nhận | xác nhận | ✓ | ✓ |
 | Hủy món đã làm, miễn tiền | — | — | — | — | Duyệt |
 | Chuyển, ghép, tách bàn | ✓ | — | — | ✓ | ✓ |
+| Kết thúc phiên, dọn bàn | ✓ | — | — | ✓ | ✓ |
 | Kiểm đồ, tạm tính | ✓ | — | — | ✓ | ✓ |
 | Xác nhận đồ trả | — | — | ✓ | — | ✓ |
 | Tách hóa đơn, thu tiền | thu hộ nếu được cấp | — | — | ✓ | ✓ |
