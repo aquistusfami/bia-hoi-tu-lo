@@ -120,7 +120,7 @@ Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 | UC-B04 | Theo dõi khu vực và món sẵn sàng | Phục vụ | NV12 | Bắt buộc | TV3 (màn hình sơ đồ bàn: TV2) |
 | UC-B05 | Theo dõi order tại bàn qua QR | Khách hàng | NV31 | Nên có, ưu tiên 5 | TV3 |
 | UC-C01 ★ | Phục vụ món | Phục vụ | NV07 | Bắt buộc | TV5 |
-| UC-C02 ★ | Đổi, hủy món, xử lý sự cố món | Phục vụ, bếp/quầy, quản ca | NV06, NV10, NV11 | Bắt buộc | TV5 |
+| UC-C02 ★ | Đổi, hủy món, xử lý sự cố món | Phục vụ, thu ngân, bếp/quầy, quản ca | NV06, NV10, NV11 | Bắt buộc | TV5 |
 | UC-D01 ★ | Chuyển bàn | Phục vụ, thu ngân | NV23 | Bắt buộc | TV2 |
 | UC-D02 | Ghép bàn, gộp phiên | Phục vụ, thu ngân | NV24 | Nên có, ưu tiên 4 | TV2 |
 | UC-D03 | Tách phiên | Phục vụ, thu ngân | NV25 | Mở rộng (chỉ đặc tả) | TV2 |
