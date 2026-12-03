@@ -1,0 +1,31 @@
+@startuml activity-bao-het-mon
+' UC-B03 Cập nhật khả năng phục vụ món / Báo hết món (NV22, NV06). Đặc tả: docs/dac-ta/nhom-b.md
+!include ../mau-dang-nhap/style.iuml
+skinparam ActivityBackgroundColor #E8EEF4
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #8899AA
+
+|Bếp / Quầy bia|
+start
+:Mở bảng trạng thái thực đơn của trạm;
+if (Thao tác chọn là gì?) then (Báo hết món)
+  :Chọn món hết và xác nhận "Báo hết" (BR-B10);
+  |Hệ thống|
+  :Đánh dấu món → Hết món (không trừ tồn kho - BR-B11);\nkhóa chọn mới trên giao diện gọi món (BR-B03);
+  :Phát WebSocket cập nhật thực đơn cho toàn bộ thiết bị;
+  :Truy vấn các dòng món đã gửi nhưng chưa làm\ncủa món vừa hết (BR-B10);
+  if (Có dòng món đang chờ làm?) then (có)
+    :Liệt kê danh sách bàn/dòng món bị ảnh hưởng\nvà cảnh báo Phục vụ;
+    |Phục vụ|
+    :Báo khách để đổi món khác hoặc hủy phần chưa làm\n(chuyển sang xử lý NV06 / UC-C02 - BR-C03);
+  endif
+else (Báo có lại)
+  |Bếp / Quầy bia|
+  :Chọn món và bấm "Báo có lại";
+  |Hệ thống|
+  :Đánh dấu món → Còn món;\nmở khóa gọi món và cập nhật thực đơn real-time;
+endif
+stop
+@enduml
