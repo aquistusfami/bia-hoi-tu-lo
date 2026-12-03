@@ -1,0 +1,49 @@
+# Chạy cả hệ thống: docker compose up -d --build, rồi mở https://<IP máy chủ>
+# Máy khác trong cùng Wi-Fi vào bằng IP nội bộ của máy chạy lệnh này.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: biahoi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-biahoi}
+      POSTGRES_DB: biahoi
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432" # chỉ để chạy backend ngoài Docker khi phát triển
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U biahoi -d biahoi"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      network: host # build tải gói npm bằng mạng của máy, tránh lỗi DNS khi tường lửa chặn bridge
+    environment:
+      DATABASE_URL: postgresql://biahoi:${POSTGRES_PASSWORD:-biahoi}@db:5432/biahoi?schema=public
+      JWT_SECRET: ${JWT_SECRET:-}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+      TZ: Asia/Ho_Chi_Minh
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      network: host
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy-data:/data # giữ CA nội bộ để chứng chỉ không đổi mỗi lần chạy
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  caddy-data:

@@ -63,7 +63,7 @@ package "Tầng nghiệp vụ · NestJS (modular monolith)" as BE {
     package catalog [
       **Danh mục**
       khu vực, bàn, món, đơn vị bán, nhóm thuế,
-      món hết / số suất còn, tham số P
+      món hết / số suất còn
       UC-G03
     ]
   }
@@ -84,7 +84,7 @@ package "Tầng nghiệp vụ · NestJS (modular monolith)" as BE {
       guard: xác thực, kiểm quyền (BR-G01), đang trong ca (BR-F01)
       chống trùng khi gửi order (BR-B06) · giờ máy chủ (BR-G10)
       realtime: WebSocket gateway, bus sự kiện
-      Prisma client
+      tham số P (bảng cấu hình) · Prisma client
     ]
   }
 }

@@ -34,11 +34,26 @@ Bản gốc là Claude Doc https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf; c�
 
 ## Tech stack
 
-Chốt 01/12/2026: backend **NestJS** (TypeScript), frontend **React** (Vite), **PostgreSQL**, truy cập CSDL và migration bằng **Prisma**. Điền mục Lệnh khi dựng xong khung dự án (việc 4).
+Chốt 01/12/2026: backend **NestJS** (TypeScript), frontend **React** (Vite), **PostgreSQL**, truy cập CSDL và migration bằng **Prisma**. Xác thực, phân quyền dùng `@nestjs/authentication`, `@nestjs/authorization`; kiểm tra dữ liệu vào bằng Zod.
 
 ## Lệnh
 
-_Chưa có – điền sau khi dựng khung dự án (build, chạy, test, migration)._
+Chạy cả hệ thống (cần Docker): `docker compose up -d --build`, mở `https://<IP máy chủ>`. Tài khoản mẫu `phucvu01`, `bep01`, `quaybia01`, `thungan01`, `quanca01`, mật khẩu `Bia@2026`.
+
+Phát triển (Node 24+):
+
+```bash
+docker compose up -d db                      # chỉ CSDL, cổng 5432 trên localhost
+cd backend && cp .env.example .env && npm ci
+npx prisma migrate dev                       # áp migration, tạo client; đổi schema.prisma thì chạy lại với --name <tên>
+npx prisma db seed                           # dữ liệu mẫu (prisma/seed.ts)
+npm run start:dev                            # API ở http://localhost:3000/api
+npm test                                     # unit test (Vitest, *.spec.ts cạnh code)
+npm run test:e2e                             # e2e, cần CSDL đã seed
+cd ../frontend && npm ci && npm run dev      # giao diện, /api tự chuyển sang cổng 3000
+```
+
+Quy ước code backend: mỗi module trong `backend/src/<module>/` theo `docs/uml/kien-truc-goi.puml`; mọi route mặc định cần đăng nhập và phải có `@Can(Policy, 'ability')` (mẫu: `auth/role.policy.ts`); thời gian lấy từ `ClockService`, tham số P từ `ParamService`, ghi nhật ký qua `AuditService`.
 
 ## Quy ước
 

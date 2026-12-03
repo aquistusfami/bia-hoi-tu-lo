@@ -1,0 +1,27 @@
+skinparam defaultFontName "JetBrainsMono NFM"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam ArrowColor #333333
+skinparam BorderColor #333333
+skinparam classAttributeIconSize 0
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassHeaderBackgroundColor #E8EEF4
+skinparam ClassBorderColor #1F3A5F
+skinparam StereotypeFontColor #1F3A5F
+skinparam PackageBorderColor #1F3A5F
+skinparam PackageBackgroundColor #FAFBFC
+skinparam ParticipantBackgroundColor #E8EEF4
+skinparam ParticipantBorderColor #1F3A5F
+skinparam ActorBackgroundColor #E8EEF4
+skinparam ActorBorderColor #1F3A5F
+skinparam SequenceLifeLineBorderColor #8899AA
+skinparam SequenceGroupBorderColor #1F3A5F
+skinparam SequenceGroupHeaderFontColor #1F3A5F
+skinparam StateBackgroundColor #E8EEF4
+skinparam StateBorderColor #1F3A5F
+skinparam UsecaseBackgroundColor #E8EEF4
+skinparam UsecaseBorderColor #1F3A5F
+skinparam NoteBackgroundColor #FFF8E1
+skinparam NoteBorderColor #B08900
+hide circle

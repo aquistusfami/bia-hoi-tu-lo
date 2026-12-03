@@ -1,0 +1,16 @@
+@startuml
+!include style.iuml
+actor ":Nhân viên" as NV
+boundary ":LoginForm" as F
+control ":LoginController" as C
+participant ":IAuthenticationService" as I <<interface>>
+NV -> F : 1: nhập username, password
+F -> C : 2: login(username, password)
+C -> C : 3: kiểm tra không trống (A1)
+C -> I : 4: authenticate(username, password)
+I --> C : 5: AuthResult(SUCCESS, session)
+C -> C : 6: currentSession = session
+C --> F : 7: AuthResult
+F --> NV : 8: openMainScreen(session)
+@enduml
+

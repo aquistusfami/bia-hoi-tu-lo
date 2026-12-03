@@ -1,0 +1,14 @@
+@startuml
+!include style.iuml
+[*] --> HoatDong : create()
+state "Hoạt động" as HoatDong
+state "Khóa tạm" as KhoaTam
+state "Vô hiệu hóa" as VoHieuHoa
+HoatDong --> HoatDong : sai mật khẩu [failedAttempts < 5] / failedAttempts++
+HoatDong --> HoatDong : đúng mật khẩu / resetFailedAttempts()
+HoatDong --> KhoaTam : sai lần thứ 5 / lockedUntil = now + 15 phút
+KhoaTam --> HoatDong : [now >= lockedUntil]
+HoatDong --> VoHieuHoa : disable()
+KhoaTam --> VoHieuHoa : disable()
+VoHieuHoa --> [*]
+@enduml

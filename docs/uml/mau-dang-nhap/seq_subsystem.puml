@@ -1,0 +1,34 @@
+@startuml
+!include style.iuml
+control ":AuthenticationService" as S
+participant ":IUserAccountRepository" as UR
+entity ":UserAccount" as A
+participant ":PasswordHasher" as H
+participant ":ILoginRecordRepository" as LR
+S -> S : 1: now = clock.instant()
+S -> UR : 2: findByUsername(username)
+UR --> S : Optional<UserAccount>
+alt không tìm thấy (A2)
+  S -> H : 2.1: matches(password, dummySalt, dummyHash)
+  S -> LR : 2.2: add(LoginRecord INVALID_CREDENTIALS)
+else vô hiệu hóa (A4)
+  S -> A : 3: isDisabled()
+  S -> LR : 3.1: add(LoginRecord DISABLED)
+else đang khóa (A3)
+  S -> A : 4: isLocked(now)
+  S -> LR : 4.1: add(LoginRecord LOCKED)
+else sai mật khẩu (A2)
+  S -> A : 5: verifyPassword(password, hasher)
+  A -> H : 5.1: matches(password, salt, passwordHash)
+  S -> A : 5.2: recordFailedAttempt(now, policy)
+  S -> UR : 5.3: save(account)
+  S -> LR : 5.4: add(LoginRecord INVALID_CREDENTIALS / LOCKED)
+else đúng mật khẩu (luồng chính)
+  S -> A : 6: resetFailedAttempts()
+  S -> UR : 7: save(account)
+  create entity ":Session" as SE
+  S -> SE : 8: new Session(account, now)
+  S -> LR : 9: add(LoginRecord SUCCESS)
+end
+S -> S : 10: xóa trắng mảng password
+@enduml

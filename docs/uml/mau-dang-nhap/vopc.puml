@@ -1,0 +1,31 @@
+@startuml
+!include style.iuml
+class LoginForm <<boundary>> {
+  // nhập thông tin()
+  // hiển thị thông báo()
+}
+class LoginController <<control>> {
+  // đăng nhập()
+}
+class UserAccount <<entity>> {
+  tên đăng nhập
+  mật khẩu băm
+  vai trò
+  trạng thái
+  số lần sai
+  // kiểm tra mật khẩu()
+  // ghi nhận lần sai()
+}
+class Session <<entity>> {
+  thời điểm tạo
+}
+class LoginRecord <<entity>> {
+  thời điểm
+  kết quả
+}
+LoginForm --> LoginController
+LoginController --> UserAccount
+LoginController --> Session
+LoginController --> LoginRecord
+Session --> "1" UserAccount
+@enduml

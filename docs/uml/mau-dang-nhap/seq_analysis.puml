@@ -1,0 +1,20 @@
+@startuml
+!include style.iuml
+actor ":Nhân viên" as NV
+boundary ":LoginForm" as F
+control ":LoginController" as C
+entity ":UserAccount" as A
+entity ":Session" as S
+entity ":LoginRecord" as R
+NV -> F : 1: // nhập tên đăng nhập, mật khẩu
+F -> F : 2: // kiểm tra không để trống
+F -> C : 3: // đăng nhập(tên, mật khẩu)
+C -> A : 4: // tìm tài khoản theo tên
+C -> A : 5: // kiểm tra còn hoạt động, không bị khóa
+C -> A : 6: // kiểm tra mật khẩu
+C -> A : 7: // đặt lại số lần sai
+C -> S : 8: // tạo phiên
+C -> R : 9: // ghi nhật ký thành công
+C --> F : 10: // kết quả + vai trò
+F --> NV : 11: // mở màn hình chính theo vai trò
+@enduml

@@ -1,0 +1,27 @@
+// Gọi API backend. Token đăng nhập giữ trong sessionStorage: đóng tab là phải đăng nhập lại.
+export type Role = 'PHUC_VU' | 'BEP' | 'QUAY_BIA' | 'THU_NGAN' | 'QUAN_CA'
+export interface User { id: number; username: string; fullName: string; role: Role }
+
+const TOKEN = 'token'
+
+export function getToken(): string | null {
+  try { return sessionStorage.getItem(TOKEN) } catch { return null }
+}
+
+export function setToken(token: string | null) {
+  try { token ? sessionStorage.setItem(TOKEN, token) : sessionStorage.removeItem(TOKEN) } catch { /* bỏ qua */ }
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken()
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const msg = Array.isArray(body.message) ? body.message[0].replace(/^\w+: /, '') : body.message
+    throw new Error(msg ?? `Lỗi ${res.status}`)
+  }
+  return body as T
+}
