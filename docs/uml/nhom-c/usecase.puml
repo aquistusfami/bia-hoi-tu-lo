@@ -1,20 +1,25 @@
 @startuml
 ' Use case nhóm C (TV5): UC-C01, UC-C02 và điểm mở rộng UC-G04 (docs/01 mục 5, use-case-tong-the.puml).
+' Tác nhân theo ma trận phân quyền (docs/02, nhóm G): phục vụ món – phục vụ, quản ca; hủy món chưa làm – phục vụ, thu ngân, quản ca, bếp/quầy xác nhận.
 !include ../mau-dang-nhap/style.iuml
 left to right direction
 actor "Phục vụ" as PV
+actor "Thu ngân" as TN
 actor "Bếp" as B
 actor "Quầy bia" as QB
 actor "Quản ca" as QC
 rectangle "Hệ thống phục vụ bàn nhà hàng bia hơi" {
   usecase "UC-C01\nPhục vụ món" as C01
-  usecase "UC-C02\nĐổi, hủy món,\nxử lý sự cố món\n--\nĐiểm mở rộng:\nhủy món đã làm (BR-C04),\nmiễn tiền (BR-C10)" as C02
   usecase "UC-G04\nPhê duyệt bằng\nPIN quản ca" as G04
+  usecase "UC-C02\nĐổi, hủy món,\nxử lý sự cố món\n--\nĐiểm mở rộng:\nhủy món đã làm (BR-C04),\nmiễn tiền (BR-C10)" as C02
 }
 PV --> C01
 PV --> C02
+TN --> C02
 C02 <-- B
 C02 <-- QB
+C01 <-- QC
+C02 <-- QC
 G04 <-- QC
 C02 <.. G04 : <<extend>>
 @enduml

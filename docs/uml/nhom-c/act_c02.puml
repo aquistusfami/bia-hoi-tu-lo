@@ -10,7 +10,7 @@ skinparam SwimlaneBorderColor #1F3A5F
 |Khách|
 start
 :Yêu cầu hủy hoặc đổi món;
-|Phục vụ|
+|Phục vụ, thu ngân|
 :Chọn dòng món, chọn Hủy hoặc Đổi,
 nhập số lượng, chọn lý do (BR-C06);
 |Hệ thống|
@@ -27,7 +27,7 @@ case (Đã gửi / Đang làm)
   |Hệ thống|
   :Hủy phần dừng được;
   if (Còn phần không dừng được?) then (có)
-    |Phục vụ|
+    |Phục vụ, thu ngân|
     :Hỏi khách (A3);
     |Khách|
     if (Vẫn hủy/đổi phần đó?) then (có)
