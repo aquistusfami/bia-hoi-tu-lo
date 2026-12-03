@@ -5,18 +5,7 @@
 ' Tên lớp, thuộc tính, nhãn liên kết, giá trị liệt kê viết tiếng Anh (CLAUDE.md, Quy ước: tên lớp/biến/bảng).
 ' Thuộc tính có kiểu là một lớp (vd. assignedStaff : Account) là liên kết tới lớp đó, viết dạng thuộc tính cho sơ đồ gọn.
 ' Nghĩa tiếng Việt, module, ký hiệu: docs/uml/mo-hinh-mien.md.
-' Giống docs/uml/mau-dang-nhap/style.iuml (mẫu chung của nhóm), chép vào đây để file tự vẽ được trước khi PR #44 merge.
-skinparam defaultFontName "JetBrainsMono NFM"
-skinparam defaultFontSize 11
-skinparam shadowing false
-skinparam roundCorner 4
-skinparam ArrowColor #333333
-skinparam BorderColor #333333
-skinparam classAttributeIconSize 0
-skinparam ClassBackgroundColor #FFFFFF
-skinparam ClassHeaderBackgroundColor #E8EEF4
-skinparam ClassBorderColor #1F3A5F
-hide circle
+!include mau-dang-nhap/style.iuml
 hide methods
 hide empty members
 skinparam nodesep 50
@@ -204,18 +193,7 @@ Shift "*" -down- "1" Account : supervisor
 Account -[hidden]right- AuditLog
 Area -[hidden]right- Param
 newpage
-' Giống docs/uml/mau-dang-nhap/style.iuml (mẫu chung của nhóm), chép vào đây để file tự vẽ được trước khi PR #44 merge.
-skinparam defaultFontName "JetBrainsMono NFM"
-skinparam defaultFontSize 11
-skinparam shadowing false
-skinparam roundCorner 4
-skinparam ArrowColor #333333
-skinparam BorderColor #333333
-skinparam classAttributeIconSize 0
-skinparam ClassBackgroundColor #FFFFFF
-skinparam ClassHeaderBackgroundColor #E8EEF4
-skinparam ClassBorderColor #1F3A5F
-hide circle
+!include mau-dang-nhap/style.iuml
 hide methods
 hide empty members
 skinparam nodesep 50
