@@ -91,7 +91,7 @@ Biểu đồ hoạt động: [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-n
 - **A2 – Quản ca nhận ca** (bước 2): ca của quản ca có `supervisor` là chính mình. Quản ca có thể nhận thêm khu vực như phục vụ.
 - **A3 – Chưa có quản ca trong ca** (bước 2): hệ thống báo "Chưa có quản ca nhận ca", kết thúc use case.
 - **A4 – Khu vực đang có người phụ trách, chưa lập bàn giao** (bước 4): hệ thống không cho chọn, báo tên người đang phụ trách. Muốn nhận thì người đó phải bàn giao trước (UC-F02).
-- **A5 – Nhân viên đang có ca mở** (bước 1): hệ thống mở thẳng màn hình làm việc của ca hiện tại, không tạo ca mới.
+- **A5 – Nhân viên đang có ca mở** (bước 1): hệ thống mở thẳng màn hình làm việc của ca hiện tại, không tạo ca mới. Biên bản bàn giao gửi cho nhân viên này được xác nhận theo UC-F02 A8.
 - **A6 – Quản ca đổi khu vực trong ca**: quản ca chọn một ca đang mở, bỏ hoặc thêm khu vực (khu vực thêm phải trống). Phiên đang mở của khu vực chuyển sang người nhận như bước 9; hệ thống ghi nhật ký.
 
 **Yêu cầu đặc biệt**
@@ -129,7 +129,7 @@ Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-
 3. Hệ thống hiển thị biên bản. Biên bản có mục cần bàn giao nên nhân viên phải chọn người nhận (BR-F04): một nhân viên khác hoặc quản ca.
 4. Nhân viên nhập ghi chú (nếu có) và chọn "Gửi bàn giao".
 5. Hệ thống lưu biên bản, chuyển ca sang **Đã bàn giao**, ghi giờ kết thúc. Phiên, order, hóa đơn giữ nguyên (BR-F03).
-6. Người nhận xác nhận đã nhận biên bản. Nhân viên ca sau xác nhận khi nhận ca (UC-F01, bước 8). Quản ca xác nhận trên màn hình của mình.
+6. Người nhận xác nhận đã nhận biên bản. Nhân viên ca sau xác nhận khi nhận ca (UC-F01, bước 8); nhân viên đang có ca mở xác nhận theo A8. Quản ca xác nhận trên màn hình của mình.
 7. Hệ thống chuyển phụ trách các phiên đang mở sang người nhận (BR-F02).
 8. Quản ca duyệt kết thúc ca.
 9. Hệ thống ghi người duyệt, chuyển ca sang **Đã chốt**, ghi nhật ký. Use case kết thúc.
@@ -138,17 +138,18 @@ Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-
 
 - **A1 – Không còn việc dở** (bước 3): biên bản trống, không cần người nhận. Hệ thống chuyển ca sang **Đã bàn giao** (bước 5) rồi tới bước 8.
 - **A2 – Có thu hộ** (bước 3): nhân viên nhập số tiền mặt thu hộ đang giữ. Hệ thống tính chênh lệch = thực có − đã thu hộ theo sổ và ghi vào biên bản. Tiền nộp cho thu ngân hoặc quản ca theo biên bản.
-- **A3 – Thu ngân kết thúc ca** (bước 1): hệ thống chuyển sang UC-F03. Thu ngân chỉ kết thúc ca sau khi chốt ca.
+- **A3 – Thu ngân kết thúc ca** (bước 1): khi đã cài UC-F03 (tầng Nên có), hệ thống chuyển sang UC-F03 và thu ngân chỉ kết thúc ca sau khi chốt ca. Khi chưa cài, thu ngân kết thúc ca theo luồng chính như nhân viên khác.
 - **A4 – Người nhận chưa xác nhận** (bước 6): biên bản ở trạng thái chờ nhận, khu vực hiện "chờ bàn giao" trên sơ đồ. Trong lúc chờ, quản ca phụ trách các phiên đó. Quản ca có thể tự xác nhận nhận thay.
-- **A5 – Quản ca từ chối duyệt** (bước 8): quản ca ghi lý do. Ca giữ **Đã bàn giao**; nhân viên bổ sung biên bản theo yêu cầu rồi gửi lại từ bước 4.
+- **A5 – Quản ca từ chối duyệt** (bước 8): quản ca ghi lý do. Ca giữ **Đã bàn giao**. Nhân viên lập phần bổ sung đính kèm biên bản theo yêu cầu; biên bản đã xác nhận giữ nguyên. Quay lại bước 8.
 - **A6 – Quản ca duyệt trên thiết bị của nhân viên** (bước 8): điểm mở rộng của UC-G04, quản ca nhập PIN. Hệ thống ghi riêng người duyệt và người thực hiện (BR-G04).
 - **A7 – Hủy** (trước bước 5): nhân viên đóng biên bản; ca vẫn **Mở**, không ghi gì.
+- **A8 – Người nhận đang có ca mở** (bước 6): hệ thống báo cho người nhận trên màn hình ca hiện tại. Người nhận xem và xác nhận; hệ thống ghi ca nhận và thời điểm xác nhận vào biên bản (BR-F05), thêm khu vực của biên bản vào ca đang mở, tiếp bước 7.
 
 **Yêu cầu đặc biệt**
 
 - Kết thúc ca không đóng phiên, không đổi order hay hóa đơn (BR-F03).
 - Phục vụ còn phiên đang mở chỉ kết thúc ca khi đã bàn giao cho người nhận hoặc quản ca (BR-F04).
-- Biên bản bàn giao lưu lâu dài, không sửa sau khi đã được xác nhận. Ca đã chốt không sửa (BR-F09).
+- Biên bản bàn giao lưu lâu dài, không sửa sau khi đã được xác nhận; chỉ được đính kèm phần bổ sung (A5). Ca đã chốt không sửa (BR-F09).
 - Mục "tiền cọc" trong BR-F05 thuộc tầng Mở rộng, chưa có trong biên bản.
 
 ---

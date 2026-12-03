@@ -11,7 +11,7 @@ skinparam SwimlaneBorderColor #8899AA
 start
 :Chọn "Kết thúc ca";
 |Hệ thống|
-if (Vai trò là thu ngân?) then (có)
+if (Thu ngân và đã cài UC-F03?) then (có)
   :Chuyển sang chốt ca thu ngân (UC-F03);
   stop
 endif
@@ -29,7 +29,7 @@ if (Biên bản có mục cần bàn giao?) then (có)
   |Hệ thống|
   :Ca → Đã bàn giao, ghi giờ kết thúc theo máy chủ;\nphiên, order, hóa đơn giữ nguyên (BR-F03);
   |Người nhận / Quản ca|
-  :Xem biên bản, xác nhận đã nhận\n(người nhận qua UC-F01);
+  :Xem biên bản, xác nhận đã nhận\n(qua UC-F01, hoặc ngay trong ca đang mở);
   |Hệ thống|
   :Chuyển phụ trách các phiên đang mở\nsang người nhận (BR-F02);
 else (không)
