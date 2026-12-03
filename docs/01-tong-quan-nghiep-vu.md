@@ -129,8 +129,8 @@ Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 | UC-E03 | Tách hóa đơn | Thu ngân | NV27 | Nên có, ưu tiên 2 (theo món) | TV4 |
 | UC-E04 | Áp dụng giảm giá | Thu ngân, quản ca | NV28 | Nên có | TV4 |
 | UC-E05 | Điều chỉnh, hoàn tiền sau thanh toán | Thu ngân, quản ca | NV29 | Mở rộng (chỉ đặc tả) | TV4 |
-| UC-F01 | Nhận ca, nhận khu vực | Phục vụ, quản ca | NV01 | Bắt buộc | TV1 |
-| UC-F02 ★ | Bàn giao, kết thúc ca | Phục vụ, quản ca | NV17 | Bắt buộc | TV1 |
+| UC-F01 | Nhận ca, nhận khu vực | Mọi nhân viên | NV01 | Bắt buộc | TV1 |
+| UC-F02 ★ | Bàn giao, kết thúc ca | Mọi nhân viên, quản ca duyệt | NV17 | Bắt buộc | TV1 |
 | UC-F03 | Chốt ca thu ngân, đối soát tiền | Thu ngân, quản ca | NV30 | Nên có | TV1 |
 | UC-F04 | Kết thúc phiên | Phục vụ | NV15 | Bắt buộc | TV2 |
 | UC-F05 | Dọn bàn | Phục vụ | NV16 | Bắt buộc | TV2 |
@@ -143,7 +143,7 @@ Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 
 **Quan hệ giữa các use case** (dùng cho biểu đồ use case tổng thể, việc 2):
 
-- UC-G04 «extend» UC-C02 (hủy món từ Sẵn sàng trở đi, miễn tiền), UC-E04 (giảm giá vượt P05) và UC-E05; ghi riêng người duyệt và người thực hiện (BR-G04).
+- UC-G04 «extend» UC-C02 (hủy món từ Sẵn sàng trở đi, miễn tiền), UC-E04 (giảm giá vượt P05), UC-E05, UC-F02 và UC-F03 (quản ca duyệt kết thúc ca, chốt ca thu ngân); ghi riêng người duyệt và người thực hiện (BR-G04).
 - Đăng nhập là tiền điều kiện của mọi use case nhân viên, không vẽ «include» tới từng use case.
 - Khách hàng chỉ là tác nhân của UC-B05; các việc khác của khách do nhân viên ghi nhận (mục 2).
 - Không thành use case riêng: NV03 Tư vấn món nằm trong UC-B01 (thực đơn chỉ hiện món còn phục vụ được); NV08 Chăm sóc bàn làm tay, không ghi vào hệ thống (BR-C11).

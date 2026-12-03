@@ -1,0 +1,44 @@
+@startuml activity-nhan-ca
+' UC-F01 Nhận ca, nhận khu vực (NV01). Đặc tả: docs/dac-ta/nhom-fg.md
+!include ../mau-dang-nhap/style.iuml
+skinparam ActivityBackgroundColor #E8EEF4
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #8899AA
+
+|Nhân viên|
+start
+:Chọn "Nhận ca" sau khi đăng nhập;
+|Hệ thống|
+if (Nhân viên đang có ca mở?) then (có)
+  :Mở màn hình làm việc của ca hiện tại;
+  stop
+endif
+if (Có quản ca đang trong ca\nhoặc nhân viên là quản ca?) then (không)
+  :Báo "Chưa có quản ca nhận ca";
+  stop
+endif
+if (Vai trò là phục vụ?) then (có)
+  :Hiển thị khu vực:\ntrống, chờ bàn giao, đang có người;
+  |Nhân viên|
+  :Chọn khu vực phụ trách;
+  |Hệ thống|
+  if (Khu vực đang có người\nchưa lập bàn giao?) then (có)
+    :Báo khu vực đang có người phụ trách;
+    stop
+  endif
+else (không)
+endif
+:Hiển thị bản tin đầu ca: bàn đang phục vụ,\nbiên bản bàn giao chờ nhận, món đã hết,\nlịch đặt bàn trong ca;
+|Nhân viên|
+:Kiểm tra và xác nhận "Nhận ca";
+|Hệ thống|
+:Tạo ca Mở: giờ máy chủ, quản ca phụ trách,\nkhu vực đã chọn (BR-F01, BR-G10);
+if (Có biên bản bàn giao chờ nhận?) then (có)
+  :Ghi người nhận, thời điểm xác nhận\nvào biên bản (BR-F05);
+endif
+:Chuyển phụ trách các phiên đang mở\ntrong khu vực sang người nhận (BR-F02);
+:Mở màn hình làm việc theo vai trò;
+stop
+@enduml

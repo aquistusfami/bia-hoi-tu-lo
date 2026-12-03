@@ -85,8 +85,6 @@ PV -- D01
 PV -- D02
 PV -- D03
 PV --- E01
-PV --- F01
-PV --- F02
 PV --- F04
 PV --- F05
 BEP -- B02
@@ -114,7 +112,6 @@ A03 --- QL
 C02 --- QL
 E04 -- QL
 E05 -- QL
-F01 -- QL
 F02 -- QL
 F03 -- QL
 G02 -- QL
@@ -130,11 +127,16 @@ QB --|> NV
 NV <|-- TN
 NV <|-- QL
 NV -- G01
+' Mọi nhân viên nhận ca, bàn giao ca (BR-F01, ma trận phân quyền)
+NV -- F01
+NV -- F02
 
 ' Quản ca duyệt ngoại lệ; ghi riêng người duyệt và người thực hiện (BR-G04)
 C02 <.. G04 : <<extend>>
 G04 .> E04 : <<extend>>
 G04 .> E05 : <<extend>>
+G04 .> F02 : <<extend>>
+G04 .> F03 : <<extend>>
 
 ' Cạnh ẩn chỉ giữ bố cục hai cột và vị trí tác nhân; thứ tự gói trong cột do Graphviz tự xếp
 B01 -[hidden]> A01

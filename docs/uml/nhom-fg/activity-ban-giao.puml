@@ -1,0 +1,44 @@
+@startuml activity-ban-giao
+' UC-F02 ★ Bàn giao, kết thúc ca (NV17). Đặc tả: docs/dac-ta/nhom-fg.md
+!include ../mau-dang-nhap/style.iuml
+skinparam ActivityBackgroundColor #E8EEF4
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #8899AA
+
+|Nhân viên|
+start
+:Chọn "Kết thúc ca";
+|Hệ thống|
+if (Thu ngân và đã cài UC-F03?) then (có)
+  :Chuyển sang chốt ca thu ngân (UC-F03);
+  stop
+endif
+:Lập biên bản bàn giao (BR-F05): bàn đang phục vụ,\norder chờ làm, món sẵn sàng chưa mang ra,\nhóa đơn chưa trả, yêu cầu đổi/hủy chưa xử lý,\nkhoản thu hộ;
+if (Biên bản có mục cần bàn giao?) then (có)
+  |Nhân viên|
+  :Chọn người nhận: nhân viên khác\nhoặc quản ca (BR-F04);
+  if (Có thu hộ?) then (có)
+    :Nhập tiền mặt thu hộ thực có;
+    |Hệ thống|
+    :Tính chênh lệch = thực có − đã thu hộ;
+    |Nhân viên|
+  endif
+  :Ghi chú, gửi biên bản;
+  |Hệ thống|
+  :Ca → Đã bàn giao, ghi giờ kết thúc theo máy chủ;\nphiên, order, hóa đơn giữ nguyên (BR-F03);
+  |Người nhận / Quản ca|
+  :Xem biên bản, xác nhận đã nhận\n(qua UC-F01, hoặc ngay trong ca đang mở);
+  |Hệ thống|
+  :Chuyển phụ trách các phiên đang mở\nsang người nhận (BR-F02);
+else (không)
+  |Hệ thống|
+  :Ca → Đã bàn giao, ghi giờ kết thúc;
+endif
+|Người nhận / Quản ca|
+:Quản ca duyệt kết thúc ca;
+|Hệ thống|
+:Ghi người duyệt; ca → Đã chốt (BR-F09);\nghi nhật ký;
+stop
+@enduml
