@@ -58,7 +58,7 @@ Quy ước code backend: mỗi module trong `backend/src/<module>/` theo `docs/u
 ## Quy ước
 
 - Code, tên lớp/biến/bảng: tiếng Anh. Tài liệu, báo cáo, UI: tiếng Việt.
-- Ánh xạ thuật ngữ thống nhất: Bàn `Table`, Khu vực `Area`, Đặt bàn `Reservation`, Phiên phục vụ `ServiceSession`, Order `Order`, Dòng món `OrderLine`, Hóa đơn `Invoice`, Giao dịch thanh toán `Payment`, Ca `Shift`, Đơn vị bán `SaleUnit`.
+- Ánh xạ thuật ngữ thống nhất: Bàn `Table`, Khu vực `Area`, Đặt bàn `Reservation`, Phiên phục vụ `ServiceSession`, Order `Order`, Dòng món `OrderLine`, Hóa đơn `Invoice`, Giao dịch thanh toán `Payment`, Ca `Shift`, Đơn vị bán `SaleUnit`, Món `MenuItem`, Nhóm thuế `TaxGroup`, Bàn của phiên `SessionTable`, Yêu cầu hủy `CancelRequest`, Phiếu bếp/quầy `PrepTicket`, Dòng hóa đơn `InvoiceLine`, Thuế suất `TaxRate`, Biên bản bàn giao `Handover`, Chốt ca thu ngân `CashClosing` (đủ lớp: `docs/uml/mo-hinh-mien.md`).
 - Nhánh `feature/<tên>`, merge vào `main` qua PR, ít nhất một người review. Commit ghi mã NV/BR liên quan.
 - Biểu đồ: PlantUML trong `docs/uml/*.puml`.
 - Thay đổi mô hình chung (lớp miền, bảng CSDL, giao diện module) phải báo cả nhóm; TV1 hoặc TV5 cập nhật.
