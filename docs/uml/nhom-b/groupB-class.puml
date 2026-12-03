@@ -1,0 +1,183 @@
+@startuml groupB-class
+title Lớp thiết kế nhóm B - Gọi món, điều phối bếp/quầy, QR khách (TV3)
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+left to right direction
+
+package "Giao diện (Boundary)" {
+  class OrderScreen <<boundary>> {
+    +chonMon(menuItemId, saleUnitId, qty)
+    +docLaiOrder()
+    +guiOrder()
+  }
+  class KitchenScreen <<boundary>> {
+    +hienPhieuCho()
+    +batDauLam(lineId)
+    +baoSanSang(lineId, qty)
+  }
+  class BarScreen <<boundary>>
+  class AvailabilityPanel <<boundary>> {
+    +baoHet(menuItemId)
+    +baoCoLai(menuItemId)
+  }
+  class TableOverviewScreen <<boundary>> {
+    +hienMonChoMangRa()
+  }
+  class CustomerQrScreen <<boundary>> {
+    +xemTrangThaiOrder(qrToken)
+  }
+}
+BarScreen -|> KitchenScreen
+
+package "Controller (HTTP + WebSocket)" {
+  class OrderController <<control>> {
+    +POST /orders (Idempotency-Key)
+    +POST /sessions/{id}/orders (gọi thêm)
+  }
+  class StationController <<control>> {
+    +GET /stations/{st}/tickets
+    +PATCH /order-lines/{id}/status
+  }
+  class MenuController <<control>> {
+    +GET /menu
+    +PATCH /menu-items/{id}/availability
+    +PUT /menu-items, /sale-units (quản ca)
+  }
+  class AreaOverviewController <<control>> {
+    +GET /areas/{id}/ready-lines
+  }
+  class GuestOrderController <<control>> {
+    +GET /public/sessions/{qrToken}/lines
+  }
+  class RealtimeGateway <<control>> {
+    +emitToRoom(room, event, data)
+  }
+}
+
+package "Service (Quy tắc nghiệp vụ)" {
+  class OrderService <<service>> {
+    +submit(dto, user, idemKey) : Order
+    +addOrder(sessionId, dto, user) : Order
+    +getPublicSessionLines(qrToken) : LineDTO[]
+    -validateSession() // BR-B01
+    -lockPrice() // BR-B02, G09
+    -checkAvailable() // BR-B03
+    -requireReadBack() // BR-B04
+  }
+  class DispatchService <<service>> {
+    +route(order) : Ticket[] // BR-B05
+    +start(lineId, user) // BR-B08
+    +markReady(lineId, qty, user) // BR-B08, B09
+    +scanLate() // BR-B09, P06 -> báo quản ca
+  }
+  class CatalogService <<service>> {
+    +getMenu()
+    +setAvailability(itemId, ok, user) // BR-B10, B11
+    +suggest(sessionId) // NV03
+    +linesToHandle(itemId) // BR-B10 -> NV06
+  }
+  class AuditService <<service>> {
+    +log(who, what, before, after, reason) // BR-G05
+  }
+}
+
+package "Repository" {
+  class OrderRepository <<repository>> {
+    +findByIdemKey(key)
+    +save(order) // trong 1 transaction
+  }
+  class OrderLineRepository <<repository>> {
+    +findByStation(st, statuses)
+    +findOverdue(since)
+    +findReadyBySession(...)
+    +findPublicBySessionId(sessionId)
+  }
+  class MenuRepository <<repository>>
+}
+
+package "Entity" {
+  class MenuItem <<entity>> {
+    id; name
+    station : Station
+    available : bool
+    taxGroupId; isAlcohol // BR-H01
+    quickServe : bool // NV03 (đề xuất)
+  }
+  class SaleUnit <<entity>> {
+    id; name
+    price : Money
+    refundPerBottle : Money? // BR-E04
+  }
+  class Order <<entity>> {
+    id; sessionId
+    idemKey : UUID {unique} // BR-B06
+    sentBy; sentAt; note
+  }
+  class OrderLine <<entity>> {
+    id; unitPrice : Money // BR-B02
+    note
+    qtyOrdered; qtySent
+    qtyPrepared; qtyServed
+    qtyCancelled; qtyReturned; qtyWaived
+    status : OrderLineStatus
+    version
+    --
+    +effectiveQty() = ordered - cancelled
+  }
+  enum Station {
+    KITCHEN
+    BAR
+  }
+  enum OrderLineStatus {
+    NOT_SENT
+    SENT
+    IN_PROGRESS
+    READY
+    SERVED
+    CANCELLED
+    RETURNED
+  }
+}
+
+OrderScreen ..> OrderController
+KitchenScreen ..> StationController
+AvailabilityPanel ..> MenuController
+TableOverviewScreen ..> AreaOverviewController
+CustomerQrScreen ..> GuestOrderController
+
+OrderController --> OrderService
+StationController --> DispatchService
+MenuController --> CatalogService
+AreaOverviewController --> DispatchService
+GuestOrderController --> OrderService
+
+OrderService --> CatalogService : kiểm tra món/giá
+OrderService --> DispatchService : route sau khi lưu
+OrderService --> OrderRepository
+OrderService --> OrderLineRepository
+OrderService --> AuditService
+DispatchService --> OrderLineRepository
+DispatchService --> RealtimeGateway : báo bếp, phục vụ, quản ca, QR
+DispatchService --> AuditService
+CatalogService --> MenuRepository
+CatalogService --> RealtimeGateway
+
+Order "1" *-- "1..*" OrderLine
+OrderLine "*" --> "1" MenuItem
+OrderLine "*" --> "1" SaleUnit
+MenuItem "1" *-- "1..*" SaleUnit
+MenuItem --> Station
+OrderLine --> OrderLineStatus
+
+class SessionService <<TV2>>
+class SettlementQuery <<TV4>>
+OrderService ..> SessionService : getActive(sessionId)\nreopenFromPayment()\nresolveQrToken(qrToken)
+SettlementQuery ..> DispatchService : món đã gửi chưa phục vụ (BR-E01)
+
+note bottom of DispatchService
+  - Module chỉ gọi nhau qua service, không đọc bảng chéo.
+  - Kiểm quyền RBAC tại Controller/Service (BR-G01).
+  - Màn bếp/quầy và trang QR tải lại từ CSDL khi kết nối lại;
+    WebSocket chỉ đẩy sự kiện thông báo (NFR04, BR-B12).
+end note
+@enduml
