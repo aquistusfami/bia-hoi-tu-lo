@@ -1,0 +1,43 @@
+@startuml usecase
+' Biểu đồ use case nhóm F+G (TV1, việc 5). Đặc tả: docs/dac-ta/nhom-fg.md
+' Use case xám nằm ở nhóm khác, chỉ vẽ để thấy quan hệ «extend».
+!include ../mau-dang-nhap/style.iuml
+left to right direction
+
+actor "Nhân viên" as NV
+actor "Phục vụ" as PV
+actor "Thu ngân" as TN
+actor "Quản ca" as QC
+NV <|-- PV
+NV <|-- TN
+NV <|-- QC
+
+rectangle "Hệ thống phục vụ bàn nhà hàng bia hơi" {
+  usecase "UC-G01\nĐăng nhập bằng\ntài khoản hoặc PIN" as G01
+  usecase "UC-F01\nNhận ca, nhận khu vực" as F01
+  usecase "UC-F02 (chính)\nBàn giao, kết thúc ca" as F02
+  usecase "UC-F03\nChốt ca thu ngân,\nđối soát tiền" as F03
+  usecase "UC-G04\nPhê duyệt bằng\nPIN quản ca" as G04
+  usecase "UC-G02\nQuản lý tài khoản,\nvai trò" as G02
+  usecase "UC-G03\nQuản lý tham số P" as G03
+  usecase "UC-G05\nXem nhật ký thao tác" as G05
+  usecase "UC-C02\nĐổi, hủy món" as C02 #EEEEEE
+  usecase "UC-E04\nGiảm giá" as E04 #EEEEEE
+  usecase "UC-E05\nĐiều chỉnh, hoàn tiền" as E05 #EEEEEE
+}
+
+NV --> G01
+NV --> F01
+NV --> F02
+TN --> F03
+G04 <-- QC
+G02 <-- QC
+G03 <-- QC
+G05 <-- QC
+
+G04 .> C02 : <<extend>>
+G04 .> E04 : <<extend>>
+G04 .> E05 : <<extend>>
+F02 <. G04 : <<extend>>
+F03 <. G04 : <<extend>>
+@enduml

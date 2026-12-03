@@ -169,7 +169,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | Mã | Quy tắc | Loại |
 | --- | --- | --- |
 | BR-G01 | Mọi thao tác được kiểm quyền ở backend theo ma trận trên; ẩn nút trên giao diện không thay cho kiểm quyền. | Ràng buộc |
-| BR-G02 | Mỗi nhân viên một tài khoản và PIN riêng, không dùng chung; mật khẩu và PIN lưu dạng băm. | Ràng buộc |
+| BR-G02 | Mỗi nhân viên một tài khoản và PIN riêng, không dùng chung; mật khẩu và PIN lưu dạng băm; PIN gồm 4–6 chữ số. | Ràng buộc |
 | BR-G03 | Thiết bị tự khóa sau P10 không thao tác; nhập sai PIN theo P11 thì khóa tài khoản tạm thời. | Kích hoạt |
 | BR-G04 | Phê duyệt ghi người duyệt riêng với người thực hiện; quản ca không tự duyệt hoàn tiền cho giao dịch do chính mình thu. | Ràng buộc |
 | BR-G05 | Nhật ký chỉ ghi thêm cho: hủy/đổi/trả món, giảm giá, miễn tiền, hoàn tiền, chuyển/ghép/tách bàn, sửa giá, đổi tham số, đổi quyền, đăng nhập sai. Ghi ai, lúc nào, thiết bị nào, trước/sau, lý do. | Kích hoạt |
