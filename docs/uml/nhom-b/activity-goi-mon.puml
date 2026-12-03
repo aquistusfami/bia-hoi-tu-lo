@@ -1,0 +1,46 @@
+@startuml activity-goi-mon
+' UC-B01 ★ Gọi món, gọi thêm (NV03, NV04, NV09). Đặc tả: docs/dac-ta/nhom-b.md
+!include ../mau-dang-nhap/style.iuml
+skinparam ActivityBackgroundColor #E8EEF4
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #8899AA
+
+|Phục vụ|
+start
+:Mở phiên phục vụ của bàn;
+|Hệ thống|
+if (Phiên hợp lệ: Đang phục vụ,\nChờ thanh toán hoặc Đã thanh toán? (BR-B01)) then (không)
+  :Chặn thao tác gọi món;
+  stop
+endif
+if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
+  :Chuyển phiên về Đang phục vụ;\nhủy hiệu lực tạm tính cũ / mở hóa đơn mới (BR-B01, BR-E05);
+endif
+:Hiển thị thực đơn (ưu tiên món mồi ra nhanh - NV03,\nẩn/khóa món đã báo hết - BR-B03);
+
+|Phục vụ|
+repeat
+  if (Khách cần tư vấn?) then (có)
+    :Gợi ý món còn phục vụ được (NV03);
+  endif
+  :Chọn món, đơn vị bán (cốc, ca, chai, két),\nsố lượng > 0 và ghi chú (BR-B02);
+  |Hệ thống|
+  if (Món vẫn còn phục vụ được? (BR-B03)) then (có)
+    :Tạo dòng món ở trạng thái Chưa gửi;\nchốt đơn giá tại thời điểm gọi (BR-B02, BR-G09);
+  else (không)
+    :Thông báo món vừa hết, chặn thêm;
+  endif
+  |Phục vụ|
+  if (Cần sửa hoặc xóa dòng Chưa gửi?) then (có)
+    :Sửa số lượng / ghi chú hoặc xóa dòng (BR-B04);
+  endif
+repeat while (Khách còn chọn thêm món?) is (có)
+-> không;
+
+:Đọc lại toàn bộ order cho khách nghe\nvà bấm xác nhận đã đọc lại (BR-B04);
+|Hệ thống|
+:Mở khóa nút gửi và chuyển sang\nluồng Gửi bếp / quầy (NV05);
+stop
+@enduml
