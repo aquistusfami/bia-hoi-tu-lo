@@ -43,6 +43,7 @@ class ServiceSession {
   openedAt
   closedAt [0..1]
   status : SessionStatus
+  closeReason [0..1]
   qrToken
   assignedStaff : Account
 }
@@ -51,9 +52,11 @@ class SessionTable {
   detachedAt [0..1]
 }
 class Order {
-  requestKey
-  sentAt
-  sentBy : Account
+  createdAt
+  createdBy : Account
+  requestKey [0..1]
+  sentAt [0..1]
+  sentBy : Account [0..1]
 }
 class PrepTicket {
   station : PrepStation
@@ -88,7 +91,6 @@ class MenuItem {
   station : PrepStation
   isAlcohol
   soldOut
-  portionLimit [0..1]
 }
 class SaleUnit {
   name
@@ -107,6 +109,8 @@ class TaxRate {
 class Invoice {
   code
   status : InvoiceStatus
+  splitMode : SplitMode
+  assignedAmount [0..1]
   issuedAt [0..1]
   discountAmount
   discountReason [0..1]
@@ -178,9 +182,9 @@ ServiceSession "*" -right- "1..*" Table : uses
 Table "*" -right- "1" Area
 ServiceSession "1" *-down- "*" Order
 ServiceSession "1" -down- "*" Invoice
-Order "1" -right- "1..2" PrepTicket
+Order "1" -right- "0..2" PrepTicket
 Order "1" *-down- "1..*" OrderLine
-PrepTicket "1" -- "1..*" OrderLine
+PrepTicket "0..1" -- "1..*" OrderLine
 OrderLine "1" -left- "*" CancelRequest
 OrderLine "*" -down- "1" SaleUnit
 SaleUnit "1..*" -left-* "1" MenuItem
@@ -193,8 +197,8 @@ Invoice "1" *-right- "*" Payment
 Payment "*" -right- "1" Shift : collected in
 Shift "*" -up- "*" Area : covers
 Shift "1" -down- "0..1" CashClosing
-Handover "*" -left- "1" Shift : from
-Handover "*" -left- "0..1" Shift : to
+Shift "1" -right- "*" Handover : from
+Shift "0..1" -right- "*" Handover : to
 Shift "*" -down- "1" Account : staff
 Shift "*" -down- "1" Account : supervisor
 Account -[hidden]right- AuditLog
@@ -267,13 +271,17 @@ enum InvoiceStatus {
   OPEN
   PARTIALLY_PAID
   PAID
-  ADJUSTED
+}
+enum SplitMode {
+  NONE
+  BY_ITEM
+  EQUAL
+  BY_AMOUNT
 }
 enum PaymentMethod {
   CASH
   BANK_TRANSFER
   CARD
-  DEPOSIT
 }
 enum PaymentStatus {
   PENDING
@@ -296,7 +304,8 @@ ReservationStatus -[hidden]right- SessionStatus
 SessionStatus -[hidden]right- OrderLineStatus
 Role -[hidden]down- CancelRequestStatus
 CancelRequestStatus -[hidden]right- InvoiceStatus
-InvoiceStatus -[hidden]right- PaymentMethod
+InvoiceStatus -[hidden]right- SplitMode
+SplitMode -[hidden]right- PaymentMethod
 PaymentMethod -[hidden]right- PaymentStatus
 PaymentStatus -[hidden]right- PrepStation
 PrepStation -[hidden]right- ShiftStatus

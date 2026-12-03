@@ -7,7 +7,7 @@
 - **Trang 1:** toàn bộ mô hình miền trong một hình: 22 lớp, thuộc tính, liên kết, bội số.
 - **Trang 2:** giá trị của các kiểu liệt kê dùng ở trang 1.
 
-**Khớp với CSDL đã có** (`backend/prisma/schema.prisma`, PR #44): `Account`, `Role`, `AccountStatus`, `Param`, `AuditLog` dùng đúng tên và thuộc tính của schema. Lớp còn lại sẽ thành model khi làm ERD (việc 15).
+**Khớp với CSDL đã có** (`backend/prisma/schema.prisma`, PR #44): `Account`, `Role`, `AccountStatus`, `Param`, `AuditLog` dùng đúng tên và thuộc tính của schema. Lớp còn lại sẽ thành model khi làm ERD (việc 8, issue #15).
 
 **Cách đặt tên** (CLAUDE.md, Quy ước "tên lớp/biến/bảng: tiếng Anh"): tên lớp, thuộc tính, nhãn liên kết và giá trị liệt kê viết tiếng Anh, vì chúng thành tên model, trường quan hệ, cột và enum trong Prisma. Biểu đồ không có tiêu đề; chú thích hình trong báo cáo viết tiếng Việt. Kiểu dáng theo `docs/uml/mau-dang-nhap/style.iuml`.
 
@@ -30,7 +30,7 @@ Mức khái niệm: không có phương thức, kiểu dữ liệu nguyên thủ
 | Lớp | Thuộc tính | Quy tắc |
 | --- | --- | --- |
 | `ServiceSession` | `assignedStaff : Account` | BR-A10, BR-F02 |
-| `Order` | `sentBy : Account` | BR-B05 |
+| `Order` | `createdBy : Account`, `sentBy : Account [0..1]` | BR-B05, BR-B07 |
 | `OrderLine` | `replaces : OrderLine [0..1]` | BR-C05 |
 | `CancelRequest` | `requestedBy`, `confirmedBy [0..1]`, `approvedBy [0..1]` (đều là `Account`) | BR-C04, BR-C06 |
 | `Invoice` | `discountApprovedBy : Account [0..1]` | BR-E13 |
@@ -48,17 +48,17 @@ Module theo `kien-truc-goi.puml`. Lớp có dấu * chưa có trong bảng ánh 
 | --- | --- | --- | --- | --- |
 | Khu vực | `Area` | Danh mục | Nhóm bàn do một nhân viên phụ trách trong ca | BR-F02 |
 | Bàn | `Table` | Danh mục | Bàn vật lý, sức chứa, trạng thái hiện tại | BR-A10, BR-D09, BR-F10 |
-| Món * | `MenuItem` | Danh mục | Món, nơi làm (bếp/quầy), cờ bia rượu, hết món, số suất | BR-B03, BR-B05, BR-H01 |
+| Món * | `MenuItem` | Danh mục | Món, nơi làm (bếp/quầy), cờ bia rượu, hết món | BR-B03, BR-B05, BR-H01 |
 | Đơn vị bán | `SaleUnit` | Danh mục | Cốc, ca, chai, két…; giá; giá hoàn mỗi chai cho két | BR-B02, BR-E04 |
 | Nhóm thuế * | `TaxGroup` | Danh mục | Nhóm thuế của món | BR-H01 |
 | Lượt đặt bàn | `Reservation` | Đặt bàn | Lịch hẹn giữ một hoặc nhiều bàn | BR-A01–A07 |
-| Phiên phục vụ | `ServiceSession` | Phiên & order | Một lượt khách ngồi: nhiều bàn, nhiều order, nhiều hóa đơn; mã QR | BR-A09–A11, BR-B12, BR-E14 |
+| Phiên phục vụ | `ServiceSession` | Phiên & order | Một lượt khách ngồi: nhiều bàn, nhiều order, nhiều hóa đơn; mã QR; lý do đóng phiên ("đã gộp", thất thu) | BR-A09–A11, BR-B12, BR-D05, BR-E14, BR-E16 |
 | Bàn của phiên * | `SessionTable` | Phiên & order | Mỗi lần gắn/bỏ một bàn khỏi phiên; giữ lịch sử chuyển, ghép bàn | BR-D01, BR-D03, BR-D05, BR-D09 |
 | Order | `Order` | Phiên & order | Một lượt gọi, có mã chống trùng | BR-B04, BR-B06, BR-B07 |
 | Dòng món | `OrderLine` | Phiên & order | Món, đơn vị bán, giá chốt lúc gọi và các số lượng; số lượng tính tiền = đã phục vụ − đã trả − được miễn | BR-B02, BR-C01–C10, BR-E03 |
 | Yêu cầu hủy * | `CancelRequest` | Phiên & order | Yêu cầu hủy/đổi một phần dòng món; bếp/quầy báo số dừng được, quản ca duyệt khi cần | BR-C04, BR-C05, BR-F05 |
 | Phiếu bếp/quầy * | `PrepTicket` | Điều phối bếp/quầy | Phiếu theo nơi làm; in lại không tạo order | BR-B05, BR-B06, BR-B08 |
-| Hóa đơn | `Invoice` | Thanh toán | Nghĩa vụ thanh toán của một phần hoặc cả phiên; giảm giá | BR-E05–E10, BR-E12, BR-E13 |
+| Hóa đơn | `Invoice` | Thanh toán | Nghĩa vụ thanh toán của một phần hoặc cả phiên; kiểu tách; giảm giá | BR-E05–E10, BR-E12, BR-E13, BR-H06 |
 | Dòng hóa đơn * | `InvoiceLine` | Thanh toán | Phần số lượng của một dòng món thuộc hóa đơn (tách theo món) | BR-E07, BR-H06 |
 | Giao dịch thanh toán | `Payment` | Thanh toán | Một lần thu theo một phương thức, gắn ca của người thu | BR-E09, BR-E11, BR-F06 |
 | Thuế suất * | `TaxRate` | Thanh toán | Thuế suất theo nhóm, có thời hạn hiệu lực | BR-H02, BR-H03 |
@@ -69,4 +69,19 @@ Module theo `kien-truc-goi.puml`. Lớp có dấu * chưa có trong bảng ánh 
 | Nhật ký thao tác | `AuditLog` | Nhật ký & báo cáo | Nhật ký chỉ ghi thêm, ghi riêng người thực hiện và người duyệt (schema) | BR-G04, BR-G05, BR-G10 |
 | Tham số P | `Param` | Dùng chung (common) | Tham số P01–P19 (schema) | BR-G09 |
 
-Chưa đưa vào (tầng Mở rộng, chỉ nêu trong báo cáo): tiền cọc, chứng từ điều chỉnh, hóa đơn điện tử.
+## Ghi chú nghiệp vụ
+
+**Order chưa gửi (BR-B04, BR-C04).** Phục vụ tạo Order nháp (`createdBy`) và thêm dòng món ở trạng thái `NOT_SENT`, sửa, xóa tự do. Khi gửi, Order mới có `requestKey`, `sentAt`, `sentBy` và được tách thành 1–2 `PrepTicket` theo nơi làm; vì vậy ba thuộc tính này là `[0..1]`, một Order có 0..2 phiếu và một dòng món thuộc 0..1 phiếu (chưa gửi thì chưa có phiếu).
+
+**Tách hóa đơn (BR-E07, BR-H06).** `Invoice.splitMode`:
+
+| Giá trị | Ý nghĩa | `/amountDue` tính từ |
+| --- | --- | --- |
+| `NONE` | Một hóa đơn cho cả phiên | Các `InvoiceLine` (mọi dòng món của phiên) − giảm giá |
+| `BY_ITEM` | Tách theo món | Các `InvoiceLine` của hóa đơn − giảm giá |
+| `EQUAL` | Chia đều | `assignedAmount` (làm tròn 1.000đ, phần dư vào hóa đơn đầu) |
+| `BY_AMOUNT` | Theo số tiền chỉ định | `assignedAmount` |
+
+Với `EQUAL` và `BY_AMOUNT`, thuế của từng hóa đơn phân bổ theo tỷ lệ các nhóm thuế của phiên (BR-H06).
+
+**Tầng Mở rộng không có trong mô hình** (CLAUDE.md: chỉ nêu trong báo cáo): tiền cọc và khấu trừ cọc, điều chỉnh/hoàn tiền sau thanh toán, hóa đơn điện tử, giới hạn số suất, tách phiên. Mô hình không có lớp, thuộc tính hay giá trị liệt kê nào cho các mục này.
