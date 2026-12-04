@@ -1,0 +1,58 @@
+@startuml groupB-usecase
+title Use case nhóm B (TV3) - UC-B01..B05 và UC-G03 (phần TV3)
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Phục vụ" as Waiter
+actor "Thu ngân" as Cashier
+actor "Quản ca" as Manager
+actor "Bếp" as Kitchen
+actor "Quầy bia" as Bar
+actor "Khách hàng" as Guest
+
+Cashier --|> Waiter : cùng quyền gọi món (BR-G01)
+Manager --|> Waiter
+
+rectangle "Hệ thống phục vụ bàn" {
+  usecase "UC-B01 ★ Gọi món, gọi thêm,\ngửi bếp/quầy\n(NV03, NV04, NV05, NV09)" as B01
+  usecase "UC-B02 ★ Chế biến, cập nhật\ntrạng thái món (NV21)" as B02
+  usecase "UC-B03 Báo hết món\n(NV22, NV06)" as B03
+  usecase "UC-B04 Theo dõi khu vực và\nmón sẵn sàng (NV12)" as B04
+  usecase "UC-B05 Theo dõi order tại bàn\nqua QR (NV31) [Nên có, ưu tiên 5]" as B05
+  usecase "UC-G03 Quản lý danh mục và tham số\n(TV3: thực đơn, đơn vị bán, giá)" as G03
+  usecase "UC-C02 ★ Đổi, hủy món, xử lý sự cố\n(TV5)" as C02
+}
+
+Waiter --> B01
+Waiter --> B04
+Kitchen --> B02
+Bar --> B02
+Kitchen --> B03
+Bar --> B03
+Guest --> B05
+Manager --> G03
+
+B03 ..> B01 : món hết thì\nchặn gọi (BR-B03)
+B03 ..> C02 : liệt kê dòng đã gửi\nchưa làm (BR-B10)
+B04 ..> B02 : lấy món Sẵn sàng\n(BR-B09)
+B02 ..> C02 : bếp/quầy xác nhận\ndừng được (BR-C04)
+
+note right of B01
+  NV03 Tư vấn món KHÔNG là use case riêng:
+  thực đơn chỉ hiện món còn phục vụ được.
+  Gọi thêm khi phiên Đã thanh toán -> phiên về
+  Đang phục vụ, dòng mới vào hóa đơn mới (BR-B01).
+  Chống trùng: mã idempotency (BR-B06).
+end note
+note bottom of B02
+  Chờ quá P06 -> báo chậm cho quản ca (BR-B09).
+  NFR01: order hiện trên màn bếp/quầy <= 2 giây.
+end note
+note right of B03
+  Giới hạn số suất = tầng Mở rộng, không cài đặt.
+  NV06 do TV5 làm; UC-B03 chỉ phát danh sách.
+end note
+note bottom of B04
+  Logic: TV3. Màn hình sơ đồ bàn: TV2.
+end note
+@enduml

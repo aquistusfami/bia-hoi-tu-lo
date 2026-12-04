@@ -58,17 +58,28 @@ package "Service (Quy tắc nghiệp vụ)" {
   class OrderService <<service>> {
     +submit(dto, user, idemKey) : Order
     +addOrder(sessionId, dto, user) : Order
-    +getPublicSessionLines(qrToken) : LineDTO[]
-    -validateSession() // BR-B01
+    -validateSession() // BR-B01: chỉ kiểm tra phiên chưa đóng
+    -resumeSession() // BR-B01: phiên về Đang phục vụ, CÙNG giao dịch lưu order
+    -publishOrderSent() // sự kiện OrderSent, sau commit
     -lockPrice() // BR-B02, G09
     -checkAvailable() // BR-B03
     -requireReadBack() // BR-B04
   }
   class DispatchService <<service>> {
-    +route(order) : Ticket[] // BR-B05
+    +onOrderSent(evt) // BR-B05: nhận sự kiện, phân luồng
+    -route(lines) : Ticket[]
+    +readyLines(areaId) // NV12
     +start(lineId, user) // BR-B08
     +markReady(lineId, qty, user) // BR-B08, B09
     +scanLate() // BR-B09, P06 -> báo quản ca
+  }
+  class OrderLineService <<service>> {
+    +findByStation(st, statuses)
+    +applyStatus(lineId, status, qty, user) // BR-B08, C01
+    +findOverdue(since) // BR-B09
+    +findReady(areaId) // NV12
+    +findPublicBySession(qrToken) : LineDTO[] // BR-B12
+    +findSentNotServed(sessionId) // BR-E01
   }
   class CatalogService <<service>> {
     +getMenu()
@@ -79,6 +90,11 @@ package "Service (Quy tắc nghiệp vụ)" {
   class AuditService <<service>> {
     +log(who, what, before, after, reason) // BR-G05
   }
+}
+
+class OrderSentEvent <<event>> {
+  orderId; sessionId
+  lineIds[]; sentAt
 }
 
 package "Repository" {
@@ -149,14 +165,15 @@ OrderController --> OrderService
 StationController --> DispatchService
 MenuController --> CatalogService
 AreaOverviewController --> DispatchService
-GuestOrderController --> OrderService
+GuestOrderController --> OrderLineService
 
 OrderService --> CatalogService : kiểm tra món/giá
-OrderService --> DispatchService : route sau khi lưu
+OrderService ..> OrderSentEvent : publish (sau commit)
+DispatchService ..> OrderSentEvent : subscribe
 OrderService --> OrderRepository
-OrderService --> OrderLineRepository
+OrderLineService --> OrderLineRepository
 OrderService --> AuditService
-DispatchService --> OrderLineRepository
+DispatchService --> OrderLineService : đọc/đổi trạng thái dòng món\n(không truy cập repository)
 DispatchService --> RealtimeGateway : báo bếp, phục vụ, quản ca, QR
 DispatchService --> AuditService
 CatalogService --> MenuRepository
@@ -171,13 +188,22 @@ OrderLine --> OrderLineStatus
 
 class SessionService <<TV2>>
 class SettlementQuery <<TV4>>
-OrderService ..> SessionService : getActive(sessionId)\nreopenFromPayment()\nresolveQrToken(qrToken)
-SettlementQuery ..> DispatchService : món đã gửi chưa phục vụ (BR-E01)
+class InvoiceService <<TV4>>
+OrderService ..> SessionService : getOpen(sessionId)\nbackToServing() // BR-B01
+OrderService ..> InvoiceService : invalidateQuote(), attachToNewInvoice()\n// BR-B01, E05 (cùng giao dịch)
+OrderLineService ..> SessionService : resolveQrToken(qrToken)
+SettlementQuery ..> OrderLineService : món đã gửi chưa phục vụ (BR-E01)
 
 note bottom of DispatchService
   - Module chỉ gọi nhau qua service, không đọc bảng chéo.
   - Kiểm quyền RBAC tại Controller/Service (BR-G01).
   - Màn bếp/quầy và trang QR tải lại từ CSDL khi kết nối lại;
     WebSocket chỉ đẩy sự kiện thông báo (NFR04, BR-B12).
+  - Ranh giới module: Phiên & order = OrderService, OrderLineService,
+    Order, OrderLine; Điều phối bếp/quầy = DispatchService; Danh mục =
+    CatalogService. Dòng món thuộc Phiên & order: module khác chỉ gọi
+    OrderLineService. Chiều Phiên & order -> Điều phối chỉ qua sự kiện
+    OrderSent (không gọi trực tiếp, không phụ thuộc vòng).
+  - Mất sự kiện sau commit không mất order: bếp/quầy tải lại từ CSDL (NFR04).
 end note
 @enduml

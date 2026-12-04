@@ -20,8 +20,19 @@ if (Mã chống trùng đã tồn tại? (BR-B06)) then (có)
   stop
 endif
 
+if (Phiên đã đóng? (BR-B01)) then (có)
+  :Từ chối gửi; không đổi dữ liệu nào;
+  stop
+endif
+
+:Mở MỘT giao dịch CSDL duy nhất;
 :Lưu Order (người gửi, giờ máy chủ BR-G10);\nchuyển các dòng món → Đã gửi;
-:Tự động phân luồng dòng món theo nơi chuẩn bị\ntrong thực đơn (Bếp hoặc Quầy bia - BR-B05);
+if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
+  :Chuyển phiên về Đang phục vụ; vô hiệu tạm tính cũ (BR-B01, BR-E05);\nnếu phiên Đã thanh toán: gắn dòng món mới vào hóa đơn mới (BR-B01);
+endif
+:Commit giao dịch (lỗi bất kỳ thì hoàn tác cả order lẫn đổi phiên);
+:Phát sự kiện nội bộ OrderSent (sau commit);
+:Module Điều phối bếp/quầy nhận sự kiện, tự phân luồng dòng món\ntheo nơi chuẩn bị trong thực đơn (Bếp hoặc Quầy bia - BR-B05);
 
 fork
   :Phát sự kiện thời gian thực (WebSocket)\ntới màn hình Bếp & Quầy bia (NFR01);

@@ -15,10 +15,13 @@ if (Phiên hợp lệ: Đang phục vụ,\nChờ thanh toán hoặc Đã thanh t
   :Chặn thao tác gọi món;
   stop
 endif
-if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
-  :Chuyển phiên về Đang phục vụ;\nhủy hiệu lực tạm tính cũ / mở hóa đơn mới (BR-B01, BR-E05);
-endif
 :Hiển thị thực đơn (ưu tiên món mồi ra nhanh - NV03,\nẩn/khóa món đã báo hết - BR-B03);
+note right
+  Bước mở màn hình chỉ ĐỌC: chưa đổi trạng thái phiên,
+  chưa vô hiệu tạm tính, chưa mở hóa đơn mới.
+  Thoát mà không gửi order thì phiên giữ nguyên.
+  Việc đó làm khi gửi order thành công (NV05, BR-B01).
+end note
 
 |Phục vụ|
 repeat
