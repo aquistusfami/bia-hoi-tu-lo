@@ -28,23 +28,24 @@ endif
 :Mở MỘT giao dịch CSDL duy nhất;
 :Lưu Order (người gửi, giờ máy chủ BR-G10);\nchuyển các dòng món → Đã gửi;
 if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
-  :Chuyển phiên về Đang phục vụ; vô hiệu tạm tính cũ (BR-B01, BR-E05);\nnếu phiên Đã thanh toán: gắn dòng món mới vào hóa đơn mới (BR-B01);
+  :Chuyển phiên về Đang phục vụ (BR-B01);
 endif
 :Commit giao dịch (lỗi bất kỳ thì hoàn tác cả order lẫn đổi phiên);
-:Phát sự kiện nội bộ OrderSent (sau commit);
+:Phát sự kiện OrderSent qua bus sự kiện\n(kèm trạng thái phiên trước đó; sau commit);
+:Module Thanh toán nhận sự kiện: tạm tính cũ hết hiệu lực (BR-E05);\nnếu phiên vừa Đã thanh toán: dòng mới thuộc hóa đơn mới (BR-B01);
 :Module Điều phối bếp/quầy nhận sự kiện, tự phân luồng dòng món\ntheo nơi chuẩn bị trong thực đơn (Bếp hoặc Quầy bia - BR-B05);
 
 fork
   :Phát sự kiện thời gian thực (WebSocket)\ntới màn hình Bếp & Quầy bia (NFR01);
-  |Bếp / Quầy bia|
-  :Nhận phiếu mới theo thứ tự gửi\n(ghi bàn, món, đơn vị, SL, ghi chú - BR-B05);
 fork again
-  |Hệ thống|
   :Cập nhật trạng thái món lên trang QR của phiên (BR-B12);
 fork again
   if (Có yêu cầu in phiếu giấy?) then (có)
     :In phiếu bếp/quầy (in lại không tạo order mới - BR-B06);
   endif
 end fork
+
+|Bếp / Quầy bia|
+:Nhận phiếu mới theo thứ tự gửi\n(ghi bàn, món, đơn vị, SL, ghi chú - BR-B05);
 stop
 @enduml

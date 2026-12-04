@@ -37,10 +37,10 @@ package "Controller (HTTP + WebSocket)" {
   class StationController <<control>> {
     +GET /stations/{st}/tickets
     +PATCH /order-lines/{id}/status
+    +PATCH /menu-items/{id}/availability // UC-B03
   }
   class MenuController <<control>> {
     +GET /menu
-    +PATCH /menu-items/{id}/availability
     +PUT /menu-items, /sale-units (quản ca)
   }
   class AreaOverviewController <<control>> {
@@ -68,7 +68,9 @@ package "Service (Quy tắc nghiệp vụ)" {
   class DispatchService <<service>> {
     +onOrderSent(evt) // BR-B05: nhận sự kiện, phân luồng
     -route(lines) : Ticket[]
-    +readyLines(areaId) // NV12
+    +onTableChanged(evt) // BR-D02: cập nhật bàn trên phiếu
+    +setAvailability(itemId, ok, user) // BR-B10, B11 (UC-B03)
+    +linesToHandle(itemId) // BR-B10 -> NV06
     +start(lineId, user) // BR-B08
     +markReady(lineId, qty, user) // BR-B08, B09
     +scanLate() // BR-B09, P06 -> báo quản ca
@@ -80,12 +82,12 @@ package "Service (Quy tắc nghiệp vụ)" {
     +findReady(areaId) // NV12
     +findPublicBySession(qrToken) : LineDTO[] // BR-B12
     +findSentNotServed(sessionId) // BR-E01
+    +findSentNotStarted(menuItemId) // BR-B10
   }
   class CatalogService <<service>> {
     +getMenu()
     +setAvailability(itemId, ok, user) // BR-B10, B11
     +suggest(sessionId) // NV03
-    +linesToHandle(itemId) // BR-B10 -> NV06
   }
   class AuditService <<service>> {
     +log(who, what, before, after, reason) // BR-G05
@@ -95,7 +97,12 @@ package "Service (Quy tắc nghiệp vụ)" {
 class OrderSentEvent <<event>> {
   orderId; sessionId
   lineIds[]; sentAt
+  sessionPrevState // BR-B01
 }
+class IdempotencyGuard <<common>> {
+  +check(key) // BR-B06
+}
+class PaymentEventHandler <<TV4>>
 
 package "Repository" {
   class OrderRepository <<repository>> {
@@ -157,14 +164,15 @@ package "Entity" {
 
 OrderScreen ..> OrderController
 KitchenScreen ..> StationController
-AvailabilityPanel ..> MenuController
+AvailabilityPanel ..> StationController
 TableOverviewScreen ..> AreaOverviewController
 CustomerQrScreen ..> GuestOrderController
 
 OrderController --> OrderService
+OrderController ..> IdempotencyGuard
 StationController --> DispatchService
 MenuController --> CatalogService
-AreaOverviewController --> DispatchService
+AreaOverviewController --> OrderLineService
 GuestOrderController --> OrderLineService
 
 OrderService --> CatalogService : kiểm tra món/giá
@@ -188,9 +196,9 @@ OrderLine --> OrderLineStatus
 
 class SessionService <<TV2>>
 class SettlementQuery <<TV4>>
-class InvoiceService <<TV4>>
 OrderService ..> SessionService : getOpen(sessionId)\nbackToServing() // BR-B01
-OrderService ..> InvoiceService : invalidateQuote(), attachToNewInvoice()\n// BR-B01, E05 (cùng giao dịch)
+PaymentEventHandler ..> OrderSentEvent : subscribe\ntạm tính cũ hết hiệu lực (BR-E05),\nhóa đơn mới nếu phiên vừa Đã thanh toán (BR-B01)
+DispatchService --> CatalogService : setAvailability()
 OrderLineService ..> SessionService : resolveQrToken(qrToken)
 SettlementQuery ..> OrderLineService : món đã gửi chưa phục vụ (BR-E01)
 
@@ -199,11 +207,15 @@ note bottom of DispatchService
   - Kiểm quyền RBAC tại Controller/Service (BR-G01).
   - Màn bếp/quầy và trang QR tải lại từ CSDL khi kết nối lại;
     WebSocket chỉ đẩy sự kiện thông báo (NFR04, BR-B12).
-  - Ranh giới module: Phiên & order = OrderService, OrderLineService,
-    Order, OrderLine; Điều phối bếp/quầy = DispatchService; Danh mục =
-    CatalogService. Dòng món thuộc Phiên & order: module khác chỉ gọi
-    OrderLineService. Chiều Phiên & order -> Điều phối chỉ qua sự kiện
-    OrderSent (không gọi trực tiếp, không phụ thuộc vòng).
+  - Theo kien-truc-goi.puml: Phiên & order (session) = UC-B01, B04, B05:
+    OrderService, OrderLineService, SessionService, Order, OrderLine.
+    Điều phối (dispatch) = UC-B02, B03: DispatchService.
+    Danh mục (catalog) = UC-G03: CatalogService, MenuItem, SaleUnit.
+    Dùng chung (common) = RealtimeGateway, IdempotencyGuard, bus sự kiện.
+  - Chiều phụ thuộc cho phép: dispatch -> session, catalog; session -> catalog;
+    payment -> session. Không có chiều session -> dispatch hoặc session -> payment:
+    session phát OrderSent / chuyển bàn qua bus sự kiện, dispatch và payment
+    đăng ký nhận. Module khác chỉ đọc dòng món qua OrderLineService.
   - Mất sự kiện sau commit không mất order: bếp/quầy tải lại từ CSDL (NFR04).
 end note
 @enduml
