@@ -1,0 +1,52 @@
+@startuml
+!include ../mau-dang-nhap/style.iuml
+left to right direction
+title Biểu đồ use case nhóm A, D, F: Đặt bàn và bàn (TV2)
+
+actor "Nhân viên\nphục vụ" as PV
+actor "Thu ngân" as TN
+actor "Quản ca" as QC
+
+rectangle "Hệ thống quản lý quán bia hơi Tự Lo" {
+  usecase "UC-A01\nTiếp nhận đặt bàn" as A01
+  usecase "UC-A02\nThay đổi, hủy đặt bàn" as A02
+  usecase "UC-A03\nXử lý khách đặt\nđến muộn, không đến" as A03
+  usecase "UC-A04 ★\nĐón khách, mở phiên" as A04
+  usecase "UC-D01 ★\nChuyển bàn" as D01
+  usecase "UC-D02\nGhép bàn, gộp phiên" as D02
+  usecase "UC-D03\nTách phiên" as D03
+  usecase "UC-F04\nKết thúc phiên" as F04
+  usecase "UC-F05\nDọn bàn" as F05
+  usecase "UC-G04\nXác nhận bằng PIN quản ca" as G04
+}
+
+PV --> A01
+PV --> A02
+PV --> A03
+PV --> A04
+PV --> D01
+PV --> D02
+PV --> D03
+PV --> F04
+PV --> F05
+
+TN --> A01
+TN --> A02
+TN --> A04
+TN --> D01
+TN --> D02
+TN --> D03
+TN --> F04
+TN --> F05
+
+QC --> A03
+QC --> G04
+
+G04 .> F04 : <<extend>>\n(khách bỏ về, ghi thất thu)
+
+note bottom of F05
+  Luồng chính của một lượt khách:
+  A01 (nếu có đặt) → A04 → D01/D02/D03 (nếu cần)
+  → F04 → F05
+end note
+@enduml
