@@ -10,7 +10,7 @@ Người phụ trách: TV3 · Việc 5 (issue #5)
 | UC-B05 | Theo dõi order tại bàn qua QR | Khách hàng | NV31 | Nên có (ưu tiên 5) |
 | UC-G03 | Quản lý danh mục thực đơn và đơn vị bán (phần của TV3) | Quản ca (quản lý) | – | Bắt buộc |
 
-Biểu đồ: [`uml/nhom-b/groupB-usecase.puml`](docs/uml/nhom-b/groupB-class.puml) (use case), [`activity-goi-mon.puml`](../uml/nhom-b/activity-goi-mon.puml) & [`activity-gui-bep-quay.puml`](../uml/nhom-b/activity-gui-bep-quay.puml) (UC-B01), [`activity-che-bien.puml`](../uml/nhom-b/activity-che-bien.puml) (UC-B02), [`activity-bao-het-mon.puml`](../uml/nhom-b/activity-bao-het-mon.puml) (UC-B03).
+Biểu đồ: [`uml/nhom-b/groupB-usecase.puml`](../uml/nhom-b/groupB-usecase.puml) (use case), [`activity-goi-mon.puml`](../uml/nhom-b/activity-goi-mon.puml) & [`activity-gui-bep-quay.puml`](../uml/nhom-b/activity-gui-bep-quay.puml) (UC-B01), [`activity-che-bien.puml`](../uml/nhom-b/activity-che-bien.puml) (UC-B02), [`activity-bao-het-mon.puml`](../uml/nhom-b/activity-bao-het-mon.puml) (UC-B03).
 
 Quy ước chung cho cả nhóm:
 
@@ -33,29 +33,29 @@ Biểu đồ hoạt động: [`activity-goi-mon.puml`](../uml/nhom-b/activity-go
 | Tác nhân phụ | Bếp, quầy bia (nhận phiếu qua màn hình real-time / máy in) |
 | Mục đích | Ghi nhận yêu cầu gọi món hoặc gọi thêm của khách theo đúng đơn vị bán, chốt giá và chuyển tự động tới bếp/quầy bia không trùng lặp |
 | Tiền điều kiện | Nhân viên đã đăng nhập (UC-G01), đang trong ca **Mở** (BR-F01); bàn đã có phiên phục vụ chưa đóng (`Đang phục vụ`, `Chờ thanh toán` hoặc `Đã thanh toán` theo BR-B01) |
-| Hậu điều kiện (thành công) | Một `Order` mới được lưu kèm mã chống trùng UUID; các `OrderLine` chuyển sang trạng thái **Đã gửi** với đơn giá đã chốt; bếp và quầy bia nhận được phiếu tương ứng theo thời gian thực |
-| Hậu điều kiện (thất bại) | Không tạo `Order` mới; không gửi phiếu xuống bếp/quầy |
+| Hậu điều kiện (thành công) | Một `Order` mới được lưu kèm mã chống trùng UUID; các `OrderLine` chuyển sang trạng thái **Đã gửi** với đơn giá đã chốt; nếu phiên đang `Chờ thanh toán` hoặc `Đã thanh toán` thì phiên về `Đang phục vụ` (kèm hủy hiệu lực tạm tính cũ hoặc mở hóa đơn mới) trong cùng lần ghi dữ liệu; bếp và quầy bia nhận được phiếu tương ứng theo thời gian thực |
+| Hậu điều kiện (thất bại) | Không tạo `Order` mới; không gửi phiếu xuống bếp/quầy; trạng thái phiên, tạm tính và hóa đơn giữ nguyên (kể cả khi nhân viên mở màn hình gọi món rồi thoát mà không gửi) |
 
 **Luồng sự kiện chính**
 
 1. Nhân viên chọn một bàn đang có phiên mở và bấm "Gọi món" (hoặc "Gọi thêm").
-2. Hệ thống kiểm tra trạng thái phiên hợp lệ (BR-B01) và hiển thị giao diện thực đơn.
+2. Hệ thống kiểm tra phiên chưa đóng (BR-B01) và hiển thị giao diện thực đơn. Bước này chỉ đọc: chưa đổi trạng thái phiên, chưa vô hiệu tạm tính, chưa mở hóa đơn.
 3. Hệ thống hiển thị danh sách món (ưu tiên nhóm món mồi ra nhanh cho tư vấn NV03), đánh dấu khóa các món đang **Hết món** (BR-B03).
 4. Nhân viên chọn món, chọn đơn vị bán (cốc, ca, chai, két, đĩa, nồi...), nhập số lượng ($> 0$) và ghi chú chế biến nếu có (BR-B02).
 5. Hệ thống kiểm tra món vẫn còn phục vụ được, tạo dòng món ở trạng thái **Chưa gửi** và khóa đơn giá theo bảng giá tại thời điểm gọi (BR-B02, BR-G09).
 6. Nhân viên lặp lại bước 4–5 cho đến khi đủ món khách yêu cầu; có thể sửa số lượng, ghi chú hoặc xóa tự do các dòng đang ở trạng thái **Chưa gửi** (BR-B04).
 7. Nhân viên đọc lại toàn bộ danh sách món vừa chọn cho khách nghe và bấm xác nhận "Đã đọc lại" (BR-B04).
 8. Nhân viên bấm "Gửi bếp / quầy" (client tự sinh và gửi kèm một mã chống trùng `Idempotency-Key` dạng UUID).
-9. Hệ thống kiểm tra mã chống trùng chưa tồn tại (BR-B06), lưu `Order` (ghi người gửi, thời điểm gửi theo giờ máy chủ) và chuyển toàn bộ dòng món sang trạng thái **Đã gửi**.
-10. Hệ thống tự động phân luồng từng dòng món tới nơi chuẩn bị khai báo trong thực đơn (Bếp hoặc Quầy bia) kèm thông tin bàn, giờ gửi, người gửi và ghi chú (BR-B05).
+9. Hệ thống kiểm tra mã chống trùng chưa tồn tại (BR-B06) và phiên vẫn chưa đóng (BR-B01), rồi trong một giao dịch CSDL duy nhất: lưu `Order` (ghi người gửi, thời điểm gửi theo giờ máy chủ), chuyển toàn bộ dòng món sang trạng thái **Đã gửi** và, nếu phiên đang `Chờ thanh toán` hoặc `Đã thanh toán`, chuyển phiên về `Đang phục vụ` kèm xử lý tạm tính/hóa đơn (A3, A4). Lỗi ở bất kỳ phần nào thì hoàn tác toàn bộ.
+10. Sau khi giao dịch hoàn tất, hệ thống phát sự kiện nội bộ `OrderSent`; module Điều phối bếp/quầy nhận sự kiện và tự động phân luồng từng dòng món tới nơi chuẩn bị khai báo trong thực đơn (Bếp hoặc Quầy bia) kèm thông tin bàn, giờ gửi, người gửi và ghi chú (BR-B05).
 11. Hệ thống đẩy sự kiện `order.sent` qua WebSocket tới màn hình Bếp/Quầy bia và cập nhật trang QR theo dõi tại bàn của phiên (BR-B12). Use case kết thúc.
 
 **Luồng thay thế**
 
 - **A1 – Tư vấn món cho khách** (bước 3): khách phân vân chưa biết chọn gì, nhân viên lọc nhóm "Món ra nhanh / Gợi ý" (NV03). Hệ thống chỉ hiển thị các món đang **Còn món** và có cờ ra nhanh để nhân viên tư vấn.
 - **A2 – Gọi nhanh lại món đã gọi trước đó** (bước 4): với phiên đã có lịch sử order (đặc biệt là bia hơi/bia chai), nhân viên bấm nút "+1" ngay trên danh sách món đã gọi của bàn (đạt chỉ tiêu NFR03: $\le 2$ chạm).
-- **A3 – Gọi thêm khi phiên đang Chờ thanh toán** (bước 2): nhân viên gọi thêm sau khi đã in phiếu tạm tính. Hệ thống tự động chuyển phiên từ **Chờ thanh toán** về **Đang phục vụ**, vô hiệu hóa phiếu tạm tính cũ (BR-B01, BR-E05) và tiếp tục bước 3.
-- **A4 – Gọi thêm khi phiên Đã thanh toán nhưng khách chưa rời bàn** (bước 2): nhân viên gọi thêm đồ uống/món ăn. Hệ thống chuyển phiên từ **Đã thanh toán** về **Đang phục vụ**, gắn các dòng món mới vào một hóa đơn mới; hóa đơn cũ đã thanh toán được giữ nguyên (BR-B01, BR-E15).
+- **A3 – Gọi thêm khi phiên đang Chờ thanh toán** (bước 2 và 9): nhân viên gọi thêm sau khi đã in phiếu tạm tính. Bước 2–8 diễn ra bình thường và chưa đổi gì. Chỉ khi gửi order thành công (bước 9), hệ thống mới chuyển phiên từ **Chờ thanh toán** về **Đang phục vụ** và vô hiệu hóa phiếu tạm tính cũ (BR-B01, BR-E05), cùng giao dịch với việc lưu order. Nếu nhân viên thoát mà không gửi, phiên và tạm tính cũ giữ nguyên.
+- **A4 – Gọi thêm khi phiên Đã thanh toán nhưng khách chưa rời bàn** (bước 2 và 9): nhân viên gọi thêm đồ uống/món ăn. Chỉ khi gửi order thành công (bước 9), hệ thống mới chuyển phiên từ **Đã thanh toán** về **Đang phục vụ** và gắn các dòng món mới vào một hóa đơn mới, cùng giao dịch với việc lưu order; hóa đơn cũ đã thanh toán được giữ nguyên (BR-B01, BR-E15). Nếu nhân viên thoát mà không gửi, không có hóa đơn mới nào được tạo.
 - **A5 – Món vừa bị bếp/quầy báo hết trong lúc đang chọn** (bước 5 hoặc bước 9): hệ thống chặn thêm/gửi dòng món đó, báo "Món vừa hết", yêu cầu nhân viên xóa hoặc đổi món khác cho khách (BR-B03).
 - **A6 – Hai nhân viên cùng gọi món cho một phiên** (bước 8–9): hai nhân viên thao tác đồng thời trên hai thiết bị khác nhau. Hệ thống lưu thành hai `Order` độc lập trong cùng phiên, không ghi đè lẫn nhau (BR-B07).
 - **A7 – Mất mạng khi bấm gửi, thiết bị tự gửi lại** (bước 8–9): ứng dụng gửi lại yêu cầu kèm `Idempotency-Key` cũ. Hệ thống phát hiện mã đã tồn tại trong CSDL, trả về kết quả của `Order` đã lưu trước đó mà không tạo thêm order hay phiếu bếp trùng lặp (BR-B06, NFR04).
