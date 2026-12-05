@@ -1,0 +1,41 @@
+@startuml seq-analysis-ban-giao
+' Biểu đồ tuần tự mức phân tích UC-F02 ★ Bàn giao, kết thúc ca (NV17).
+' Issue #10 (TV1). Đặc tả: docs/dac-ta/nhom-fg.md.
+!include ../mau-dang-nhap/style.iuml
+
+actor ":Nhân viên" as NV
+actor ":Người nhận" as NN
+actor ":Quản ca" as QC
+boundary ":ShiftHandoverForm" as F
+boundary ":SupervisorApprovalForm" as SF
+control ":ShiftHandoverController" as C
+entity ":Shift" as SH
+entity ":ServiceSession" as SS
+entity ":Handover" as H
+entity ":AuditLog" as AL
+
+NV -> F : 1: // chọn "Kết thúc ca"
+F -> C : 2: // yêu cầu lập biên bản bàn giao(ca hiện tại)
+C -> SH : 3: // lấy thông tin ca Mở và khu vực phụ trách
+C -> SS : 4: // tổng hợp bàn đang phục vụ, order chờ, món sẵn sàng,\nhóa đơn chưa trả, yêu cầu hủy, khoản thu hộ (BR-F05)
+SS --> C : 5: // dữ liệu biên bản bàn giao
+C --> F : 6: // hiển thị biên bản bàn giao
+NV -> F : 7: // chọn người nhận (BR-F04), nhập tiền thu hộ (nếu có),\nghi chú và chọn "Gửi bàn giao"
+F -> C : 8: // gửi bàn giao(người nhận, tiền thực có, ghi chú)
+C -> H : 9: // tạo biên bản bàn giao (tính chênh lệch nếu có thu hộ)
+C -> SH : 10: // chuyển ca sang Đã bàn giao, ghi giờ kết thúc (BR-F03, BR-G10)
+C --> F : 11: // thông báo đã gửi bàn giao
+
+NN -> F : 12: // xem và xác nhận nhận biên bản\n(qua UC-F01 hoặc trong ca đang mở A8)
+F -> C : 13: // xác nhận nhận bàn giao(biên bản, ca nhận)
+C -> H : 14: // ghi ca nhận và thời điểm xác nhận (BR-F05)
+C -> SS : 15: // chuyển phụ trách phiên đang mở sang người nhận (BR-F02)
+C --> F : 16: // thông báo đã nhận bàn giao
+
+QC -> SF : 17: // xem biên bản và chọn "Duyệt kết thúc ca"
+SF -> C : 18: // duyệt kết thúc ca(ca, quản ca)
+C -> H : 19: // ghi người duyệt
+C -> SH : 20: // chuyển ca sang Đã chốt (BR-F09)
+C -> AL : 21: // ghi nhật ký bàn giao và chốt ca (BR-G04, BR-G05)
+C --> SF : 22: // thông báo ca đã chốt
+@enduml

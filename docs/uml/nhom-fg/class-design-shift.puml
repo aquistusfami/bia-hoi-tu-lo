@@ -1,0 +1,165 @@
+@startuml class-design-shift
+' Biểu đồ lớp thiết kế module shift cho UC-F02 (kèm điểm nối UC-F01 nhận bàn giao).
+' Issue #17 (TV1). Chữ ký, nullability và tham số tx khớp hoàn toàn với biểu đồ tuần tự thiết kế.
+!include ../mau-dang-nhap/style.iuml
+skinparam linetype ortho
+skinparam nodesep 35
+skinparam ranksep 45
+
+package "ui (React)" as UI {
+  class ShiftHandoverPage <<boundary>> {
+    + loadPreview() : void
+    + submitHandover(input : SubmitHandoverInput) : void
+    + confirmHandover(handoverId : number, takeOver? : boolean) : void
+    + approveClosure(shiftId : number) : void
+    + rejectClosure(shiftId : number, reason : string) : void
+    + addAddendum(handoverId : number, content : string) : void
+  }
+  class PinApprovalModal <<boundary>> {
+    + open(shiftId : number) : void
+    + submitPin(username : string, pin : string) : void
+  }
+}
+
+package "shift (NestJS module)" as SHIFT {
+  class ShiftController <<control>> {
+    - handoverService : HandoverService
+    - shiftService : ShiftService
+    + receiveShift(user : AuthUser, areaIds : number[], device? : string) : Promise<Shift>
+    + previewHandover(user : AuthUser) : Promise<HandoverSnapshot>
+    + submitHandover(user : AuthUser, dto : SubmitHandoverInput, device? : string) : Promise<SubmitHandoverResult>
+    + confirmHandover(id : number, user : AuthUser, takeOver? : boolean, device? : string) : Promise<Handover>
+    + approveClosure(shiftId : number, user : AuthUser, pinInput? : SupervisorPinInput, device? : string) : Promise<Shift>
+    + rejectClosure(shiftId : number, user : AuthUser, reason : string, device? : string) : Promise<Shift>
+    + addAddendum(handoverId : number, user : AuthUser, content : string, device? : string) : Promise<HandoverAddendum>
+  }
+
+  class ShiftPolicy {
+    + before(user : AuthUser | null) : boolean | undefined
+    + handover(user : AuthUser | null) : boolean
+    + confirmHandover(user : AuthUser | null) : boolean
+    + approveClosure(user : AuthUser | null) : boolean
+  }
+
+  class HandoverService <<control>> {
+    + buildPreview(staffId : number) : Promise<HandoverSnapshot>
+    + submitHandover(staffId : number, input : SubmitHandoverInput, device? : string) : Promise<SubmitHandoverResult>
+    + confirmHandover(handoverId : number, receiver : AuthUser, targetShiftId : number, takeOver? : boolean, device? : string, tx? : DbTx) : Promise<Handover>
+    + approveClosure(shiftId : number, actor : AuthUser, pinInput? : SupervisorPinInput, device? : string) : Promise<Shift>
+    + rejectClosure(shiftId : number, supervisorId : number, reason : string, device? : string) : Promise<Shift>
+    + addAddendum(handoverId : number, staffId : number, content : string, device? : string) : Promise<HandoverAddendum>
+  }
+
+  class ShiftService <<control>> {
+    + receiveShift(staff : AuthUser, areaIds : number[], device? : string) : Promise<Shift>
+    + findOpenShiftByStaff(staffId : number, tx? : DbTx) : Promise<Shift | null>
+  }
+
+  class ShiftRepository {
+    + findOpenByStaffId(staffId : number, tx? : DbTx) : Promise<Shift | null>
+    + findOpenByStaffIdForUpdate(staffId : number, tx : DbTx) : Promise<Shift | null>
+    + findById(shiftId : number, tx? : DbTx) : Promise<Shift | null>
+    + findByIdForUpdate(shiftId : number, tx : DbTx) : Promise<Shift | null>
+    + save(shift : Shift, tx? : DbTx) : Promise<Shift>
+    + attachAreas(shiftId : number, areaIds : number[], tx? : DbTx) : Promise<void>
+  }
+
+  class HandoverRepository {
+    + findById(id : number, tx? : DbTx) : Promise<Handover | null>
+    + findByFromShiftId(shiftId : number, tx? : DbTx) : Promise<Handover | null>
+    + create(handover : Handover, tx? : DbTx) : Promise<Handover>
+    + claimConfirmation(id : number, toShiftId : number, confirmedAt : Date, tx : DbTx) : Promise<Handover | null>
+    + markApproved(id : number, approverId : number, tx : DbTx) : Promise<Handover>
+    + appendAddendum(addendum : HandoverAddendum, tx? : DbTx) : Promise<HandoverAddendum>
+  }
+
+  class Shift <<entity>> {
+    - id : number
+    - staffId : number
+    - supervisorId : number
+    - areaIds : number[]
+    - startedAt : Date
+    - endedAt : Date | null
+    - status : ShiftStatus
+    + markHandedOver(endedAt : Date) : void
+    + close() : void
+  }
+
+  class Handover <<entity>> {
+    - id : number
+    - fromShiftId : number
+    - toShiftId : number | null
+    - intendedReceiverId : number | null
+    - createdAt : Date
+    - collectedOnBehalf : number
+    - cashDifference : number | null
+    - note : string | null
+    - snapshot : HandoverSnapshot
+    - confirmedAt : Date | null
+    - approvedById : number | null
+    + isConfirmed() : boolean
+    + calculateCashDifference(actualCash : number) : number
+  }
+
+  class HandoverAddendum <<entity>> {
+    - id : number
+    - handoverId : number
+    - authorId : number
+    - content : string
+    - createdAt : Date
+  }
+
+  enum ShiftStatus {
+    OPEN
+    HANDED_OVER
+    CLOSED
+  }
+}
+
+package "External Services (gọi một chiều; tx? là hợp đồng dự kiến)" as EXT {
+  interface SessionService {
+    + getOpenWorkForStaff(staffId : number, areaIds : number[], tx? : DbTx) : Promise<OpenWorkSummary>
+    + transferAssignedStaff(areaIds : number[], fromStaffId : number, toStaffId : number, tx? : DbTx) : Promise<number>
+  }
+  interface PaymentService {
+    + getUnpaidInvoicesForSessions(sessionIds : number[], tx? : DbTx) : Promise<UnpaidInvoiceSummary[]>
+    + getCollectedOnBehalf(shiftId : number, staffId : number, tx? : DbTx) : Promise<number>
+  }
+  interface CatalogService {
+    + findAreasByIds(areaIds : number[]) : Promise<AreaSummary[]>
+  }
+  interface CredentialsService {
+    + verifySupervisorPin(username : string, pin : string, device? : string) : Promise<PinVerifyResult>
+  }
+  interface AuditService {
+    + record(entry : AuditEntry, tx? : DbTx) : Promise<void>
+  }
+  interface ClockService {
+    + now() : Date
+  }
+}
+
+ShiftHandoverPage ..> ShiftController : HTTPS
+PinApprovalModal ..> ShiftController : HTTPS
+ShiftController ..> ShiftPolicy : @Can
+ShiftController --> HandoverService
+ShiftController --> ShiftService
+ShiftService --> ShiftRepository
+ShiftService --> HandoverService : UC-F01 bước 8 (truyền tx)
+HandoverService --> ShiftRepository
+HandoverService --> HandoverRepository
+HandoverService --> SessionService
+HandoverService --> PaymentService
+HandoverService --> CatalogService
+HandoverService --> CredentialsService
+HandoverService --> AuditService
+HandoverService --> ClockService
+
+ShiftRepository ..> Shift
+HandoverRepository ..> Handover
+HandoverRepository ..> HandoverAddendum
+Shift --> ShiftStatus
+Shift "1" -- "*" Handover : from
+Shift "0..1" -- "*" Handover : to
+Handover "1" *-- "*" HandoverAddendum : addenda (A5)
+@enduml
