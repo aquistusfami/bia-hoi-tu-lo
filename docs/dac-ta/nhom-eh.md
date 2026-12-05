@@ -2,8 +2,8 @@
 
 | Use case | Tên | Tác nhân | NV | Tầng |
 | --- | --- | --- | --- | --- |
-| UC-E01 ★ | Kiểm đồ, lập tạm tính | Phục vụ, thu ngân; quầy bia xác nhận đồ trả | NV13, NV26 | Bắt buộc |
-| UC-E02 ★ | Thanh toán | Thu ngân | NV14 | Bắt buộc với tiền mặt, chuyển khoản; hỗn hợp: Nên có, ưu tiên 3; một phần: Nên có |
+| UC-E01 ★ | Kiểm đồ, lập tạm tính | Phục vụ, thu ngân (quản ca cùng quyền); quầy bia xác nhận đồ trả | NV13, NV26 | Bắt buộc |
+| UC-E02 ★ | Thanh toán | Thu ngân (quản ca cùng quyền; phục vụ thu hộ nếu được cấp, chờ chốt mục 4 điểm 9) | NV14 | Bắt buộc với tiền mặt, chuyển khoản; hỗn hợp: Nên có, ưu tiên 3; một phần: Nên có |
 | UC-E03 | Tách hóa đơn | Thu ngân | NV27 | Nên có, ưu tiên 2 (theo món) |
 | UC-E04 | Áp dụng giảm giá | Thu ngân, quản ca duyệt khi vượt P05 | NV28 | Nên có |
 | UC-E05 | Điều chỉnh, hoàn tiền sau thanh toán | Thu ngân, quản ca duyệt | NV29 | Mở rộng (chỉ đặc tả) |
@@ -78,7 +78,7 @@ Quy ước chung cho cả nhóm:
 | Mục | Nội dung |
 | --- | --- |
 | Tên | Thanh toán (Take payment) |
-| Tác nhân chính | Thu ngân |
+| Tác nhân chính | Thu ngân (quản ca cùng quyền; phục vụ thu hộ nếu được cấp, chờ chốt mục 4 điểm 9)|
 | Tác nhân phụ | Quản ca (nhận cảnh báo chuyển khoản chậm, xử lý khách bỏ về) |
 | Mục đích | Thu tiền của khách cho một hóa đơn bằng tiền mặt, chuyển khoản hoặc thẻ, ghi đúng giao dịch vào ca của người thu |
 | Tiền điều kiện | Phiên ở Chờ thanh toán, không còn món chưa phục vụ và đã hoàn tất kiểm đồ nếu có (UC-E01) |
@@ -250,13 +250,13 @@ UC-G03 trên biểu đồ tổng thể là "Quản lý danh mục và tham số"
 
 1. Quản ca mở "Thuế suất". Hệ thống hiện từng **nhóm thuế** với các **thuế suất**: mức, ngày bắt đầu, ngày kết thúc (nếu có), mức đang áp dụng hôm nay.
 2. Quản ca chọn nhóm thuế, chọn "Thêm thuế suất", nhập mức (%), ngày bắt đầu hiệu lực, ngày kết thúc (tùy chọn) và lý do (ví dụ: "Đồ ăn, đồ uống không cồn: 10% từ 01/01/2027").
-3. Hệ thống kiểm tra dữ liệu thấp: mức trong khoảng 0–100%; ngày bắt đầu không sớm hơn hôm nay; ngày kết thúc (nếu có) không sớm hơn ngày bắt đầu.
+3. Hệ thống kiểm tra dữ liệu cơ bản: mức trong khoảng 0–100%; ngày bắt đầu không sớm hơn hôm nay; ngày kết thúc (nếu có) không sớm hơn ngày bắt đầu.
 4. Hệ thống lập **bảng hiệu lực dự kiến** của nhóm (chưa lưu):
-    - Mức đang bao trùm ngày bắt đầu mới (bắt đầu trước ngày đó, chưa có ngày kết thúc hoặc hết thúc từ ngày đó trở đi) được đặt ngày kết thúc dự kiến = ngày bắt đầu mới -1 ngày.
+    - Mức đang bao trùm ngày bắt đầu mới (bắt đầu trước ngày đó, chưa có ngày kết thúc hoặc kết thúc từ ngày đó trở đi) được đặt ngày kết thúc dự kiến = ngày bắt đầu mới - 1 ngày.
     - Nếu mức mới có ngày kết thúc mà mức bị thay vốn còn hiệu lực sau ngày đó, hệ thống thêm một mức nối tiếp cùng thuế suất cũ, từ ngày kết thúc mới + 1 ngày đến ngày kết thúc cũ (hoặc không có ngày kết thúc), để nhóm không bị hở thuế suất khi mức mới hết hạn.
     - Thêm mức mới vào bảng.
 5. Hệ thống kiểm tra trên bảng dự kiến: không có hai mức của   nhóm chồng khoảng hiệu lực; từ ngày bắt đầu của mức đầu tiên,  mỗi ngày có đúng một mức (không hở); mọi khoảng trước ngày bắt đầu mới không đổi.
- 6. Hợp lệ thì hệ thống lưu trong **một giao dịch CSDL**: ngày kết thúc mới của mức bị thay, mức nối tiếp (nếu có) và mức mới. Lỗi ở bất kỳ phần nào thì không lưu gì.
+6. Hợp lệ thì hệ thống lưu trong **một giao dịch CSDL**: ngày kết thúc mới của mức bị thay, mức nối tiếp (nếu có) và mức mới. Lỗi ở bất kỳ phần nào thì không lưu gì.
 7. Hệ thống ghi nhật ký "đổi tham số" (P13) với trước/sau của từng mức thay đổi và lý do (BR-G05, BR-H13). Use case kết thúc.
 
 Ví dụ: 
@@ -266,7 +266,7 @@ Ví dụ:
 
 #### Luồng thay thế
 
-- **A1 – Dữ liệu không hợp lệ** (bước 3 hoặc bước 5): hệ thống báo lỗi từng ô, không lưu gì, quay lại bước 2. Ví dụ: mức mới  chồng lên một mức đã lên lịch trong tương lai → báo lỗi hướng quản ca sửa mức đó theo A2.
+- **A1 – Dữ liệu không hợp lệ** (bước 3 hoặc bước 5): hệ thống báo lỗi từng ô, không lưu gì, quay lại bước 2. Ví dụ: mức mới chồng lên một mức đã lên lịch trong tương lai → báo lỗi, hướng quản ca sửa mức đó theo A2.
 - **A2 – Sửa thuế suất chưa có hiệu lực**: thuế suất có ngày bắt đầu sau hôm nay được sửa hoặc xóa (kiểm tra lại như bước 4–5). Thuế suất đã có hiệu lực thì không sửa trực tiếp; chỉ được kết thúc sớm gián tiếp khi thêm mức mới (bước 4), không đổi khoảng hiệu lực trước ngày bắt đầu mới (BR-H13).
 - **A3 – Thêm nhóm thuế**: quản ca nhập tên nhóm và thuế suất đầu tiên; mỗi nhóm luôn có ít nhất một thuế suất.
 - **A4 – Xem doanh thu theo nhóm thuế** (BR-H14):
@@ -325,7 +325,7 @@ Việc dùng chung của TV4. Đây là đặc tả cho hàm tính tiền ở mo
 
 | Bước | Giao dịch | Đã thu (chỉ tính Thành công) | Còn phải trả | Hóa đơn |
 | --- | --- | --- | --- | --- |
-| 1 | Tiền mặt 400.000, Thành công | 400.000 | 550.000 | Trả một phần |
+| 1 | Tiền mặt 400.000, Thành công | 400.000 | 550.000 | Trả một phần |3
 | 2 | Chuyển khoản 550.000 (QR ghi sẵn 550.000), Chờ xác nhận | 400.000 | 550.000 | Trả một phần |
 | 3 | Thu ngân thấy tiền về → Thành công | 950.000 | 0 | Đã thanh toán |
 
