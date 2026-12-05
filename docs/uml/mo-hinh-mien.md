@@ -4,10 +4,10 @@
 
 ## Cấu trúc file
 
-- **Trang 1:** toàn bộ mô hình miền trong một hình: 22 lớp, thuộc tính, liên kết, bội số.
+- **Trang 1:** toàn bộ mô hình miền trong một hình: 23 lớp, thuộc tính, liên kết, bội số.
 - **Trang 2:** giá trị của các kiểu liệt kê dùng ở trang 1.
 
-**Khớp với CSDL đã có** (`backend/prisma/schema.prisma`, PR #44): `Account`, `Role`, `AccountStatus`, `Param`, `AuditLog` dùng đúng tên và thuộc tính của schema. Lớp còn lại sẽ thành model khi làm ERD (việc 8, issue #15).
+**Khớp với CSDL** (`backend/prisma/schema.prisma`): mọi lớp đã thành model, cùng tên lớp và thuộc tính (việc 8, issue #15). Bảng, khóa và ràng buộc tương ứng xem [`../05-co-so-du-lieu.md`](../05-co-so-du-lieu.md) và ERD [`erd.svg`](erd.svg).
 
 **Cách đặt tên** (CLAUDE.md, Quy ước "tên lớp/biến/bảng: tiếng Anh"): tên lớp, thuộc tính, nhãn liên kết và giá trị liệt kê viết tiếng Anh, vì chúng thành tên model, trường quan hệ, cột và enum trong Prisma. Biểu đồ không có tiêu đề; chú thích hình trong báo cáo viết tiếng Việt. Kiểu dáng theo `docs/uml/mau-dang-nhap/style.iuml`.
 
@@ -34,7 +34,8 @@ Mức khái niệm: không có phương thức, kiểu dữ liệu nguyên thủ
 | `OrderLine` | `replaces : OrderLine [0..1]` | BR-C05 |
 | `CancelRequest` | `requestedBy`, `confirmedBy [0..1]`, `approvedBy [0..1]` (đều là `Account`) | BR-C04, BR-C06 |
 | `Invoice` | `discountApprovedBy : Account [0..1]` | BR-E13 |
-| `Handover` | `approvedBy : Account [0..1]` | BR-F05 |
+| `Handover` | `intendedReceiver : Account [0..1]`, `approvedBy : Account [0..1]` | BR-F04, BR-F05 |
+| `HandoverAddendum` | `author : Account` | UC-F02 A5 |
 | `CashClosing` | `confirmedBy : Account [0..1]` | BR-F07 |
 | `AuditLog` | `actor`, `approver` (đều là `Account [0..1]`) | BR-G04, BR-G05 |
 
@@ -42,29 +43,30 @@ Phê duyệt bằng PIN quản ca (UC-G04) không thành lớp riêng: người 
 
 ## Danh sách lớp
 
-Module theo `kien-truc-goi.puml`. Lớp có dấu * chưa có trong bảng ánh xạ thuật ngữ của CLAUDE.md và chưa có trong schema; tên là đề xuất, cần TV1 duyệt.
+Module theo `kien-truc-goi.puml`. Tên lớp khớp bảng ánh xạ thuật ngữ của CLAUDE.md (riêng `HandoverAddendum` thêm ở việc 8 theo thiết kế UC-F02).
 
 | Lớp | Tên | Module | Ý nghĩa | Quy tắc |
 | --- | --- | --- | --- | --- |
 | Khu vực | `Area` | Danh mục | Nhóm bàn do một nhân viên phụ trách trong ca | BR-F02 |
 | Bàn | `Table` | Danh mục | Bàn vật lý, sức chứa, trạng thái hiện tại | BR-A10, BR-D09, BR-F10 |
-| Món * | `MenuItem` | Danh mục | Món, nơi làm (bếp/quầy), cờ bia rượu, hết món | BR-B03, BR-B05, BR-H01 |
+| Món | `MenuItem` | Danh mục | Món, nơi làm (bếp/quầy), cờ bia rượu, hết món, món ra nhanh (NV03), còn bán hay ngừng bán (UC-G03) | BR-B03, BR-B05, BR-H01 |
 | Đơn vị bán | `SaleUnit` | Danh mục | Cốc, ca, chai, két…; giá; giá hoàn mỗi chai cho két | BR-B02, BR-E04 |
-| Nhóm thuế * | `TaxGroup` | Danh mục | Nhóm thuế của món | BR-H01 |
-| Lượt đặt bàn | `Reservation` | Đặt bàn | Lịch hẹn giữ một hoặc nhiều bàn | BR-A01–A07 |
+| Nhóm thuế | `TaxGroup` | Danh mục | Nhóm thuế của món | BR-H01 |
+| Lượt đặt bàn | `Reservation` | Đặt bàn | Lịch hẹn giữ một hoặc nhiều bàn; hạn giữ bàn khi gia hạn một lần (`extendedUntil`) | BR-A01–A07 |
 | Phiên phục vụ | `ServiceSession` | Phiên & order | Một lượt khách ngồi: nhiều bàn, nhiều order, nhiều hóa đơn; mã QR; lý do đóng phiên ("đã gộp", thất thu) | BR-A09–A11, BR-B12, BR-D05, BR-E14, BR-E16 |
-| Bàn của phiên * | `SessionTable` | Phiên & order | Mỗi lần gắn/bỏ một bàn khỏi phiên; giữ lịch sử chuyển, ghép bàn | BR-D01, BR-D03, BR-D05, BR-D09 |
+| Bàn của phiên | `SessionTable` | Phiên & order | Mỗi lần gắn/bỏ một bàn khỏi phiên; giữ lịch sử chuyển, ghép bàn | BR-D01, BR-D03, BR-D05, BR-D09 |
 | Order | `Order` | Phiên & order | Một lượt gọi, có mã chống trùng | BR-B04, BR-B06, BR-B07 |
-| Dòng món | `OrderLine` | Phiên & order | Món, đơn vị bán, giá chốt lúc gọi và các số lượng; số lượng tính tiền = đã phục vụ − đã trả − được miễn | BR-B02, BR-C01–C10, BR-E03 |
-| Yêu cầu hủy * | `CancelRequest` | Phiên & order | Yêu cầu hủy/đổi một phần dòng món; bếp/quầy báo số dừng được, quản ca duyệt khi cần | BR-C04, BR-C05, BR-F05 |
-| Phiếu bếp/quầy * | `PrepTicket` | Điều phối bếp/quầy | Phiếu theo nơi làm; in lại không tạo order | BR-B05, BR-B06, BR-B08 |
+| Dòng món | `OrderLine` | Phiên & order | Món, đơn vị bán, giá chốt lúc gọi và các số lượng; số lượng tính tiền = đã phục vụ − đã trả − được miễn; lần báo sẵn sàng gần nhất (`readyAt`, UC-B04) | BR-B02, BR-C01–C10, BR-E03 |
+| Yêu cầu hủy | `CancelRequest` | Phiên & order | Yêu cầu hủy/đổi một phần dòng món; bếp/quầy báo số dừng được, quản ca duyệt khi cần | BR-C04, BR-C05, BR-F05 |
+| Phiếu bếp/quầy | `PrepTicket` | Điều phối bếp/quầy | Phiếu theo nơi làm; in lại không tạo order | BR-B05, BR-B06, BR-B08 |
 | Hóa đơn | `Invoice` | Thanh toán | Nghĩa vụ thanh toán của một phần hoặc cả phiên; kiểu tách; giảm giá | BR-E05–E10, BR-E12, BR-E13, BR-H06 |
-| Dòng hóa đơn * | `InvoiceLine` | Thanh toán | Phần số lượng của một dòng món thuộc hóa đơn (tách theo món) | BR-E07, BR-H06 |
+| Dòng hóa đơn | `InvoiceLine` | Thanh toán | Phần số lượng của một dòng món thuộc hóa đơn (tách theo món) | BR-E07, BR-H06 |
 | Giao dịch thanh toán | `Payment` | Thanh toán | Một lần thu theo một phương thức, gắn ca của người thu | BR-E09, BR-E11, BR-F06 |
-| Thuế suất * | `TaxRate` | Thanh toán | Thuế suất theo nhóm, có thời hạn hiệu lực | BR-H02, BR-H03 |
+| Thuế suất | `TaxRate` | Thanh toán | Thuế suất theo nhóm, có thời hạn hiệu lực | BR-H02, BR-H03 |
 | Ca làm việc | `Shift` | Ca & đối soát | Ca của một nhân viên, khu vực phụ trách, quản ca chịu trách nhiệm | BR-F01–F04 |
-| Biên bản bàn giao * | `Handover` | Ca & đối soát | Bàn giao từ ca này sang ca khác hoặc quản ca | BR-F05 |
-| Chốt ca thu ngân * | `CashClosing` | Ca & đối soát | Tiền thực đếm, số theo sổ, chênh lệch | BR-F06–F09 |
+| Biên bản bàn giao | `Handover` | Ca & đối soát | Bàn giao từ ca này sang ca khác hoặc quản ca; ảnh chụp việc dở, người nhận dự kiến, ghi chú | BR-F04, BR-F05 |
+| Phần bổ sung biên bản | `HandoverAddendum` | Ca & đối soát | Nội dung bổ sung khi quản ca từ chối duyệt; biên bản gốc không sửa | UC-F02 A5 |
+| Chốt ca thu ngân | `CashClosing` | Ca & đối soát | Tiền thực đếm, số theo sổ, chênh lệch | BR-F06–F09 |
 | Tài khoản | `Account` | Tài khoản & phân quyền | Tài khoản, mật khẩu và PIN dạng băm, một vai trò, khóa tạm khi sai nhiều lần (schema) | BR-G01–G03 |
 | Nhật ký thao tác | `AuditLog` | Nhật ký & báo cáo | Nhật ký chỉ ghi thêm, ghi riêng người thực hiện và người duyệt (schema) | BR-G04, BR-G05, BR-G10 |
 | Tham số P | `Param` | Dùng chung (common) | Tham số P01–P19 (schema) | BR-G09 |

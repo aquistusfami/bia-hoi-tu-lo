@@ -1,7 +1,7 @@
 @startuml mo-hinh-mien
 ' Mô hình miền (việc 3, TV5 soạn, TV1 review).
 ' Nguồn: docs/01-tong-quan-nghiep-vu.md mục 3, docs/02-quy-tac-nghiep-vu.md; khớp backend/prisma/schema.prisma (PR #44): Account, Role, AccountStatus, Param, AuditLog.
-' Trang 1: toàn bộ mô hình (22 lớp). Trang 2: giá trị các kiểu liệt kê.
+' Trang 1: toàn bộ mô hình (23 lớp). Trang 2: giá trị các kiểu liệt kê.
 ' Tên lớp, thuộc tính, nhãn liên kết, giá trị liệt kê viết tiếng Anh (CLAUDE.md, Quy ước: tên lớp/biến/bảng).
 ' Thuộc tính có kiểu là một lớp (vd. assignedStaff : Account) là liên kết tới lớp đó, viết dạng thuộc tính cho sơ đồ gọn.
 ' Nghĩa tiếng Việt, module, ký hiệu: docs/uml/mo-hinh-mien.md.
@@ -18,6 +18,7 @@ class Reservation {
   arrivalTime
   note [0..1]
   status : ReservationStatus
+  extendedUntil [0..1]
 }
 class Table {
   code
@@ -65,6 +66,7 @@ class OrderLine {
   qtyWaived
   /qtyBillable
   replaces : OrderLine [0..1]
+  readyAt [0..1]
 }
 class CancelRequest {
   quantity
@@ -80,6 +82,8 @@ class MenuItem {
   station : PrepStation
   isAlcohol
   soldOut
+  quickServe
+  active
 }
 class SaleUnit {
   name
@@ -125,10 +129,18 @@ class Shift {
 }
 class Handover {
   createdAt
+  snapshot
   collectedOnBehalf
   cashDifference [0..1]
+  note [0..1]
+  intendedReceiver : Account [0..1]
   confirmedAt [0..1]
   approvedBy : Account [0..1]
+}
+class HandoverAddendum {
+  content
+  createdAt
+  author : Account
 }
 class CashClosing {
   countedCash
@@ -186,8 +198,9 @@ Invoice "1" *-right- "*" Payment
 Payment "*" -right- "1" Shift : collected in
 Shift "*" -up- "*" Area : covers
 Shift "1" -down- "0..1" CashClosing
-Shift "1" -right- "*" Handover : from
-Shift "0..1" -right- "*" Handover : to
+Shift "1" -right- "*" Handover : hands over
+Shift "0..1" -right- "*" Handover : receives
+Handover "1" *-down- "*" HandoverAddendum
 Shift "*" -down- "1" Account : staff
 Shift "*" -down- "1" Account : supervisor
 Account -[hidden]right- AuditLog

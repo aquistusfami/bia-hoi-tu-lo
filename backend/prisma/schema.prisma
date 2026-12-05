@@ -1,11 +1,16 @@
 // Lược đồ CSDL. Mỗi model ghi module sở hữu (docs/uml/kien-truc-goi.puml); chỉ module đó đọc/ghi bảng của mình.
-// Đổi bảng dùng chung phải báo cả nhóm (CLAUDE.md, Quy ước). TV5 giữ ERD (việc 8).
+// Đổi bảng dùng chung phải báo cả nhóm (CLAUDE.md, Quy ước). TV5 giữ ERD (việc 8, issue #15).
+// Lớp và thuộc tính theo mô hình miền docs/uml/mo-hinh-mien.puml; ERD và lược đồ quan hệ: docs/05-co-so-du-lieu.md.
+// Quy ước: tiền là số nguyên đồng (VND, Int); thời điểm là Timestamptz, lấy từ ClockService (BR-G10);
+// thuộc tính suy diễn của mô hình miền (/qtyBillable, /amountDue…) không lưu, tính trong code.
+// Ràng buộc CHECK (Prisma chưa biểu diễn được) viết tay cuối migration 20261205120000_domain_model.
 
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "js"
+  previewFeatures     = ["partialIndexes"] // unique một phần cho BR-D09, BR-F01
 }
 
 datasource db {
@@ -40,6 +45,21 @@ model Account {
   lockedUntil    DateTime?     @map("locked_until") @db.Timestamptz
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
+  // Quan hệ ngược (Prisma bắt buộc khai báo; không thành cột)
+  assignedSessions      ServiceSession[]   @relation("SessionAssignedStaff")
+  ordersCreated         Order[]            @relation("OrderCreatedBy")
+  ordersSent            Order[]            @relation("OrderSentBy")
+  cancelRequested       CancelRequest[]    @relation("CancelRequestedBy")
+  cancelConfirmed       CancelRequest[]    @relation("CancelConfirmedBy")
+  cancelApproved        CancelRequest[]    @relation("CancelApprovedBy")
+  discountsApproved     Invoice[]          @relation("InvoiceDiscountApprovedBy")
+  shiftsAsStaff         Shift[]            @relation("ShiftStaff")
+  shiftsAsSupervisor    Shift[]            @relation("ShiftSupervisor")
+  handoversToReceive    Handover[]         @relation("HandoverIntendedReceiver")
+  handoversApproved     Handover[]         @relation("HandoverApprovedBy")
+  handoverAddenda       HandoverAddendum[]
+  cashClosingsConfirmed CashClosing[]      @relation("CashClosingConfirmedBy")
+
   @@map("account")
 }
 
@@ -70,4 +90,488 @@ model AuditLog {
 
   @@index([at])
   @@map("audit_log")
+}
+
+// ---- Kiểu liệt kê dùng chung (mô hình miền, trang 2) ----
+
+enum TableStatus {
+  AVAILABLE // Trống
+  OCCUPIED // Có khách
+  NEEDS_CLEANING // Chờ dọn
+  OUT_OF_SERVICE // Ngừng sử dụng
+}
+
+enum ReservationStatus {
+  BOOKED // Đã đặt
+  CHECKED_IN // Đã nhận khách
+  CANCELLED // Đã hủy
+  NO_SHOW // Không đến
+}
+
+enum SessionStatus {
+  SERVING // Đang phục vụ
+  AWAITING_PAYMENT // Chờ thanh toán
+  PAID // Đã thanh toán
+  CLOSED // Đã đóng
+}
+
+enum OrderLineStatus {
+  NOT_SENT // Chưa gửi
+  SENT // Đã gửi
+  IN_PROGRESS // Đang làm
+  READY // Sẵn sàng
+  SERVED // Đã phục vụ
+  CANCELLED // Đã hủy
+  RETURNED // Đã trả
+}
+
+enum CancelRequestStatus {
+  PENDING // Chờ bếp/quầy xác nhận
+  ACCEPTED // Bếp/quầy chấp nhận
+  REJECTED // Từ chối (không dừng được, khách giữ món)
+  AWAITING_APPROVAL // Chờ quản ca duyệt
+  APPROVED // Quản ca duyệt
+  DENIED // Quản ca không duyệt
+}
+
+enum PrepStation {
+  KITCHEN
+  BAR
+}
+
+enum InvoiceStatus {
+  OPEN
+  PARTIALLY_PAID
+  PAID
+}
+
+enum SplitMode {
+  NONE
+  BY_ITEM
+  EQUAL
+  BY_AMOUNT
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+}
+
+enum PaymentStatus {
+  PENDING // chuyển khoản chờ xác nhận (BR-E11)
+  SUCCEEDED
+  FAILED
+}
+
+enum ShiftStatus {
+  OPEN
+  HANDED_OVER
+  CLOSED
+}
+
+// ---- catalog: Danh mục ----
+
+model Area {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  tables Table[]
+  shifts ShiftArea[]
+
+  @@map("area")
+}
+
+// "table" là từ khóa SQL nên bảng đặt tên dining_table.
+model Table {
+  id       Int         @id @default(autoincrement())
+  code     String      @unique // mã bàn in trên sơ đồ, ví dụ A01
+  capacity Int // số chỗ, > 0
+  status   TableStatus @default(AVAILABLE)
+  areaId   Int         @map("area_id")
+
+  area         Area               @relation(fields: [areaId], references: [id])
+  reservations ReservationTable[]
+  sessions     SessionTable[]
+
+  @@index([areaId])
+  @@map("dining_table")
+}
+
+model TaxGroup {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  menuItems MenuItem[]
+  rates     TaxRate[]
+
+  @@map("tax_group")
+}
+
+model MenuItem {
+  id         Int         @id @default(autoincrement())
+  name       String      @unique
+  station    PrepStation // nơi làm: bếp hoặc quầy bia (BR-B05)
+  isAlcohol  Boolean     @default(false) @map("is_alcohol") // BR-H01
+  soldOut    Boolean     @default(false) @map("sold_out") // hết món trong ngày (BR-B03, BR-B11)
+  quickServe Boolean     @default(false) @map("quick_serve") // món ra nhanh để tư vấn (NV03, đặc tả nhóm B)
+  active     Boolean     @default(true) // false = ngừng bán, ẩn khỏi thực đơn nhưng giữ lịch sử (UC-G03 A1)
+  taxGroupId Int         @map("tax_group_id")
+
+  taxGroup  TaxGroup   @relation(fields: [taxGroupId], references: [id])
+  saleUnits SaleUnit[]
+
+  @@index([taxGroupId])
+  @@map("menu_item")
+}
+
+model SaleUnit {
+  id              Int    @id @default(autoincrement())
+  menuItemId      Int    @map("menu_item_id")
+  name            String // cốc, ca, chai, két, đĩa…
+  price           Int // giá niêm yết đã gồm thuế (P14), đồng
+  bottlesPerUnit  Int?   @map("bottles_per_unit") // két: số chai (BR-E04)
+  refundPerBottle Int?   @map("refund_per_bottle") // két: giá hoàn mỗi chai (BR-E04)
+
+  menuItem   MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  orderLines OrderLine[]
+
+  @@unique([menuItemId, name])
+  @@map("sale_unit")
+}
+
+// ---- reservation: Đặt bàn ----
+
+model Reservation {
+  id            Int               @id @default(autoincrement())
+  customerName  String            @map("customer_name") // BR-A01
+  phone         String // BR-G06: mã hóa ở tầng ứng dụng; BR-G07: xóa sau P12
+  guestCount    Int               @map("guest_count")
+  arrivalTime   DateTime          @map("arrival_time") @db.Timestamptz
+  note          String?
+  status        ReservationStatus @default(BOOKED)
+  extendedUntil DateTime?         @map("extended_until") @db.Timestamptz // gia hạn giữ bàn một lần (BR-A07, UC-A03 A1)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  tables  ReservationTable[]
+  session ServiceSession?
+
+  @@index([arrivalTime])
+  @@map("reservation")
+}
+
+// Liên kết "holds": một lượt đặt giữ một hoặc nhiều bàn (BR-A02, BR-A03).
+model ReservationTable {
+  reservationId Int @map("reservation_id")
+  tableId       Int @map("table_id")
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  table       Table       @relation(fields: [tableId], references: [id])
+
+  @@id([reservationId, tableId])
+  @@index([tableId])
+  @@map("reservation_table")
+}
+
+// ---- session: Phiên & order ----
+
+model ServiceSession {
+  id              Int           @id @default(autoincrement())
+  guestCount      Int           @map("guest_count") // ≥ 1 (BR-A10)
+  openedAt        DateTime      @default(now()) @map("opened_at") @db.Timestamptz
+  closedAt        DateTime?     @map("closed_at") @db.Timestamptz
+  status          SessionStatus @default(SERVING)
+  closeReason     String?       @map("close_reason") // "đã gộp" (BR-D05), thất thu (BR-E16)
+  qrToken         String        @unique @map("qr_token") // mã ngẫu nhiên (BR-B12)
+  assignedStaffId Int           @map("assigned_staff_id") // BR-A10, BR-F02
+  reservationId   Int?          @unique @map("reservation_id") // khách đã đặt (BR-A09)
+
+  assignedStaff Account        @relation("SessionAssignedStaff", fields: [assignedStaffId], references: [id])
+  reservation   Reservation?   @relation(fields: [reservationId], references: [id])
+  tables        SessionTable[]
+  orders        Order[]
+  invoices      Invoice[]
+
+  @@index([status])
+  @@index([assignedStaffId])
+  @@map("service_session")
+}
+
+// Lớp kết hợp ServiceSession–Table: mỗi lần gắn/bỏ một bàn, giữ lịch sử chuyển, ghép bàn.
+// BR-D09: unique một phần (table_id) WHERE detached_at IS NULL. Đóng phiên phải ghi detached_at cho mọi bàn.
+model SessionTable {
+  id         Int       @id @default(autoincrement())
+  sessionId  Int       @map("session_id")
+  tableId    Int       @map("table_id")
+  attachedAt DateTime  @default(now()) @map("attached_at") @db.Timestamptz
+  detachedAt DateTime? @map("detached_at") @db.Timestamptz
+
+  session ServiceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  table   Table          @relation(fields: [tableId], references: [id])
+
+  @@unique([tableId], map: "session_table_open_table_key", where: { detachedAt: null }) // BR-D09
+  @@index([sessionId])
+  @@map("session_table")
+}
+
+// "order" là từ khóa SQL nên bảng đặt tên customer_order.
+// Order tồn tại từ lúc còn nháp; requestKey, sentAt, sentById chỉ có khi gửi (BR-B04, BR-B06).
+model Order {
+  id          Int       @id @default(autoincrement())
+  sessionId   Int       @map("session_id")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById Int       @map("created_by_id") // BR-B07: hai nhân viên gọi cùng phiên là hai order
+  requestKey  String?   @unique @map("request_key") // mã chống trùng khi gửi (BR-B06)
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz
+  sentById    Int?      @map("sent_by_id")
+
+  session     ServiceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdBy   Account        @relation("OrderCreatedBy", fields: [createdById], references: [id])
+  sentBy      Account?       @relation("OrderSentBy", fields: [sentById], references: [id])
+  lines       OrderLine[]
+  prepTickets PrepTicket[]
+
+  @@index([sessionId])
+  @@map("customer_order")
+}
+
+// Số lượng tính tiền /qtyBillable = qtyServed − qtyReturned − qtyWaived (BR-E03), không lưu.
+model OrderLine {
+  id           Int             @id @default(autoincrement())
+  orderId      Int             @map("order_id")
+  saleUnitId   Int             @map("sale_unit_id")
+  prepTicketId Int?            @map("prep_ticket_id") // chưa gửi thì chưa có phiếu
+  unitPrice    Int             @map("unit_price") // giá chốt lúc gọi (BR-B02, BR-G09)
+  note         String?
+  status       OrderLineStatus @default(NOT_SENT)
+  qtyOrdered   Int             @map("qty_ordered")
+  qtySent      Int             @default(0) @map("qty_sent")
+  qtyPrepared  Int             @default(0) @map("qty_prepared")
+  qtyServed    Int             @default(0) @map("qty_served") // ≤ qtyPrepared (BR-C01)
+  qtyCancelled Int             @default(0) @map("qty_cancelled") // BR-C07: hủy không xóa dòng
+  qtyReturned  Int             @default(0) @map("qty_returned") // trả chai/lon (BR-C08, UC-E01)
+  qtyWaived    Int             @default(0) @map("qty_waived") // miễn tiền (BR-C10)
+  replacesId   Int?            @map("replaces_id") // đổi món, làm lại, mang nhầm (BR-C05)
+  readyAt      DateTime?       @map("ready_at") @db.Timestamptz // lần báo sẵn sàng gần nhất (UC-B04 sắp xếp)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  version      Int             @default(0) // khóa lạc quan khi nhiều thiết bị cùng sửa (UC-C01 A5)
+
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  saleUnit       SaleUnit        @relation(fields: [saleUnitId], references: [id])
+  prepTicket     PrepTicket?     @relation(fields: [prepTicketId], references: [id])
+  replaces       OrderLine?      @relation("OrderLineReplaces", fields: [replacesId], references: [id])
+  replacedBy     OrderLine[]     @relation("OrderLineReplaces")
+  cancelRequests CancelRequest[]
+  invoiceLines   InvoiceLine[]
+
+  @@index([orderId])
+  @@index([status])
+  @@map("order_line")
+}
+
+// Yêu cầu hủy/đổi một phần dòng món (UC-C02, BR-C04). Lý do lấy từ danh sách BR-C06:
+// khách đổi ý, hết món, ghi nhầm, lỗi chất lượng, phục vụ nhầm, khác.
+model CancelRequest {
+  id            Int                 @id @default(autoincrement())
+  orderLineId   Int                 @map("order_line_id")
+  quantity      Int
+  reason        String
+  status        CancelRequestStatus @default(PENDING)
+  stoppableQty  Int?                @map("stoppable_qty") // số bếp/quầy báo dừng được (UC-C02 A2, A3)
+  requestedById Int                 @map("requested_by_id")
+  confirmedById Int?                @map("confirmed_by_id") // bếp/quầy
+  approvedById  Int?                @map("approved_by_id") // quản ca (UC-G04)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  resolvedAt    DateTime?           @map("resolved_at") @db.Timestamptz
+
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  requestedBy Account   @relation("CancelRequestedBy", fields: [requestedById], references: [id])
+  confirmedBy Account?  @relation("CancelConfirmedBy", fields: [confirmedById], references: [id])
+  approvedBy  Account?  @relation("CancelApprovedBy", fields: [approvedById], references: [id])
+
+  @@index([orderLineId])
+  @@index([status])
+  @@map("cancel_request")
+}
+
+// ---- dispatch: Điều phối bếp/quầy ----
+
+// Một order có tối đa một phiếu cho mỗi nơi làm (0..2); in lại chỉ tăng printCount (BR-B06).
+model PrepTicket {
+  id         Int         @id @default(autoincrement())
+  orderId    Int         @map("order_id")
+  station    PrepStation
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  printCount Int         @default(0) @map("print_count")
+
+  order Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines OrderLine[]
+
+  @@unique([orderId, station])
+  @@map("prep_ticket")
+}
+
+// ---- payment: Thanh toán ----
+
+// /amountDue, /amountPaid không lưu (docs/uml/mo-hinh-mien.md, Tách hóa đơn).
+model Invoice {
+  id                   Int           @id @default(autoincrement())
+  code                 String        @unique // nội dung chuyển khoản (BR-E11)
+  sessionId            Int           @map("session_id")
+  status               InvoiceStatus @default(OPEN)
+  splitMode            SplitMode     @default(NONE) @map("split_mode")
+  assignedAmount       Int?          @map("assigned_amount") // EQUAL, BY_AMOUNT (BR-E07)
+  issuedAt             DateTime?     @map("issued_at") @db.Timestamptz // thời điểm lập, chọn thuế suất (BR-H02)
+  discountAmount       Int           @default(0) @map("discount_amount")
+  discountReason       String?       @map("discount_reason") // BR-E13
+  discountApprovedById Int?          @map("discount_approved_by_id") // vượt P05 (BR-E13)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  version              Int           @default(0) // khóa lạc quan (BR-E12)
+
+  session            ServiceSession @relation(fields: [sessionId], references: [id])
+  discountApprovedBy Account?       @relation("InvoiceDiscountApprovedBy", fields: [discountApprovedById], references: [id])
+  lines              InvoiceLine[]
+  payments           Payment[]
+
+  @@index([sessionId])
+  @@map("invoice")
+}
+
+// Lớp kết hợp OrderLine–Invoice: phần số lượng của một dòng món thuộc hóa đơn (BR-E07, BR-H06).
+model InvoiceLine {
+  invoiceId   Int @map("invoice_id")
+  orderLineId Int @map("order_line_id")
+  quantity    Int
+
+  invoice   Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  orderLine OrderLine @relation(fields: [orderLineId], references: [id])
+
+  @@id([invoiceId, orderLineId])
+  @@index([orderLineId])
+  @@map("invoice_line")
+}
+
+model Payment {
+  id        Int           @id @default(autoincrement())
+  invoiceId Int           @map("invoice_id")
+  shiftId   Int           @map("shift_id") // ca của người thu (BR-F06)
+  method    PaymentMethod
+  amount    Int
+  status    PaymentStatus @default(PENDING)
+  reference String?       @unique // mã giao dịch; trùng mã bị chặn (BR-E12)
+  paidAt    DateTime      @default(now()) @map("paid_at") @db.Timestamptz
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+  shift   Shift   @relation(fields: [shiftId], references: [id])
+
+  @@index([invoiceId])
+  @@index([shiftId])
+  @@map("payment")
+}
+
+// Thuế suất theo nhóm, có thời hạn (P13, BR-H02). rate là phần trăm, ví dụ 8.00.
+model TaxRate {
+  id         Int       @id @default(autoincrement())
+  taxGroupId Int       @map("tax_group_id")
+  rate       Decimal   @db.Decimal(5, 2)
+  validFrom  DateTime  @map("valid_from") @db.Date
+  validTo    DateTime? @map("valid_to") @db.Date
+
+  taxGroup TaxGroup @relation(fields: [taxGroupId], references: [id], onDelete: Cascade)
+
+  @@index([taxGroupId, validFrom])
+  @@map("tax_rate")
+}
+
+// ---- shift: Ca & đối soát ----
+
+// BR-F01: mỗi nhân viên tối đa một ca OPEN (unique một phần trên staff_id).
+model Shift {
+  id           Int         @id @default(autoincrement())
+  staffId      Int         @map("staff_id")
+  supervisorId Int         @map("supervisor_id")
+  startedAt    DateTime    @default(now()) @map("started_at") @db.Timestamptz
+  endedAt      DateTime?   @map("ended_at") @db.Timestamptz
+  status       ShiftStatus @default(OPEN)
+
+  staff         Account      @relation("ShiftStaff", fields: [staffId], references: [id])
+  supervisor    Account      @relation("ShiftSupervisor", fields: [supervisorId], references: [id])
+  areas         ShiftArea[]
+  payments      Payment[]
+  handoversFrom Handover[]   @relation("HandoverFromShift")
+  handoversTo   Handover[]   @relation("HandoverToShift")
+  cashClosing   CashClosing?
+
+  @@unique([staffId], map: "shift_open_staff_key", where: raw("status = 'OPEN'")) // BR-F01
+  @@index([staffId])
+  @@map("shift")
+}
+
+// Liên kết "covers": khu vực ca phụ trách; nhận bàn giao thì thêm khu vực (UC-F01, UC-F02 A8).
+model ShiftArea {
+  shiftId    Int      @map("shift_id")
+  areaId     Int      @map("area_id")
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz
+
+  shift Shift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  area  Area  @relation(fields: [areaId], references: [id])
+
+  @@id([shiftId, areaId])
+  @@index([areaId])
+  @@map("shift_area")
+}
+
+// Biên bản bàn giao (BR-F04, BR-F05). Sau confirmedAt chỉ còn ghi approvedById; bổ sung qua HandoverAddendum.
+model Handover {
+  id                 Int       @id @default(autoincrement())
+  fromShiftId        Int       @map("from_shift_id")
+  toShiftId          Int?      @map("to_shift_id")
+  intendedReceiverId Int?      @map("intended_receiver_id")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  collectedOnBehalf  Int       @default(0) @map("collected_on_behalf") // tiền thu hộ theo sổ
+  cashDifference     Int?      @map("cash_difference") // thực có − thu hộ (UC-F02 A2)
+  note               String?
+  snapshot           Json // việc dở lúc lập biên bản (BR-F05)
+  confirmedAt        DateTime? @map("confirmed_at") @db.Timestamptz
+  approvedById       Int?      @map("approved_by_id")
+
+  fromShift        Shift              @relation("HandoverFromShift", fields: [fromShiftId], references: [id])
+  toShift          Shift?             @relation("HandoverToShift", fields: [toShiftId], references: [id])
+  intendedReceiver Account?           @relation("HandoverIntendedReceiver", fields: [intendedReceiverId], references: [id])
+  approvedBy       Account?           @relation("HandoverApprovedBy", fields: [approvedById], references: [id])
+  addenda          HandoverAddendum[]
+
+  @@index([fromShiftId])
+  @@index([toShiftId])
+  @@map("handover")
+}
+
+// Phần bổ sung đính kèm khi quản ca từ chối duyệt (UC-F02 A5); chỉ ghi thêm.
+model HandoverAddendum {
+  id         Int      @id @default(autoincrement())
+  handoverId Int      @map("handover_id")
+  authorId   Int      @map("author_id")
+  content    String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  handover Handover @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  author   Account  @relation(fields: [authorId], references: [id])
+
+  @@index([handoverId])
+  @@map("handover_addendum")
+}
+
+// Chốt ca thu ngân (BR-F06–F08). /expectedByMethod, /difference tính từ Payment của ca, không lưu.
+model CashClosing {
+  id            Int      @id @default(autoincrement())
+  shiftId       Int      @unique @map("shift_id")
+  countedCash   Int      @map("counted_cash")
+  explanation   String? // bắt buộc khi chênh lệch vượt P09 (BR-F07), kiểm ở ứng dụng
+  confirmedById Int?     @map("confirmed_by_id")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  shift       Shift    @relation(fields: [shiftId], references: [id])
+  confirmedBy Account? @relation("CashClosingConfirmedBy", fields: [confirmedById], references: [id])
+
+  @@map("cash_closing")
 }
