@@ -1,0 +1,313 @@
+@startuml luoc-do-quan-he
+' Lược đồ quan hệ dạng hình (việc 8, issue #15): bảng, cột, PK/FK – sinh từ backend/prisma/migrations, khớp schema.prisma. ERD ký hiệu Chen ở docs/uml/erd/.
+' Ký hiệu, ràng buộc và ánh xạ lớp → bảng: docs/05-co-so-du-lieu.md.
+!include mau-dang-nhap/style.iuml
+hide circle
+hide methods
+hide stereotype
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 60
+
+package "Tài khoản (auth)" as pkg_auth {
+  entity "account" as account {
+    * id : SERIAL <<PK>>
+    --
+    * username : TEXT <<UQ>>
+    * full_name : TEXT
+    * password_hash : TEXT
+      pin_hash : TEXT
+    * role : Role
+    * status : AccountStatus
+    * failed_attempts : INT
+      locked_until : TIMESTAMPTZ
+    * created_at : TIMESTAMPTZ
+  }
+}
+package "Dùng chung (common)" as pkg_common {
+  entity "param" as param {
+    * code : TEXT <<PK>>
+    --
+    * name : TEXT
+    * value : JSONB
+    * updated_at : TIMESTAMPTZ
+  }
+}
+package "Nhật ký (audit)" as pkg_audit {
+  entity "audit_log" as audit_log {
+    * id : BIGSERIAL <<PK>>
+    --
+    * at : TIMESTAMPTZ
+      actor_id : INT
+      approver_id : INT
+      device : TEXT
+    * action : TEXT
+      target : TEXT
+      before : JSONB
+      after : JSONB
+      reason : TEXT
+  }
+}
+package "Danh mục (catalog)" as pkg_catalog {
+  entity "area" as area {
+    * id : SERIAL <<PK>>
+    --
+    * name : TEXT <<UQ>>
+  }
+  entity "dining_table" as dining_table {
+    * id : SERIAL <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    * capacity : INT
+    * status : TableStatus
+    * area_id : INT <<FK>>
+  }
+  entity "tax_group" as tax_group {
+    * id : SERIAL <<PK>>
+    --
+    * name : TEXT <<UQ>>
+  }
+  entity "menu_item" as menu_item {
+    * id : SERIAL <<PK>>
+    --
+    * name : TEXT <<UQ>>
+    * station : PrepStation
+    * is_alcohol : BOOL
+    * sold_out : BOOL
+    * quick_serve : BOOL
+    * active : BOOL
+    * tax_group_id : INT <<FK>>
+  }
+  entity "sale_unit" as sale_unit {
+    * id : SERIAL <<PK>>
+    --
+    * menu_item_id : INT <<FK>>
+    * name : TEXT
+    * price : INT
+      bottles_per_unit : INT
+      refund_per_bottle : INT
+  }
+}
+package "Đặt bàn (reservation)" as pkg_reservation {
+  entity "reservation" as reservation {
+    * id : SERIAL <<PK>>
+    --
+    * customer_name : TEXT
+    * phone : TEXT
+    * guest_count : INT
+    * arrival_time : TIMESTAMPTZ
+      note : TEXT
+    * status : ReservationStatus
+      extended_until : TIMESTAMPTZ
+    * created_at : TIMESTAMPTZ
+  }
+  entity "reservation_table" as reservation_table {
+    * reservation_id : INT <<PK, FK>>
+    * table_id : INT <<PK, FK>>
+    --
+  }
+}
+package "Phiên & order (session)" as pkg_session {
+  entity "service_session" as service_session {
+    * id : SERIAL <<PK>>
+    --
+    * guest_count : INT
+    * opened_at : TIMESTAMPTZ
+      closed_at : TIMESTAMPTZ
+    * status : SessionStatus
+      close_reason : TEXT
+    * qr_token : TEXT <<UQ>>
+    * assigned_staff_id : INT <<FK → account>>
+      reservation_id : INT <<FK, UQ>>
+    * line_version : INT
+  }
+  entity "session_table" as session_table {
+    * id : SERIAL <<PK>>
+    --
+    * session_id : INT <<FK>>
+    * table_id : INT <<FK>>
+    * attached_at : TIMESTAMPTZ
+      detached_at : TIMESTAMPTZ
+  }
+  entity "customer_order" as customer_order {
+    * id : SERIAL <<PK>>
+    --
+    * session_id : INT <<FK>>
+    * created_at : TIMESTAMPTZ
+    * created_by_id : INT <<FK → account>>
+      request_key : TEXT <<UQ>>
+      sent_at : TIMESTAMPTZ
+      sent_by_id : INT <<FK → account>>
+  }
+  entity "order_line" as order_line {
+    * id : SERIAL <<PK>>
+    --
+    * order_id : INT <<FK>>
+    * sale_unit_id : INT <<FK>>
+      prep_ticket_id : INT <<FK>>
+    * unit_price : INT
+      note : TEXT
+    * status : OrderLineStatus
+    * qty_ordered : INT
+    * qty_sent : INT
+    * qty_prepared : INT
+    * qty_served : INT
+    * qty_cancelled : INT
+    * qty_returned : INT
+    * qty_waived : INT
+      replaces_id : INT <<FK>>
+      ready_at : TIMESTAMPTZ
+    * created_at : TIMESTAMPTZ
+    * version : INT
+  }
+  entity "cancel_request" as cancel_request {
+    * id : SERIAL <<PK>>
+    --
+    * order_line_id : INT <<FK>>
+    * quantity : INT
+    * reason : TEXT
+    * status : CancelRequestStatus
+      stoppable_qty : INT
+    * requested_by_id : INT <<FK → account>>
+      confirmed_by_id : INT <<FK → account>>
+      approved_by_id : INT <<FK → account>>
+    * created_at : TIMESTAMPTZ
+      resolved_at : TIMESTAMPTZ
+  }
+}
+package "Điều phối bếp/quầy (dispatch)" as pkg_dispatch {
+  entity "prep_ticket" as prep_ticket {
+    * id : SERIAL <<PK>>
+    --
+    * order_id : INT <<FK>>
+    * station : PrepStation
+    * created_at : TIMESTAMPTZ
+    * print_count : INT
+  }
+}
+package "Thanh toán (payment)" as pkg_payment {
+  entity "invoice" as invoice {
+    * id : SERIAL <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    * session_id : INT <<FK>>
+    * status : InvoiceStatus
+    * split_mode : SplitMode
+      assigned_amount : INT
+      issued_at : TIMESTAMPTZ
+    * discount_amount : INT
+      discount_reason : TEXT
+      discount_approved_by_id : INT <<FK → account>>
+    * created_at : TIMESTAMPTZ
+    * version : INT
+  }
+  entity "invoice_line" as invoice_line {
+    * invoice_id : INT <<PK, FK>>
+    * order_line_id : INT <<PK, FK>>
+    --
+    * quantity : INT
+  }
+  entity "payment" as payment {
+    * id : SERIAL <<PK>>
+    --
+    * invoice_id : INT <<FK>>
+    * shift_id : INT <<FK>>
+    * method : PaymentMethod
+    * amount : INT
+    * allocated_amount : INT
+    * excess_amount : INT
+      excess_status : ExcessStatus
+      excess_refund_ref : TEXT
+      excess_refund_reason : TEXT
+      tendered_amount : INT
+      change_amount : INT
+    * status : PaymentStatus
+      reference : TEXT <<UQ>>
+    * paid_at : TIMESTAMPTZ
+  }
+  entity "tax_rate" as tax_rate {
+    * id : SERIAL <<PK>>
+    --
+    * tax_group_id : INT <<FK>>
+    * rate : DECIMAL(5,2)
+    * valid_from : DATE
+      valid_to : DATE
+  }
+}
+package "Ca & đối soát (shift)" as pkg_shift {
+  entity "shift" as shift {
+    * id : SERIAL <<PK>>
+    --
+    * staff_id : INT <<FK → account>>
+    * supervisor_id : INT <<FK → account>>
+    * started_at : TIMESTAMPTZ
+      ended_at : TIMESTAMPTZ
+    * status : ShiftStatus
+  }
+  entity "shift_area" as shift_area {
+    * shift_id : INT <<PK, FK>>
+    * area_id : INT <<PK, FK>>
+    --
+    * assigned_at : TIMESTAMPTZ
+  }
+  entity "handover" as handover {
+    * id : SERIAL <<PK>>
+    --
+    * from_shift_id : INT <<FK, UQ>>
+      to_shift_id : INT <<FK>>
+      intended_receiver_id : INT <<FK → account>>
+    * created_at : TIMESTAMPTZ
+    * collected_on_behalf : INT
+      cash_difference : INT
+      note : TEXT
+    * snapshot : JSONB
+      confirmed_at : TIMESTAMPTZ
+      approved_by_id : INT <<FK → account>>
+  }
+  entity "handover_addendum" as handover_addendum {
+    * id : SERIAL <<PK>>
+    --
+    * handover_id : INT <<FK>>
+    * author_id : INT <<FK → account>>
+    * content : TEXT
+    * created_at : TIMESTAMPTZ
+  }
+  entity "cash_closing" as cash_closing {
+    * id : SERIAL <<PK>>
+    --
+    * shift_id : INT <<FK, UQ>>
+    * counted_cash : INT
+      explanation : TEXT
+      confirmed_by_id : INT <<FK → account>>
+    * created_at : TIMESTAMPTZ
+  }
+}
+
+area ||--o{ dining_table
+tax_group ||--o{ menu_item
+menu_item ||--o{ sale_unit
+reservation ||--o{ reservation_table
+dining_table ||--o{ reservation_table
+reservation |o--o| service_session
+service_session ||--o{ session_table
+dining_table ||--o{ session_table
+service_session ||--o{ customer_order
+customer_order ||--o{ order_line
+sale_unit ||--o{ order_line
+prep_ticket |o--o{ order_line
+order_line |o--o{ order_line
+order_line ||--o{ cancel_request
+customer_order ||--o{ prep_ticket
+service_session ||--o{ invoice
+invoice ||--o{ invoice_line
+order_line ||--o{ invoice_line
+invoice ||--o{ payment
+shift ||--o{ payment
+tax_group ||--o{ tax_rate
+shift ||--o{ shift_area
+area ||--o{ shift_area
+shift ||--o| handover
+shift |o--o{ handover
+handover ||--o{ handover_addendum
+shift ||--o| cash_closing
+@enduml
