@@ -1,0 +1,90 @@
+@startuml
+!include ../mau-dang-nhap/style.iuml
+class PaymentForm <<boundary>> {
+// hiện hóa đơn()
+// nhập phương thức, số tiền()
+// hiện mã QR()
+// xác nhận tiền về()
+}
+class InvoicePrinter <<boundary>> {
+// in hóa đơn()
+}
+class ManagerAlert <<boundary>> {
+// báo quản ca()
+}
+class PaymentController <<control>> {
+// bắt đầu thanh toán()
+// ghi thanh toán()
+// xác nhận giao dịch()
+// kiểm tra chuyển khoản quá hạn()
+}
+class ServiceSession <<entity>> {
+status
+// kiểm tra Chờ thanh toán()
+// chuyển Đã thanh toán()
+}
+class Invoice <<entity>> {
+code
+status
+splitMode
+discountAmount
+version
+issuedAt [0..1]
+/amountDue
+/amountPaid
+// tính số phải trả()
+// kiểm tra phiên bản()
+// ghi nhận phần phân bổ()
+// chốt thuế từng nhóm()
+}
+class InvoiceLine <<entity>> {
+quantity
+/amount
+}
+class OrderLine <<entity>> {
+unitPrice
+/qtyBillable
+// tính thành tiền()
+}
+class Payment <<entity>> {
+method
+amount
+allocatedAmount
+excessAmount [0..1]
+excessStatus [0..1]
+tenderedAmount [0..1]
+changeAmount [0..1]
+status
+reference [0..1]
+requestKey
+paidAt
+// xác nhận()
+// tách phân bổ và phần dư()
+// đánh dấu thất bại()
+}
+class Shift <<entity>> {
+status
+// cho biết ca đang mở()
+}
+class TaxRate <<entity>> {
+rate
+validFrom
+validTo [0..1]
+// cho biết mức tại thời điểm()
+}
+PaymentForm --> PaymentController
+PaymentForm --> InvoicePrinter
+PaymentController --> ManagerAlert
+PaymentController --> ServiceSession
+PaymentController --> Invoice
+PaymentController --> OrderLine
+PaymentController --> InvoiceLine
+PaymentController --> Payment
+PaymentController --> Shift
+PaymentController --> TaxRate
+ServiceSession "1" --> "*" Invoice
+Invoice "1" *-- "*" InvoiceLine
+InvoiceLine "*" --> "1" OrderLine
+Invoice "1" *-- "*" Payment
+Payment "*" --> "1" Shift
+@enduml

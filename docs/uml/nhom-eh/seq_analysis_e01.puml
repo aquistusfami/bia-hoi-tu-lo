@@ -1,0 +1,39 @@
+@startuml
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as PV
+boundary ":CheckoutForm" as F
+control ":PreBillController" as C
+entity ":ServiceSession" as S
+entity ":OrderLine" as L
+entity ":SaleUnit" as U
+entity ":ReturnRequest" as R
+entity ":Invoice" as I
+entity ":TaxRate" as T
+boundary ":ReturnConfirmScreen" as Q
+actor ":Quầy bia" as QB
+PV -> F : 1: // chọn yêu cầu thanh toán cho phiên
+F -> C : 2: // yêu cầu thanh toán(phiên)
+C -> S : 3: // chuyển sang Chờ thanh toán (nếu đang Đang phục vụ)
+C -> L : 4: // tìm dòng đã gửi chưa phục vụ đủ
+C -> L : 5: // lấy dòng chai, lon, két đã phục vụ
+C --> F : 6: // danh sách kiểm đồ
+F --> PV : 7: // hiện danh sách kiểm đồ
+PV -> F : 8: // nhập số đồ trả từng dòng
+F -> C : 9: // gửi đồ trả(dòng, số lượng)
+C -> L : 10: // kiểm tra số trả hợp lệ
+L -> U : 11: // cho biết loại được trả, số chai mỗi đơn vị
+C -> R : 12: // tạo yêu cầu trả chờ xác nhận
+C -> Q : 13: // báo có đồ trả cần xác nhận
+Q --> QB : 14: // hiện yêu cầu xác nhận
+QB -> Q : 15: // xác nhận số đã nhận lại
+Q -> C : 16: // xác nhận trả(yêu cầu, số nhận)
+C -> R : 17: // ghi đã xác nhận, người xác nhận
+C -> L : 18: // cộng số đã trả
+C -> L : 19: // tính số lượng tính tiền, thành tiền
+L -> U : 20: // lấy giá hoàn mỗi chai (dòng két)
+C -> I : 21: // lấy giảm giá, số đã thu (nếu có hóa đơn Mở / Trả một phần)
+C -> T : 22: // lấy thuế suất hiện hành theo nhóm
+C -> C : 23: // cộng tổng, tách thuế tham khảo
+C --> F : 24: // tạm tính
+F --> PV : 25: // hiện, in phiếu tạm tính
+@enduml
