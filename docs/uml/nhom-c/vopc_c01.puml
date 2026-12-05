@@ -1,0 +1,37 @@
+@startuml vopc_c01
+' UC-C01 Phục vụ món – biểu đồ lớp tham gia (VOPC), mức phân tích. Issue #14 (TV5).
+' Thuộc tính lấy tên theo mô hình miền (docs/uml/mo-hinh-mien.puml).
+!include ../mau-dang-nhap/style.iuml
+class ServeForm <<boundary>> {
+  // hiển thị dòng món chờ phục vụ()
+  // nhận số lượng đã phục vụ()
+}
+class ServeController <<control>> {
+  // lấy dòng món chờ phục vụ()
+  // ghi nhận phục vụ()
+}
+class RealtimeGateway <<boundary>> {
+  // phát cập nhật phiên()
+}
+class ServiceSession <<entity>> {
+  status
+  assignedStaff
+  // kiểm tra đang phục vụ hoặc chờ thanh toán()
+  // liệt kê dòng món chờ phục vụ()
+}
+class OrderLine <<entity>> {
+  status
+  qtyOrdered
+  qtyPrepared
+  qtyServed
+  qtyCancelled
+  // kiểm tra số phục vụ hợp lệ()
+  // ghi nhận đã phục vụ()
+}
+ServeForm --> ServeController
+ServeController --> ServiceSession
+ServeController --> OrderLine
+ServeController --> RealtimeGateway
+ServiceSession "1" --> "*" OrderLine : /dòng món
+note on link : Liên kết dẫn xuất: phiên → Order → OrderLine\n(mô hình miền)
+@enduml

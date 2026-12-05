@@ -1,0 +1,63 @@
+@startuml vopc_c02
+' UC-C02 Đổi, hủy món, xử lý sự cố món – biểu đồ lớp tham gia (VOPC), mức phân tích. Issue #14 (TV5).
+' Thuộc tính lấy tên theo mô hình miền (docs/uml/mo-hinh-mien.puml).
+!include ../mau-dang-nhap/style.iuml
+class CancelItemForm <<boundary>> {
+  // nhận dòng món, số lượng, lý do, món mới()
+  // hỏi khách khi không dừng được()
+  // hiển thị kết quả()
+}
+class PrepCancelScreen <<boundary>> {
+  // hiển thị yêu cầu hủy()
+  // nhận xác nhận hoặc báo không dừng được()
+}
+class CancelItemController <<control>> {
+  // yêu cầu hủy()
+  // xử lý xác nhận, từ chối dừng()
+  // tiếp tục hủy, chờ quản ca duyệt()
+}
+class RealtimeGateway <<boundary>> {
+  // phát cập nhật phiên()
+}
+class OrderLine <<entity>> {
+  status
+  qtyOrdered
+  qtyCancelled
+  qtyWaived
+  replaces : OrderLine [0..1]
+  // cho biết số còn hủy được()
+  // cộng số đã hủy()
+  // cộng số được miễn()
+}
+class CancelRequest <<entity>> {
+  quantity
+  reason
+  status
+  requestedBy
+  confirmedBy
+  approvedBy
+  // chuyển trạng thái()
+}
+class Order <<entity>> {
+  createdAt
+  createdBy
+  sentAt
+  // thêm dòng món chưa gửi()
+}
+class AuditLog <<entity>> {
+  at
+  actor
+  approver
+  before, after
+  reason
+}
+CancelItemForm --> CancelItemController
+CancelItemController -- PrepCancelScreen
+CancelItemController --> OrderLine
+CancelItemController --> CancelRequest
+CancelItemController --> Order
+CancelItemController --> AuditLog
+CancelItemController --> RealtimeGateway
+CancelRequest "*" --> "1" OrderLine
+Order "1" --> "1..*" OrderLine
+@enduml
