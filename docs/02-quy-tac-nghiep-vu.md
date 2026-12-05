@@ -66,7 +66,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-C01 | Phục vụ được ghi theo số lượng; một dòng món có thể phục vụ nhiều lần. Số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi − số đã hủy. | NV07 | Ràng buộc |
+| BR-C01 | Phục vụ được ghi theo số lượng; một dòng món có thể phục vụ nhiều lần. Số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi; số đã phục vụ + số đã hủy ≤ số đã gọi. Số đã chuẩn bị là số bếp/quầy thực làm, không giảm khi hủy món đã làm (BR-C04). | NV07 | Ràng buộc |
 | BR-C02 | Phục vụ đủ số lượng còn hiệu lực thì dòng món sang Đã phục vụ. | NV07 | Kích hoạt |
 | BR-C03 | Món không phục vụ được (hết, lỗi) thì phần chưa làm được hủy với lý do "hết món" hoặc đổi sang món khác nếu khách đồng ý; phần đã phục vụ giữ nguyên. | NV06 | Ràng buộc |
 | BR-C04 | Quyền hủy theo trạng thái dòng món: Chưa gửi → phục vụ tự xóa; Đã gửi → gửi yêu cầu, bếp/quầy xác nhận; Đang làm → bếp/quầy xác nhận dừng được, không dừng được thì phục vụ hỏi khách, khách vẫn muốn hủy/đổi thì xử lý như món đã làm: quản ca duyệt (duyệt → Đã hủy, không tính tiền, ghi nhật ký; từ chối → món vẫn phục vụ và tính tiền); Sẵn sàng trở đi → quản ca duyệt. Dòng nhiều phần: phần chưa làm hủy ngay, phần đang làm theo nhánh Đang làm. | NV10 | Phê duyệt |
