@@ -125,6 +125,7 @@ Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-
    - món sẵn sàng chưa mang ra;
    - hóa đơn chưa trả;
    - yêu cầu đổi/hủy chưa xử lý;
+   - phần chuyển khoản dư còn **Chờ hoàn** của giao dịch trong ca (BR-E09, UC-E02 A1);
    - khoản đã thu hộ, nếu nhân viên được cấp quyền thu hộ.
 3. Hệ thống hiển thị biên bản. Biên bản có mục cần bàn giao nên nhân viên phải chọn người nhận (BR-F04): một nhân viên khác hoặc quản ca.
 4. Nhân viên nhập ghi chú (nếu có) và chọn "Gửi bàn giao".
@@ -175,6 +176,7 @@ Tầng Nên có. Làm sau khi xong tầng Bắt buộc.
 3. Hệ thống hiển thị báo cáo chốt ca (BR-F08):
    - hủy món, giảm giá, miễn tiền trong ca;
    - giao dịch chuyển khoản còn **Chờ xác nhận**;
+   - phần chuyển khoản dư còn **Chờ hoàn** hoặc quản ca đã đánh dấu "Đã hoàn ngoài hệ thống" trong ca, kèm mã tham chiếu (BR-E09, UC-E02 A1);
    - khoản thu hộ đã nộp theo biên bản bàn giao.
 4. Thu ngân đếm và nhập tiền mặt thực có.
 5. Hệ thống tính chênh lệch = thực đếm − sổ sách (BR-F06). Chênh lệch bằng 0.
