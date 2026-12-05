@@ -31,8 +31,7 @@ if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
   :Chuyển phiên về Đang phục vụ (BR-B01);
 endif
 :Commit giao dịch (lỗi bất kỳ thì hoàn tác cả order lẫn đổi phiên);
-:Phát sự kiện OrderSent qua bus sự kiện\n(kèm trạng thái phiên trước đó; sau commit);
-:Module Thanh toán nhận sự kiện: tạm tính cũ hết hiệu lực (BR-E05);\nnếu phiên vừa Đã thanh toán: dòng mới thuộc hóa đơn mới (BR-B01);
+:Phát sự kiện OrderSent qua bus sự kiện (sau commit);
 :Module Điều phối bếp/quầy nhận sự kiện, tự phân luồng dòng món\ntheo nơi chuẩn bị trong thực đơn (Bếp hoặc Quầy bia - BR-B05);
 
 fork
