@@ -83,6 +83,7 @@ package "Service (Quy tắc nghiệp vụ)" {
     +findPublicBySession(qrToken) : LineDTO[] // BR-B12
     +findSentNotServed(sessionId) // BR-E01
     +findSentNotStarted(menuItemId) // BR-B10
+    +getLineVersion(sessionId) // BR-E05: tăng khi gửi order,\n hủy/đổi món, trả đồ
   }
   class CatalogService <<service>> {
     +getMenu()
@@ -97,12 +98,10 @@ package "Service (Quy tắc nghiệp vụ)" {
 class OrderSentEvent <<event>> {
   orderId; sessionId
   lineIds[]; sentAt
-  sessionPrevState // BR-B01
 }
 class IdempotencyGuard <<common>> {
   +check(key) // BR-B06
 }
-class PaymentEventHandler <<TV4>>
 
 package "Repository" {
   class OrderRepository <<repository>> {
@@ -197,10 +196,9 @@ OrderLine --> OrderLineStatus
 class SessionService <<TV2>>
 class SettlementQuery <<TV4>>
 OrderService ..> SessionService : getOpen(sessionId)\nbackToServing() // BR-B01
-PaymentEventHandler ..> OrderSentEvent : subscribe\ntạm tính cũ hết hiệu lực (BR-E05),\nhóa đơn mới nếu phiên vừa Đã thanh toán (BR-B01)
 DispatchService --> CatalogService : setAvailability()
 OrderLineService ..> SessionService : resolveQrToken(qrToken)
-SettlementQuery ..> OrderLineService : món đã gửi chưa phục vụ (BR-E01)
+SettlementQuery ..> OrderLineService : món đã gửi chưa phục vụ (BR-E01)\nphiên bản dòng món (BR-E05)\nđọc dòng món để gom hóa đơn (BR-B01)
 
 note bottom of DispatchService
   - Module chỉ gọi nhau qua service, không đọc bảng chéo.
@@ -214,8 +212,10 @@ note bottom of DispatchService
     Dùng chung (common) = RealtimeGateway, IdempotencyGuard, bus sự kiện.
   - Chiều phụ thuộc cho phép: dispatch -> session, catalog; session -> catalog;
     payment -> session. Không có chiều session -> dispatch hoặc session -> payment:
-    session phát OrderSent / chuyển bàn qua bus sự kiện, dispatch và payment
-    đăng ký nhận. Module khác chỉ đọc dòng món qua OrderLineService.
+    session phát OrderSent / chuyển bàn qua bus sự kiện, chỉ dispatch đăng ký nhận.
+    Payment không nhận sự kiện: tự suy ra tạm tính hết hiệu lực (so getLineVersion)
+    và hóa đơn mới (gom dòng chưa thuộc hóa đơn đã thanh toán) khi đọc.
+    Module khác chỉ đọc dòng món qua OrderLineService.
   - Mất sự kiện sau commit không mất order: bếp/quầy tải lại từ CSDL (NFR04).
 end note
 @enduml
