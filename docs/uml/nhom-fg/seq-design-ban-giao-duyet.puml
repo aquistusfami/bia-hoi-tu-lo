@@ -1,0 +1,78 @@
+@startuml seq-design-ban-giao-duyet
+' Biểu đồ tuần tự thiết kế UC-F02 (Phần 2): quản ca duyệt kết thúc ca,
+' duyệt bằng PIN (A6 / UC-G04), từ chối duyệt và đính kèm bổ sung bất biến (A5).
+' Thống nhất cơ chế transaction tx, gọi mutation void trước save(shift, tx) và truyền object cho appendAddendum.
+' Issue #17 (TV1). Phụ thuộc module theo docs/uml/kien-truc-goi.puml.
+!include ../mau-dang-nhap/style.iuml
+
+actor ":Quản ca / Nhân viên" as ACT
+boundary ":ShiftHandoverPage" as UI
+boundary ":PinApprovalModal" as PINUI
+control ":ShiftController" as CTRL
+control ":HandoverService" as HS
+participant ":ShiftRepository" as SR
+participant ":HandoverRepository" as HR
+participant ":CredentialsService" as CRED
+participant ":ClockService" as CLK
+participant ":AuditService" as AUD
+
+alt Luồng chính / A6: Quản ca duyệt kết thúc ca
+  opt A6: Duyệt bằng PIN trên thiết bị của nhân viên (UC-G04)
+    ACT -> PINUI : 1a: chọn tên quản ca và nhập PIN
+    PINUI -> CTRL : 2a: POST /shifts/:id/approve (SupervisorPinInput)
+    CTRL -> HS : 3a: approveClosure(shiftId, actor, pinInput, device)
+    HS -> CRED : 4a: verifySupervisorPin(pinInput.username, pinInput.pin, device)
+    CRED --> HS : PinVerifyResult(OK, approver)
+    note right of CRED : Chạy ngoài tx chốt ca để lần sai PIN vẫn lưu\nfailedAttempts / khóa tạm P11 (BR-G03) khi duyệt thất bại.
+  else Duyệt trực tiếp trên thiết bị quản ca
+    ACT -> UI : 1b: chọn "Duyệt kết thúc ca"
+    UI -> CTRL : 2b: POST /shifts/:id/approve
+    CTRL -> HS : 3b: approveClosure(shiftId, supervisor, undefined, device)
+  end
+
+  group Transaction tx (PrismaService.$transaction)
+    HS -> SR : 5: findByIdForUpdate(shiftId, tx)
+    SR --> HS : shift : Shift | null
+    HS -> HR : 6: findByFromShiftId(shiftId, tx)
+    HR --> HS : handover : Handover | null
+    HS -> HS : 7: kiểm tra điều kiện duyệt:\nshift.status == HANDED_OVER &&\n(handover == null || handover.isConfirmed())
+    opt handover != null
+      HS -> HR : 8: markApproved(handover.id, approver.id, tx)
+    end
+    HS -> HS : 9: shift.close()
+    HS -> SR : 10: save(shift, tx)
+    HS -> AUD : 11: record({action: "SHIFT_CLOSED", actorId, approverId, device, before, after}, tx)
+    note right of AUD : BR-G04: ghi riêng actorId và approverId.\nBR-F09: ca Đã chốt không sửa được.
+  end
+  HS --> CTRL : shift : Shift(CLOSED)
+  CTRL --> UI : 200 Shift
+
+else A5: Quản ca từ chối duyệt và nhân viên lập phần bổ sung đính kèm
+  ACT -> UI : 12: quản ca nhập lý do và chọn "Từ chối duyệt"
+  UI -> CTRL : 13: POST /shifts/:id/reject (reason)
+  CTRL -> HS : 14: rejectClosure(shiftId, supervisor.id, reason, device)
+  group Transaction tx (PrismaService.$transaction)
+    HS -> SR : 15: findById(shiftId, tx)
+    SR --> HS : shift : Shift(HANDED_OVER) | null
+    HS -> AUD : 16: record({action: "SHIFT_CLOSURE_REJECTED", actorId: supervisor.id, reason, target}, tx)
+  end
+  HS --> CTRL : shift : Shift(HANDED_OVER)
+  CTRL --> UI : 200 Shift (ca giữ nguyên HANDED_OVER)
+
+  ACT -> UI : 17: nhân viên nhập nội dung bổ sung đính kèm biên bản
+  UI -> CTRL : 18: POST /handovers/:id/addenda (content)
+  CTRL -> HS : 19: addAddendum(handoverId, staff.id, content, device)
+  group Transaction tx (PrismaService.$transaction)
+    HS -> HR : 20: findById(handoverId, tx)
+    HR --> HS : handover : Handover | null (bất biến, không sửa bản gốc)
+    HS -> CLK : 21: now()
+    CLK --> HS : now : Date
+    HS -> HS : 22: addendum = new HandoverAddendum(handoverId, staff.id, content, now)
+    HS -> HR : 23: appendAddendum(addendum, tx)
+    HR --> HS : saved : HandoverAddendum
+    HS -> AUD : 24: record({action: "HANDOVER_ADDENDUM_ADDED", actorId: staff.id, target, after}, tx)
+  end
+  HS --> CTRL : saved : HandoverAddendum
+  CTRL --> UI : 201 HandoverAddendum (quay lại bước duyệt)
+end
+@enduml

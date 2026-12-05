@@ -13,7 +13,7 @@ Người phụ trách: TV1 · Việc 5 (issue #5) · Theo mục 1 của [`04-mau
 | UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV17, NV28–NV30 | Bắt buộc |
 | UC-G05 | Xem nhật ký thao tác | Quản ca | – | Bắt buộc |
 
-Biểu đồ: [`uml/nhom-fg/usecase.puml`](../uml/nhom-fg/usecase.puml) (use case), [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-nhan-ca.puml) (UC-F01), [`activity-ban-giao.puml`](../uml/nhom-fg/activity-ban-giao.puml) (UC-F02).
+Biểu đồ: [`uml/nhom-fg/usecase.puml`](../uml/nhom-fg/usecase.puml) (use case), [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-nhan-ca.puml) (UC-F01), [`activity-ban-giao.puml`](../uml/nhom-fg/activity-ban-giao.puml) (UC-F02). Tài liệu phân tích và thiết kế UC-F02 (việc 6–7, issue #10 và #17): [`nhom-fg-phan-tich-thiet-ke.md`](nhom-fg-phan-tich-thiet-ke.md).
 
 Quy ước chung cho cả nhóm:
 
@@ -104,7 +104,7 @@ Biểu đồ hoạt động: [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-n
 
 ## UC-F02 ★ – Bàn giao, kết thúc ca
 
-Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-ban-giao.puml). Use case chính của nhóm: phân tích và thiết kế đầy đủ ở việc 6–7.
+Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-ban-giao.puml). Use case chính của nhóm: phân tích và thiết kế đầy đủ tại [`nhom-fg-phan-tich-thiet-ke.md`](nhom-fg-phan-tich-thiet-ke.md) (việc 6–7, issue #10 và #17).
 
 | Mục | Nội dung |
 | --- | --- |

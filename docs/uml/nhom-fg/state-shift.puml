@@ -1,0 +1,37 @@
+@startuml state-shift
+' Biểu đồ trạng thái Ca làm việc (Shift).
+' Issue #17 (TV1). Trạng thái đúng mô hình miền: OPEN, HANDED_OVER, CLOSED.
+!include ../mau-dang-nhap/style.iuml
+
+[*] --> OPEN : receiveShift() [có quản ca trong ca || role == QUAN_CA]\n/ startedAt = clock.now(), gắn khu vực (UC-F01)
+
+state "OPEN (Mở)" as OPEN
+state "HANDED_OVER (Đã bàn giao)" as HANDED_OVER
+state "CLOSED (Đã chốt)" as CLOSED
+
+OPEN --> OPEN : cancelHandover() [A7: hủy trước khi gửi]\n/ không đổi dữ liệu
+OPEN --> OPEN : confirmHandover() [A8: nhận bàn giao vào ca mở;\nclaimConfirmation thành công]\n/ gắn thêm khu vực, chuyển phụ trách phiên (BR-F02)
+
+OPEN --> HANDED_OVER : submitHandover() [đọc lại dữ liệu tại POST khớp previewHash;\ncòn việc dở/thu hộ && có người nhận hợp lệ (BR-F04)]\n/ lưu Handover, endedAt = clock.now() (BR-F03, BR-G10)
+OPEN --> HANDED_OVER : submitHandover() [A1: đọc lại tại POST không việc dở && thu hộ == 0]\n/ endedAt = clock.now()
+
+HANDED_OVER --> HANDED_OVER : confirmHandover() [UC-F01 / A8 / A4 quản ca nhận thay;\nconfirmedAt == null, người nhận hợp lệ]\n/ claimConfirmation, chuyển phụ trách phiên (BR-F02)\n(cùng người nhận retry: idempotent; người khác: 409)
+HANDED_OVER --> HANDED_OVER : rejectClosure(reason) [A5: quản ca từ chối duyệt]\n/ ghi AuditLog, giữ HANDED_OVER
+HANDED_OVER --> HANDED_OVER : addAddendum(content) [A5: đính kèm bổ sung]\n/ thêm HandoverAddendum, không sửa Handover gốc
+
+HANDED_OVER --> CLOSED : approveClosure() [A1 || handover.confirmedAt != null]\n(trực tiếp hoặc PIN UC-G04 A6)\n/ ghi approvedBy, AuditLog (BR-G04, BR-F09)
+
+CLOSED --> [*]
+
+note bottom of CLOSED
+  BR-F09: Ca đã chốt không sửa;
+  sai sót phát hiện sau ghi điều chỉnh vào ca hiện tại.
+end note
+
+note right of HANDED_OVER
+  Trong UC-F02 A5, từ chối duyệt giữ HANDED_OVER
+  để đính kèm bổ sung (biên bản đã xác nhận bất biến).
+  (Riêng UC-F03 tầng Nên có cho phép thu ngân về OPEN
+  để đếm lại tiền trước khi chốt.)
+end note
+@enduml

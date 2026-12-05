@@ -1,0 +1,96 @@
+@startuml vopc-ban-giao
+' Biểu đồ lớp tham gia (VOPC) UC-F02 ★ Bàn giao, kết thúc ca (NV17).
+' Issue #10 (TV1). Theo mẫu docs/uml/mau-dang-nhap/vopc.puml.
+!include ../mau-dang-nhap/style.iuml
+skinparam nodesep 35
+skinparam ranksep 45
+
+class ShiftHandoverForm <<boundary>> {
+  // hiển thị biên bản bàn giao()
+  // nhận người nhận, tiền thu hộ, ghi chú()
+  // hiển thị yêu cầu nhận bàn giao()
+  // hiển thị trạng thái và thông báo()
+}
+
+class SupervisorApprovalForm <<boundary>> {
+  // hiển thị biên bản chờ duyệt / chờ nhận()
+  // nhận quyết định duyệt hoặc từ chối()
+  // nhận PIN quản ca (UC-G04)()
+}
+
+class ShiftHandoverController <<control>> {
+  // lập biên bản bàn giao()
+  // gửi bàn giao()
+  // xác nhận nhận bàn giao()
+  // duyệt kết thúc ca()
+  // từ chối duyệt()
+  // đính kèm phần bổ sung()
+}
+
+class Shift <<entity>> {
+  startedAt
+  endedAt
+  status
+  // chuyển Đã bàn giao()
+  // chuyển Đã chốt()
+  // thêm khu vực khi nhận A8()
+}
+
+class Handover <<entity>> {
+  createdAt
+  collectedOnBehalf
+  cashDifference
+  note
+  confirmedAt
+  // tính chênh lệch thu hộ()
+  // xác nhận đã nhận()
+  // ghi người duyệt()
+}
+
+class HandoverAddendum <<entity>> {
+  content
+  createdAt
+  // đính kèm bổ sung()
+}
+
+class ServiceSession <<entity>> {
+  status
+  assignedStaff
+  // tổng hợp việc dở trong khu vực()
+  // chuyển phụ trách phiên()
+}
+
+class Account <<entity>> {
+  username
+  role
+  status
+  // kiểm tra vai trò và hoạt động()
+  // xác thực PIN quản ca()
+}
+
+class AuditLog <<entity>> {
+  at
+  action
+  before
+  after
+  reason
+  // ghi nhật ký thao tác()
+}
+
+ShiftHandoverForm --> ShiftHandoverController
+SupervisorApprovalForm --> ShiftHandoverController
+ShiftHandoverController --> Shift
+ShiftHandoverController --> Handover
+ShiftHandoverController --> HandoverAddendum
+ShiftHandoverController --> ServiceSession
+ShiftHandoverController --> Account
+ShiftHandoverController --> AuditLog
+
+Shift "1" -- "*" Handover : from
+Shift "0..1" -- "*" Handover : to
+Handover "1" *-- "*" HandoverAddendum : bổ sung (A5)
+Shift "*" --> "1" Account : staff
+Shift "*" --> "1" Account : supervisor
+ServiceSession "*" --> "1" Account : assignedStaff
+AuditLog "*" --> "0..1" Account : actor / approver
+@enduml

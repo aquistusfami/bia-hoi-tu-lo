@@ -1,0 +1,118 @@
+@startuml seq-design-ban-giao-gui-nhan
+' Biểu đồ tuần tự thiết kế UC-F02 (Phần 1): lập, gửi và xác nhận nhận bàn giao.
+' Đã xử lý: đọc lại dữ liệu hiện tại trong POST (tránh preview cũ), khóa/cập nhật có điều kiện
+' chống race condition giữa người nhận dự kiến và quản ca nhận thay (A4), và truyền tx xuyên tầng.
+' Issue #17 (TV1). Phụ thuộc module theo docs/uml/kien-truc-goi.puml.
+!include ../mau-dang-nhap/style.iuml
+
+actor ":Nhân viên / Người nhận / Quản ca" as ACT
+boundary ":ShiftHandoverPage" as UI
+control ":ShiftController" as CTRL
+control ":HandoverService" as HS
+control ":ShiftService" as SHS
+participant ":ShiftRepository" as SR
+participant ":HandoverRepository" as HR
+participant ":SessionService" as SES
+participant ":PaymentService" as PAY
+participant ":ClockService" as CLK
+participant ":AuditService" as AUD
+
+== Giai đoạn 1A: Xem trước biên bản (chỉ hiển thị, không tin dữ liệu preview khi POST) ==
+ACT -> UI : 1: chọn "Kết thúc ca"
+UI -> CTRL : 2: GET /shifts/current/handover-preview
+note right of CTRL
+  A3: Thu ngân chỉ chuyển sang UC-F03
+  khi F03 đã cài; chưa cài thì đi tiếp.
+end note
+CTRL -> HS : 3: buildPreview(actor.id)
+HS -> SR : 4: findOpenByStaffId(actor.id)
+SR --> HS : Shift(OPEN) | null
+HS -> SES : 5: getOpenWorkForStaff(actor.id, shift.areaIds)
+SES --> HS : OpenWorkSummary
+HS -> PAY : 6: getUnpaidInvoicesForSessions(sessionIds)
+PAY --> HS : UnpaidInvoiceSummary[]
+HS -> PAY : 7: getCollectedOnBehalf(shift.id, actor.id)
+PAY --> HS : collectedOnBehalf
+HS --> CTRL : HandoverSnapshot (kèm previewHash)
+CTRL --> UI : 200 HandoverSnapshot
+
+== Giai đoạn 1B: Gửi bàn giao (đọc lại dữ liệu hiện tại trong transaction tx) ==
+ACT -> UI : 8: chọn người nhận (BR-F04), nhập actualCash (A2), ghi chú
+UI -> CTRL : 9: POST /shifts/current/handover (SubmitHandoverInput)
+CTRL -> HS : 10: submitHandover(actor.id, input, device)
+group Transaction tx (PrismaService.$transaction)
+  HS -> SR : 11: findOpenByStaffIdForUpdate(actor.id, tx)
+  SR --> HS : shift : Shift(OPEN)
+  note right of SR : Khóa hàng shift (FOR UPDATE)\nchặn chuyển trạng thái ca đồng thời.
+  HS -> SES : 12: getOpenWorkForStaff(actor.id, shift.areaIds, tx)
+  SES --> HS : freshWork : OpenWorkSummary
+  HS -> PAY : 13: getUnpaidInvoicesForSessions(sessionIds, tx)
+  PAY --> HS : freshInvoices : UnpaidInvoiceSummary[]
+  HS -> PAY : 14: getCollectedOnBehalf(shift.id, actor.id, tx)
+  PAY --> HS : freshCollected : number
+  HS -> HS : 15: lập freshSnapshot, kiểm tra freshHash == input.expectedPreviewHash\n(nếu lệch -> trả 409 Conflict kèm freshSnapshot để nhân viên xác nhận lại)
+  HS -> CLK : 16: now()
+  CLK --> HS : now : Date
+  HS -> HS : 17: shift.markHandedOver(now)
+  alt A1: không còn việc dở và freshCollected == 0 (theo dữ liệu tại thời điểm POST)
+    HS -> SR : 18a: save(shift, tx)
+  else Luồng chính / A2: có việc dở hoặc có thu hộ
+    HS -> HS : 18b: kiểm tra intendedReceiverId hợp lệ (BR-F04)\nvà tính cashDifference = actualCash - freshCollected (A2)
+    HS -> HR : 18c: create(handover, tx)
+    HR --> HS : handover : Handover
+    HS -> SR : 18d: save(shift, tx)
+  end
+  HS -> AUD : 19: record({action: "SHIFT_HANDOVER_SUBMITTED", actorId, target, after}, tx)
+end
+HS --> CTRL : SubmitHandoverResult{shift, handover}
+CTRL --> UI : 201 (phiên/order/hóa đơn giữ nguyên, BR-F03)
+
+== Giai đoạn 2: Xác nhận nhận bàn giao (một giao dịch tx, chỉ một người nhận thành công) ==
+alt Luồng chính (qua UC-F01): Người nhận mở ca mới
+  ACT -> UI : 20a: xác nhận nhận ca với khu vực chờ bàn giao (UC-F01)
+  UI -> CTRL : 21a: POST /shifts/receive (areaIds)
+  CTRL -> SHS : 22a: receiveShift(receiver, areaIds, device)
+  note right of SHS : Mở 1 tx ở receiveShift, tạo Shift(OPEN),\nkhông mở tx độc lập bên trong confirmHandover.
+  SHS -> HS : 23a: confirmHandover(handoverId, receiver, newShift.id, false, device, tx)
+else A8: Người nhận đang có ca mở
+  ACT -> UI : 20b: xác nhận biên bản trên màn hình ca hiện tại
+  UI -> CTRL : 21b: POST /handovers/:id/confirm (takeOver = false)
+  CTRL -> HS : 22b: confirmHandover(handoverId, receiver, openShift.id, false, device)
+else A4: Người nhận chưa xác nhận -> Quản ca nhận thay
+  ACT -> UI : 20c: quản ca chọn "Nhận thay" trên biên bản chờ nhận
+  UI -> CTRL : 21c: POST /handovers/:id/confirm (takeOver = true)
+  CTRL -> HS : 22c: confirmHandover(handoverId, supervisor, supervisorShift.id, true, device)
+end
+
+group Transaction tx (dùng tx được truyền vào từ UC-F01, hoặc tự mở nếu chưa có)
+  HS -> SR : 24: findByIdForUpdate(targetShiftId, tx)
+  SR --> HS : targetShift : Shift | null
+  note right of SR
+    Khóa hàng ca nhận (FOR UPDATE) trước khi kiểm tra OPEN và giữ tới commit
+    (chặn submitHandover đồng thời trên ca nhận).
+    Thứ tự khóa nhất quán mọi luồng: shift -> handover (tránh deadlock).
+  end note
+  HS -> HR : 25: findById(handoverId, tx)
+  HR --> HS : handover : Handover | null
+  HS -> SR : 26: findById(handover.fromShiftId, tx)
+  SR --> HS : fromShift : Shift | null
+  HS -> HS : 27: kiểm tra guard:\n- targetShift.status == OPEN && targetShift.staffId == receiver.id\n- fromShift.status == HANDED_OVER\n- receiver.id == intendedReceiverId || (takeOver && receiver.role == QUAN_CA)
+  HS -> CLK : 28: now()
+  CLK --> HS : confirmedAt : Date
+  HS -> HR : 29: claimConfirmation(handoverId, targetShiftId, confirmedAt, tx)
+  note right of HR : UPDATE handover SET to_shift_id, confirmed_at\nWHERE id = :id AND confirmed_at IS NULL\n(chỉ đúng 1 lời gọi đồng thời cập nhật thành công)
+  HR --> HS : claimed : Handover | null
+  alt claimed != null (người nhận hợp lệ đầu tiên)
+    HS -> SR : 30a: attachAreas(targetShiftId, fromShift.areaIds, tx)
+    HS -> SES : 30b: transferAssignedStaff(fromShift.areaIds, fromShift.staffId, receiver.id, tx)
+    note right of SES : BR-F02: chỉ đổi assignedStaff,\nkhông đóng phiên/đổi order (BR-F03)
+    HS -> AUD : 30c: record({action: "SHIFT_HANDOVER_CONFIRMED", actorId: receiver.id, target}, tx)
+  else claimed == null (đã có người xác nhận trước đó)
+    HS -> HR : 30d: findById(handoverId, tx)
+    HR --> HS : existing : Handover
+    note right of HS : Cùng người nhận (retry) -> trả existing, không ghi lặp.\nNgười nhận khác -> trả 409 Conflict và hoàn tác tx.
+  end
+end
+HS --> CTRL : Handover(confirmedAt)
+CTRL --> UI : 200 Handover
+@enduml
