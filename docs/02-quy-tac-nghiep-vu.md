@@ -130,10 +130,10 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. | NV01, NV17 | Kích hoạt |
 | BR-F03 | Ca và phiên độc lập: kết thúc ca không đóng phiên, không đổi order hay hóa đơn. | NV17 | Ràng buộc |
 | BR-F04 | Nhân viên phục vụ còn phiên đang mở chỉ kết thúc ca khi đã bàn giao cho người nhận hoặc quản ca. | NV17 | Ràng buộc |
-| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý; nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
+| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý, phần chuyển khoản dư còn Chờ hoàn (BR-E09); nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
 | BR-F06 | Chốt ca thu ngân: hệ thống tính số thu theo từng phương thức; thu ngân nhập tiền mặt thực đếm; chênh lệch = thực đếm − sổ sách. | NV30 | Tính toán |
 | BR-F07 | Mọi chênh lệch ≠ 0 đều ghi nhận; vượt P09 phải lập biên bản có giải trình và quản ca xác nhận. | NV30 | Phê duyệt |
-| BR-F08 | Báo cáo chốt ca kèm danh sách hủy món, giảm giá, miễn tiền, hoàn tiền trong ca, giao dịch chuyển khoản còn Chờ xác nhận. | NV30 | Kích hoạt |
+| BR-F08 | Báo cáo chốt ca kèm danh sách hủy món, giảm giá, miễn tiền, hoàn tiền trong ca, giao dịch chuyển khoản còn Chờ xác nhận, phần chuyển khoản dư còn Chờ hoàn hoặc đã hoàn ngoài hệ thống trong ca (BR-E09). | NV30 | Kích hoạt |
 | BR-F09 | Ca đã chốt không sửa; sai sót phát hiện sau được ghi vào ca hiện tại như một điều chỉnh. | NV30 | Ràng buộc |
 | BR-F10 | Dọn bàn: bàn Chờ dọn chỉ về Trống khi nhân viên xác nhận đã dọn. | NV16 | Ràng buộc |
 
