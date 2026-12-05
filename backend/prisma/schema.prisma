@@ -164,6 +164,12 @@ enum PaymentStatus {
   FAILED
 }
 
+// Phần chuyển khoản dư của giao dịch (BR-E09, chốt ở #53); null khi không dư.
+enum ExcessStatus {
+  AWAITING_REFUND // Chờ hoàn
+  REFUNDED // Đã hoàn (ngoài hệ thống)
+}
+
 enum ShiftStatus {
   OPEN
   HANDED_OVER
@@ -453,14 +459,21 @@ model InvoiceLine {
 }
 
 model Payment {
-  id        Int           @id @default(autoincrement())
-  invoiceId Int           @map("invoice_id")
-  shiftId   Int           @map("shift_id") // ca của người thu (BR-F06)
-  method    PaymentMethod
-  amount    Int
-  status    PaymentStatus @default(PENDING)
-  reference String?       @unique // mã giao dịch; trùng mã bị chặn (BR-E12)
-  paidAt    DateTime      @default(now()) @map("paid_at") @db.Timestamptz
+  id                 Int           @id @default(autoincrement())
+  invoiceId          Int           @map("invoice_id")
+  shiftId            Int           @map("shift_id") // ca của người thu (BR-F06)
+  method             PaymentMethod
+  amount             Int // số thực nhận (tiền mặt: sau khi trừ tiền thối)
+  allocatedAmount    Int           @map("allocated_amount") // phần trả vào hóa đơn; số đã thu, điều kiện Đã thanh toán, doanh thu tính thuế chỉ dùng cột này (#53)
+  excessAmount       Int           @default(0) @map("excess_amount") // phần chuyển khoản dư (BR-E09)
+  excessStatus       ExcessStatus? @map("excess_status") // Chờ hoàn / Đã hoàn; null khi không dư
+  excessRefundRef    String?       @map("excess_refund_ref") // mã tham chiếu chuyển trả khi hoàn ngoài hệ thống
+  excessRefundReason String?       @map("excess_refund_reason") // lý do; người thực hiện ghi ở AuditLog
+  tenderedAmount     Int?          @map("tendered_amount") // tiền mặt khách đưa
+  changeAmount       Int?          @map("change_amount") // tiền thối
+  status             PaymentStatus @default(PENDING)
+  reference          String?       @unique // mã giao dịch; trùng mã bị chặn (BR-E12)
+  paidAt             DateTime      @default(now()) @map("paid_at") @db.Timestamptz
 
   invoice Invoice @relation(fields: [invoiceId], references: [id])
   shift   Shift   @relation(fields: [shiftId], references: [id])

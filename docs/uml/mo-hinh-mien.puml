@@ -118,6 +118,13 @@ class InvoiceLine {
 class Payment {
   method : PaymentMethod
   amount
+  allocatedAmount
+  excessAmount
+  excessStatus : ExcessStatus [0..1]
+  excessRefundRef [0..1]
+  excessRefundReason [0..1]
+  tenderedAmount [0..1]
+  changeAmount [0..1]
   status : PaymentStatus
   reference [0..1]
   paidAt
@@ -278,6 +285,10 @@ enum PaymentStatus {
   PENDING
   SUCCEEDED
   FAILED
+}
+enum ExcessStatus {
+  AWAITING_REFUND
+  REFUNDED
 }
 enum PrepStation {
   KITCHEN

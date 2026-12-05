@@ -214,6 +214,13 @@ package "Thanh toán (payment)" as pkg_payment {
     * shift_id : INT <<FK>>
     * method : PaymentMethod
     * amount : INT
+    * allocated_amount : INT
+    * excess_amount : INT
+      excess_status : ExcessStatus
+      excess_refund_ref : TEXT
+      excess_refund_reason : TEXT
+      tendered_amount : INT
+      change_amount : INT
     * status : PaymentStatus
       reference : TEXT <<UQ>>
     * paid_at : TIMESTAMPTZ

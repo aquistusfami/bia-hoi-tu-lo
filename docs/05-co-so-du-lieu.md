@@ -56,7 +56,7 @@ Hình vẽ bằng draw.io, không phải PlantUML như các biểu đồ khác, 
 | Tên gạch chân liền | Thuộc tính khóa |
 | Tên gạch chân nét đứt | Khóa bộ phận của thực thể yếu (`name`, `station`, `validFrom`) |
 | Elip viền nét đứt | Thuộc tính suy diễn (`billable`, `amountDue`…), không lưu |
-| Elip nối vào elip | Thuộc tính phức hợp: `qty` của `OrderLine` gồm số lượng theo từng trạng thái (ordered, sent, prepared, served, cancelled, returned, waived, billable) |
+| Elip nối vào elip | Thuộc tính phức hợp: `qty` của `OrderLine` gồm số lượng theo từng trạng thái (ordered, sent, prepared, served, cancelled, returned, waived, billable); `excess` của `Payment` gồm phần chuyển khoản dư (amount, status, refundRef, refundReason) |
 | Elip nối vào hình thoi | Thuộc tính của mối liên kết: `uses` (attachedAt, detachedAt), `covers` (assignedAt), `billed in` (quantity, amount) |
 | `1`, `N`, `M` cạnh thực thể | Bản số (lực lượng) của liên kết: 1–1, 1–N, M–N |
 | Chữ nghiêng trên đường nối | Tên vai trò trong liên kết đệ quy (`old`, `new` của `replaces`) |
@@ -75,7 +75,7 @@ Quy tắc ánh xạ (Lesson 14):
 - Liên kết nhiều – nhiều thành bảng liên kết: `holds` → `reservation_table`, `covers` → `shift_area`.
 - Lớp kết hợp thành bảng: `SessionTable` → `session_table` (có `id` riêng vì một bàn gắn vào cùng phiên nhiều lần khi chuyển qua lại), `InvoiceLine` → `invoice_line` (khóa ghép).
 - Hợp thành (hình thoi đặc) thành khóa ngoại `ON DELETE CASCADE`, trừ chuỗi lịch sử phục vụ `ServiceSession → Order → OrderLine → CancelRequest` dùng `RESTRICT` để không xóa được dòng món đã gửi và yêu cầu hủy (BR-C07); order nháp cần xóa thì code xóa dòng trước. Liên kết thường bắt buộc dùng `RESTRICT`. Khóa ngoại có thể trống tới `account` (người gửi, xác nhận, duyệt…) cũng `RESTRICT` vì tài khoản chỉ chuyển `DISABLED`, không xóa (BR-G04); các khóa ngoại có thể trống khác dùng `SET NULL`.
-- Thuộc tính phức hợp tách thành các cột thành phần: `qty` → `qty_ordered`, `qty_sent`, `qty_prepared`, `qty_served`, `qty_cancelled`, `qty_returned`, `qty_waived` (thành phần `billable` là suy diễn nên không có cột).
+- Thuộc tính phức hợp tách thành các cột thành phần: `qty` → `qty_ordered`, `qty_sent`, `qty_prepared`, `qty_served`, `qty_cancelled`, `qty_returned`, `qty_waived` (thành phần `billable` là suy diễn nên không có cột); `excess` → `excess_amount`, `excess_status`, `excess_refund_ref`, `excess_refund_reason`.
 - Liên kết đệ quy thành khóa ngoại trỏ về chính bảng: `replaces` → `order_line.replaces_id`.
 - Kiểu liệt kê thành enum PostgreSQL cùng tên.
 - Thuộc tính suy diễn (`/qtyBillable`, `/amountDue`, `/amountPaid`, `/amount`, `/expectedByMethod`, `/difference`) không lưu, tính trong code.
@@ -100,7 +100,7 @@ Quy tắc ánh xạ (Lesson 14):
 | `PrepTicket` | `prep_ticket` | dispatch | Duy nhất (order, nơi làm): một order tối đa 2 phiếu |
 | `Invoice` | `invoice` | payment | Thêm `version` (BR-E12) |
 | `InvoiceLine` | `invoice_line` | payment | |
-| `Payment` | `payment` | payment | |
+| `Payment` | `payment` | payment | Thêm theo quyết định ở #53: `allocated_amount` (phần trả vào hóa đơn, số đã thu và doanh thu tính thuế chỉ dùng cột này), phần chuyển khoản dư `excess_*` (enum `ExcessStatus`: Chờ hoàn, Đã hoàn; null khi không dư), `tendered_amount`, `change_amount` (tiền mặt khách đưa, tiền thối) |
 | `TaxRate` | `tax_rate` | payment | |
 | `Shift` | `shift` + `shift_area` | shift | Theo mục 5.3 thiết kế UC-F02 |
 | `Handover` | `handover` | shift | Thêm `intended_receiver_id`, `note`, `snapshot` (thiết kế UC-F02). `from_shift_id` duy nhất: mỗi ca tối đa một biên bản |
@@ -129,7 +129,7 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **prep_ticket**(<u>id</u>, order_id → customer_order, station, created_at, print_count); UQ(order_id, station)
 - **invoice**(<u>id</u>, code (UQ), session_id → service_session, status, split_mode, assigned_amount?, issued_at?, discount_amount, discount_reason?, discount_approved_by_id → account?, created_at, version)
 - **invoice_line**(<u>invoice_id</u> → invoice, <u>order_line_id</u> → order_line, quantity)
-- **payment**(<u>id</u>, invoice_id → invoice, shift_id → shift, method, amount, status, reference (UQ)?, paid_at)
+- **payment**(<u>id</u>, invoice_id → invoice, shift_id → shift, method, amount, allocated_amount, excess_amount, excess_status?, excess_refund_ref?, excess_refund_reason?, tendered_amount?, change_amount?, status, reference (UQ)?, paid_at)
 - **tax_rate**(<u>id</u>, tax_group_id → tax_group, rate, valid_from, valid_to?)
 - **shift**(<u>id</u>, staff_id → account, supervisor_id → account, started_at, ended_at?, status)
 - **shift_area**(<u>shift_id</u> → shift, <u>area_id</u> → area, assigned_at)
@@ -147,6 +147,7 @@ Ràng buộc đặt trong CSDL để dữ liệu sai không vào được dù co
 | BR-F01: mỗi nhân viên tối đa một ca đang mở | Unique một phần `shift(staff_id) WHERE status = 'OPEN'` |
 | BR-B06: gửi lại cùng mã không tạo order mới | `customer_order.request_key` duy nhất |
 | BR-B12: mã QR riêng của phiên | `service_session.qr_token` duy nhất |
+| BR-E09 (chốt ở #53): số thực nhận = phần vào hóa đơn + phần chuyển khoản dư; có dư thì phải có trạng thái Chờ hoàn/Đã hoàn; tiền mặt: khách đưa − tiền thối = số thực nhận | CHECK `payment_amount_check` |
 | BR-E12: giao dịch trùng mã bị chặn, một thu ngân thao tác một hóa đơn | `payment.reference` duy nhất; `invoice.version` cho khóa lạc quan |
 | BR-A10: phiên có số khách ≥ 1 | CHECK `guest_count >= 1` (cả `reservation`) |
 | BR-C01 (bản chốt ở #55): phục vụ ≤ chuẩn bị ≤ gọi; phục vụ + hủy ≤ gọi; số gửi không vượt số gọi | CHECK trong `order_line_qty_check`. Không có `qty_prepared <= qty_ordered - qty_cancelled` vì hủy món đã làm không giảm số đã chuẩn bị |

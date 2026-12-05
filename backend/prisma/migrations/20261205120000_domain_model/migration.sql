@@ -32,6 +32,9 @@ CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'BANK_TRANSFER', 'CARD');
 CREATE TYPE "PaymentStatus" AS ENUM ('PENDING', 'SUCCEEDED', 'FAILED');
 
 -- CreateEnum
+CREATE TYPE "ExcessStatus" AS ENUM ('AWAITING_REFUND', 'REFUNDED');
+
+-- CreateEnum
 CREATE TYPE "ShiftStatus" AS ENUM ('OPEN', 'HANDED_OVER', 'CLOSED');
 
 -- CreateTable
@@ -236,6 +239,13 @@ CREATE TABLE "payment" (
     "shift_id" INTEGER NOT NULL,
     "method" "PaymentMethod" NOT NULL,
     "amount" INTEGER NOT NULL,
+    "allocated_amount" INTEGER NOT NULL,
+    "excess_amount" INTEGER NOT NULL DEFAULT 0,
+    "excess_status" "ExcessStatus",
+    "excess_refund_ref" TEXT,
+    "excess_refund_reason" TEXT,
+    "tendered_amount" INTEGER,
+    "change_amount" INTEGER,
     "status" "PaymentStatus" NOT NULL DEFAULT 'PENDING',
     "reference" TEXT,
     "paid_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -566,7 +576,15 @@ ALTER TABLE "order_line" ADD CONSTRAINT "order_line_qty_check" CHECK (
 ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_quantity_check" CHECK ("quantity" > 0 AND ("stoppable_qty" IS NULL OR "stoppable_qty" >= 0));
 ALTER TABLE "invoice" ADD CONSTRAINT "invoice_amount_check" CHECK ("discount_amount" >= 0 AND ("assigned_amount" IS NULL OR "assigned_amount" >= 0));
 ALTER TABLE "invoice_line" ADD CONSTRAINT "invoice_line_quantity_check" CHECK ("quantity" > 0);
-ALTER TABLE "payment" ADD CONSTRAINT "payment_amount_check" CHECK ("amount" > 0);
+-- Thanh toán (BR-E09, chốt ở #53): số thực nhận = phần vào hóa đơn + phần chuyển khoản dư, tiền mặt: khách đưa - tiền thối = số thực nhận.
+ALTER TABLE "payment" ADD CONSTRAINT "payment_amount_check" CHECK (
+  "amount" > 0
+  AND "allocated_amount" >= 0 AND "excess_amount" >= 0
+  AND "allocated_amount" + "excess_amount" = "amount"
+  AND ("excess_status" IS NULL) = ("excess_amount" = 0)
+  AND ("tendered_amount" IS NULL OR ("tendered_amount" >= 0 AND "tendered_amount" - COALESCE("change_amount", 0) = "amount"))
+  AND ("change_amount" IS NULL OR "change_amount" >= 0)
+);
 ALTER TABLE "tax_rate" ADD CONSTRAINT "tax_rate_check" CHECK ("rate" >= 0 AND ("valid_to" IS NULL OR "valid_to" >= "valid_from"));
 ALTER TABLE "cash_closing" ADD CONSTRAINT "cash_closing_counted_cash_check" CHECK ("counted_cash" >= 0);
 ALTER TABLE "handover" ADD CONSTRAINT "handover_collected_check" CHECK ("collected_on_behalf" >= 0);
