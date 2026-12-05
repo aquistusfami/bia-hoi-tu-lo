@@ -53,7 +53,11 @@ Các nhánh thay thế khác ở mức phân tích (bám đúng [`nhom-c.md`](nh
 - **C01 A5 – Dữ liệu đã thay đổi**: tại bước 9 (C01), dòng món vừa bị hủy hoặc phiên vừa chuyển bàn; `ServeController` trả danh sách mới, quay lại bước 5.
 - **C02 A1 – Dòng chưa gửi**: tại bước 4 (C02), `OrderLine` ở Chưa gửi nên sửa hoặc xóa ngay trên order chưa gửi, không tạo `CancelRequest`.
 - **C02 A2 – Đang làm, dừng được**: bước 8–9 (C02) gửi số lượng dừng được; bước 11 cộng đúng số đó.
-- **C02 A4, A5 – Sẵn sàng trở đi, bếp/quầy từ chối vì vừa làm xong**: đi thẳng đoạn "chuyển Chờ quản ca duyệt" của luồng A3.2 (bước 14 trở đi).
+- **C02 A3 – Chỉ dừng được một phần**: bước 9 (A3) kèm số dừng được; phần đó xử lý ngay như bước 10–12 (C02), phần còn lại đi tiếp bước 10 (A3).
+- **C02 A3.1 – Khách giữ món**: thay bước 12–14 (A3), `CancelRequest` (phần không dừng được) chuyển Từ chối, ghi nhật ký; `OrderLine` không đổi, món tiếp tục làm và tính tiền.
+- **C02 A3.2 – Khách vẫn đổi**: sau khi quản ca duyệt (bước 15–17, A3), thêm dòng món mới liên kết dòng cũ vào order chưa gửi như bước 13 (C02).
+- **C02 A4 – Sẵn sàng trở đi**: tại bước 5 (C02), `CancelRequest` tạo thẳng ở Chờ quản ca duyệt, không gửi bếp/quầy (bỏ bước 6–10 của C02), rồi vào `ref` UC-G04 và bước 15 trở đi của A3.
+- **C02 A5 – Bếp/quầy từ chối vì vừa làm xong**: bước 8 (A3) bếp/quầy báo đã làm xong; bỏ bước 10–13, đi thẳng bước 14 (A3) chuyển Chờ quản ca duyệt.
 - **C02 A6 – Hết món**: yêu cầu hủy xuất phát từ danh sách dòng bị ảnh hưởng của UC-B03 (BR-B10), sau đó như luồng chính với lý do "hết món".
 - **C02 A7 – Món lỗi chất lượng**: miễn tiền thay bước "cộng số đã hủy" bằng "cộng số được miễn" (`qtyWaived`) sau khi quản ca duyệt qua UC-G04; làm lại thêm dòng món mới như nhánh đổi món (bước 13).
 - **C02 A8 – Mang nhầm bàn**: thêm dòng món mới liên kết dòng gốc (`replaces`) ở phiên đúng hoặc phiên của bàn kia, như nhánh đổi món.
@@ -101,3 +105,7 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 1. **Ranh giới module session ↔ dispatch** (theo [`kien-truc-goi.puml`](../uml/kien-truc-goi.puml)): `OrderLine`, `CancelRequest` thuộc module `session`; màn hình bếp/quầy thuộc module `dispatch`, và `dispatch` phụ thuộc một chiều vào `session`. Vì vậy yêu cầu hủy đi từ `session` tới bếp/quầy qua bus sự kiện (như "order đã gửi"), còn xác nhận của bếp/quầy quay về bằng cách `dispatch` gọi service của `session`; không truy cập repository chéo module. Cần chốt tên sự kiện cùng TV3.
 2. **Dữ liệu cho biên bản bàn giao ca (BR-F05)**: biên bản phải liệt kê "yêu cầu đổi/hủy chưa xử lý", tức các `CancelRequest` còn Chờ xác nhận hoặc Chờ quản ca duyệt (UC-C02 A9). Module `shift` đọc dữ liệu này qua service của `session` (`shift ..> session`), nên khi thiết kế cần chốt hàm đọc cùng TV1 (UC-F02).
 3. **Phiếu tạm tính hết hiệu lực khi dòng món thay đổi (BR-E05)**: đề xuất module `payment` (TV4) nghe sự kiện dòng món thay đổi thay vì nhóm C gọi trực tiếp; vì vậy không vẽ trong biểu đồ phân tích.
+4. **BR-C01 khi hủy món đã làm** (review PR #55): BR-C01 ghi `số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi − số đã hủy`. Khi quản ca duyệt hủy món đã làm (A3.2, A4, A5), số đã hủy tăng còn số đã chuẩn bị giữ nguyên, nên vế sau bị vi phạm. Ví dụ: gọi 2, làm xong 2, hủy 1 được duyệt → còn hiệu lực 1 nhưng đã chuẩn bị 2. Hai hướng:
+   - (a) Giữ `qtyPrepared` là số bếp/quầy thực làm (biết được hao hụt); BR-C01 sửa thành `số đã phục vụ ≤ số đã chuẩn bị` và `số đã phục vụ + số đã hủy ≤ số đã gọi`. Bước 9 (C01) kiểm tra số phục vụ không vượt `min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed`.
+   - (b) Giữ nguyên câu chữ BR-C01, thêm ngoại lệ cho phần đã làm rồi bị hủy.
+   TV5 đề xuất (a), vì món đã phục vụ thì không hủy (A4) nên vế `phục vụ + hủy ≤ gọi` luôn đúng và kiểm được bằng CHECK trong CSDL.

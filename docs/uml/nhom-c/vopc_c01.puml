@@ -32,5 +32,6 @@ ServeForm --> ServeController
 ServeController --> ServiceSession
 ServeController --> OrderLine
 ServeController --> RealtimeGateway
-ServiceSession "1" --> "*" OrderLine
+ServiceSession "1" --> "*" OrderLine : /dòng món
+note on link : Liên kết dẫn xuất: phiên → Order → OrderLine\n(mô hình miền)
 @enduml
