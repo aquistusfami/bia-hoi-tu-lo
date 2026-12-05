@@ -198,7 +198,7 @@ Invoice "1" *-right- "*" Payment
 Payment "*" -right- "1" Shift : collected in
 Shift "*" -up- "*" Area : covers
 Shift "1" -down- "0..1" CashClosing
-Shift "1" -right- "*" Handover : hands over
+Shift "1" -right- "0..1" Handover : hands over
 Shift "0..1" -right- "*" Handover : receives
 Handover "1" *-down- "*" HandoverAddendum
 Shift "*" -down- "1" Account : staff

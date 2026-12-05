@@ -38,7 +38,7 @@ ERD vẽ theo ký hiệu Chen, gồm 2 hình:
 
 Tách hình thứ hai vì 15 liên kết của `Account` nối tới gần như mọi phần của sơ đồ: vẽ chung thì đường cắt ngang toàn hình, giống lý do mô hình miền ghi chúng là thuộc tính `tên : Account`. Hai hình cộng lại có đủ 21 thực thể, 38 mối liên kết. Hai lớp kết hợp của mô hình miền (`SessionTable`, `InvoiceLine`) là mối liên kết có thuộc tính (`uses`, `billed in`), đúng cách Chen biểu diễn liên kết nhiều – nhiều.
 
-Hai thực thể có thể nối bằng nhiều mối liên kết khi mỗi liên kết mang một nghĩa (một vai trò) khác nhau. `Shift` và `Handover` có `hands over` (ca giao, mỗi biên bản bắt buộc có, đường đôi) và `receives` (ca nhận, chưa có cho tới khi bên nhận xác nhận, đường đơn); gộp làm một thì không phân biệt được ca nào giao, ca nào nhận. Hình 2 cũng vậy: `Order` có `creates` và `sends`, `CancelRequest` có `requests`, `confirms`, `approves`. Mỗi mối liên kết thành một khóa ngoại riêng (`from_shift_id`, `to_shift_id`…).
+Hai thực thể có thể nối bằng nhiều mối liên kết khi mỗi liên kết mang một nghĩa (một vai trò) khác nhau. `Shift` và `Handover` có `hands over` (ca giao, 1–1: mỗi ca tối đa một biên bản, mỗi biên bản bắt buộc có ca giao nên đường đôi) và `receives` (ca nhận, chưa có cho tới khi bên nhận xác nhận, đường đơn); gộp làm một thì không phân biệt được ca nào giao, ca nào nhận. Hình 2 cũng vậy: `Order` có `creates` và `sends`, `CancelRequest` có `requests`, `confirms`, `approves`. Mỗi mối liên kết thành một khóa ngoại riêng (`from_shift_id`, `to_shift_id`…).
 
 `replaces` là liên kết đệ quy: `OrderLine` nối với chính nó, tên vai trò ghi nghiêng trên đường nối. Dòng `new` thay dòng `old` khi đổi món, làm lại, mang nhầm (BR-C05); một dòng cũ có thể được thay bởi nhiều dòng mới (đổi từng phần), mỗi dòng mới thay tối đa một dòng cũ.
 
@@ -74,7 +74,7 @@ Quy tắc ánh xạ (Lesson 14):
 - Liên kết một – nhiều thành khóa ngoại ở phía nhiều. Thuộc tính có kiểu là lớp (`createdBy : Account`, `replaces : OrderLine`…) thành khóa ngoại `…_id`.
 - Liên kết nhiều – nhiều thành bảng liên kết: `holds` → `reservation_table`, `covers` → `shift_area`.
 - Lớp kết hợp thành bảng: `SessionTable` → `session_table` (có `id` riêng vì một bàn gắn vào cùng phiên nhiều lần khi chuyển qua lại), `InvoiceLine` → `invoice_line` (khóa ghép).
-- Hợp thành (hình thoi đặc) thành khóa ngoại `ON DELETE CASCADE`. Liên kết thường dùng `RESTRICT` (bắt buộc) hoặc `SET NULL` (có thể trống).
+- Hợp thành (hình thoi đặc) thành khóa ngoại `ON DELETE CASCADE`, trừ chuỗi lịch sử phục vụ `ServiceSession → Order → OrderLine → CancelRequest` dùng `RESTRICT` để không xóa được dòng món đã gửi và yêu cầu hủy (BR-C07); order nháp cần xóa thì code xóa dòng trước. Liên kết thường bắt buộc dùng `RESTRICT`. Khóa ngoại có thể trống tới `account` (người gửi, xác nhận, duyệt…) cũng `RESTRICT` vì tài khoản chỉ chuyển `DISABLED`, không xóa (BR-G04); các khóa ngoại có thể trống khác dùng `SET NULL`.
 - Thuộc tính phức hợp tách thành các cột thành phần: `qty` → `qty_ordered`, `qty_sent`, `qty_prepared`, `qty_served`, `qty_cancelled`, `qty_returned`, `qty_waived` (thành phần `billable` là suy diễn nên không có cột).
 - Liên kết đệ quy thành khóa ngoại trỏ về chính bảng: `replaces` → `order_line.replaces_id`.
 - Kiểu liệt kê thành enum PostgreSQL cùng tên.
@@ -92,7 +92,7 @@ Quy tắc ánh xạ (Lesson 14):
 | `MenuItem` | `menu_item` | catalog | Thêm `quick_serve`, `active` (đặc tả nhóm B, UC-G03) |
 | `SaleUnit` | `sale_unit` | catalog | Duy nhất (món, tên đơn vị) |
 | `Reservation` | `reservation` + `reservation_table` | reservation | Thêm `extended_until` (UC-A03 A1) |
-| `ServiceSession` | `service_session` | session | `reservation_id` duy nhất: một lượt đặt nhận tối đa một phiên |
+| `ServiceSession` | `service_session` | session | `reservation_id` duy nhất: một lượt đặt nhận tối đa một phiên. Thêm `line_version`: tăng mỗi lần dòng món của phiên thay đổi (gửi order, hủy/đổi, trả đồ), để module thanh toán biết tạm tính hết hiệu lực (BR-E05, quyết định ở #52) |
 | `SessionTable` | `session_table` | session | |
 | `Order` | `customer_order` | session | |
 | `OrderLine` | `order_line` | session | Thêm `ready_at` (UC-B04), `version` (khóa lạc quan) |
@@ -103,7 +103,7 @@ Quy tắc ánh xạ (Lesson 14):
 | `Payment` | `payment` | payment | |
 | `TaxRate` | `tax_rate` | payment | |
 | `Shift` | `shift` + `shift_area` | shift | Theo mục 5.3 thiết kế UC-F02 |
-| `Handover` | `handover` | shift | Thêm `intended_receiver_id`, `note`, `snapshot` (thiết kế UC-F02) |
+| `Handover` | `handover` | shift | Thêm `intended_receiver_id`, `note`, `snapshot` (thiết kế UC-F02). `from_shift_id` duy nhất: mỗi ca tối đa một biên bản |
 | `HandoverAddendum` | `handover_addendum` | shift | Lớp mới theo thiết kế UC-F02 A5 |
 | `CashClosing` | `cash_closing` | shift | |
 
@@ -121,7 +121,7 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **sale_unit**(<u>id</u>, menu_item_id → menu_item, name, price, bottles_per_unit?, refund_per_bottle?); UQ(menu_item_id, name)
 - **reservation**(<u>id</u>, customer_name, phone, guest_count, arrival_time, note?, status, extended_until?, created_at)
 - **reservation_table**(<u>reservation_id</u> → reservation, <u>table_id</u> → dining_table)
-- **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?)
+- **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?, line_version)
 - **session_table**(<u>id</u>, session_id → service_session, table_id → dining_table, attached_at, detached_at?)
 - **customer_order**(<u>id</u>, session_id → service_session, created_at, created_by_id → account, request_key (UQ)?, sent_at?, sent_by_id → account?)
 - **order_line**(<u>id</u>, order_id → customer_order, sale_unit_id → sale_unit, prep_ticket_id → prep_ticket?, unit_price, note?, status, qty_ordered, qty_sent, qty_prepared, qty_served, qty_cancelled, qty_returned, qty_waived, replaces_id → order_line?, ready_at?, created_at, version)
@@ -133,7 +133,7 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **tax_rate**(<u>id</u>, tax_group_id → tax_group, rate, valid_from, valid_to?)
 - **shift**(<u>id</u>, staff_id → account, supervisor_id → account, started_at, ended_at?, status)
 - **shift_area**(<u>shift_id</u> → shift, <u>area_id</u> → area, assigned_at)
-- **handover**(<u>id</u>, from_shift_id → shift, to_shift_id → shift?, intended_receiver_id → account?, created_at, collected_on_behalf, cash_difference?, note?, snapshot, confirmed_at?, approved_by_id → account?)
+- **handover**(<u>id</u>, from_shift_id → shift (UQ), to_shift_id → shift?, intended_receiver_id → account?, created_at, collected_on_behalf, cash_difference?, note?, snapshot, confirmed_at?, approved_by_id → account?)
 - **handover_addendum**(<u>id</u>, handover_id → handover, author_id → account, content, created_at)
 - **cash_closing**(<u>id</u>, shift_id → shift (UQ), counted_cash, explanation?, confirmed_by_id → account?, created_at)
 
@@ -149,8 +149,10 @@ Ràng buộc đặt trong CSDL để dữ liệu sai không vào được dù co
 | BR-B12: mã QR riêng của phiên | `service_session.qr_token` duy nhất |
 | BR-E12: giao dịch trùng mã bị chặn, một thu ngân thao tác một hóa đơn | `payment.reference` duy nhất; `invoice.version` cho khóa lạc quan |
 | BR-A10: phiên có số khách ≥ 1 | CHECK `guest_count >= 1` (cả `reservation`) |
-| BR-C01: số phục vụ không vượt số đã chuẩn bị | CHECK trong `order_line_qty_check` |
-| BR-C07: hủy không xóa dòng, số hủy không vượt số gọi | CHECK `qty_cancelled <= qty_ordered` |
+| BR-C01 (bản chốt ở #55): phục vụ ≤ chuẩn bị ≤ gọi; phục vụ + hủy ≤ gọi; số gửi không vượt số gọi | CHECK trong `order_line_qty_check`. Không có `qty_prepared <= qty_ordered - qty_cancelled` vì hủy món đã làm không giảm số đã chuẩn bị |
+| BR-C07: hủy không xóa dòng, số hủy không vượt số gọi | CHECK `qty_cancelled <= qty_ordered`; khóa ngoại `RESTRICT` trên chuỗi phiên → order → dòng món → yêu cầu hủy |
+| UC-F02: mỗi ca tối đa một biên bản bàn giao | `handover.from_shift_id` duy nhất |
+| BR-G04: giữ người xác nhận, người duyệt | Khóa ngoại tới `account` dùng `RESTRICT`, không `SET NULL` |
 | BR-E03: số lượng tính tiền không âm | CHECK `qty_returned + qty_waived <= qty_served` |
 | BR-G05: nhật ký chỉ ghi thêm | Trigger `audit_log_no_update_delete` (migration `init`) |
 | Số lượng, tiền không âm | CHECK trên `sale_unit`, `order_line`, `cancel_request`, `invoice`, `invoice_line`, `payment`, `tax_rate`, `cash_closing`, `handover` |
@@ -175,3 +177,4 @@ CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn đư�
 1. **Thêm vào mô hình miền** (cập nhật `mo-hinh-mien.puml`): `HandoverAddendum` và `Handover.intendedReceiver`, `note`, `snapshot` theo thiết kế UC-F02; `MenuItem.quickServe`, `active`, `OrderLine.readyAt` theo đặc tả nhóm B; `Reservation.extendedUntil` theo đặc tả nhóm A. Nhờ TV1 thêm `HandoverAddendum` vào bảng ánh xạ thuật ngữ của CLAUDE.md.
 2. **Tên dùng trong code** theo schema: `MenuItem.soldOut`, `Order.requestKey`, enum `PrepStation`.
 3. **Prisma Client** sinh lại sau khi kéo nhánh này (`npx prisma migrate dev` tự sinh). Code hiện có của `auth`, `audit`, `common` không phải sửa.
+4. **Phiên bản dòng món (BR-E05, #52)**: `service_session.line_version` đã có. Cột lưu phiên bản lúc lập tạm tính, hóa đơn đặt ở phía thanh toán, TV4 chốt và thêm bằng migration sau.

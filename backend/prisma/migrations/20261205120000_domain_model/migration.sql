@@ -121,6 +121,7 @@ CREATE TABLE "service_session" (
     "qr_token" TEXT NOT NULL,
     "assigned_staff_id" INTEGER NOT NULL,
     "reservation_id" INTEGER,
+    "line_version" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "service_session_pkey" PRIMARY KEY ("id")
 );
@@ -411,7 +412,7 @@ CREATE UNIQUE INDEX "shift_open_staff_key" ON "shift"("staff_id") WHERE (status 
 CREATE INDEX "shift_area_area_id_idx" ON "shift_area"("area_id");
 
 -- CreateIndex
-CREATE INDEX "handover_from_shift_id_idx" ON "handover"("from_shift_id");
+CREATE UNIQUE INDEX "handover_from_shift_id_key" ON "handover"("from_shift_id");
 
 -- CreateIndex
 CREATE INDEX "handover_to_shift_id_idx" ON "handover"("to_shift_id");
@@ -450,16 +451,16 @@ ALTER TABLE "session_table" ADD CONSTRAINT "session_table_session_id_fkey" FOREI
 ALTER TABLE "session_table" ADD CONSTRAINT "session_table_table_id_fkey" FOREIGN KEY ("table_id") REFERENCES "dining_table"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "customer_order" ADD CONSTRAINT "customer_order_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "service_session"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "customer_order" ADD CONSTRAINT "customer_order_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "service_session"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "customer_order" ADD CONSTRAINT "customer_order_created_by_id_fkey" FOREIGN KEY ("created_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "customer_order" ADD CONSTRAINT "customer_order_sent_by_id_fkey" FOREIGN KEY ("sent_by_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "customer_order" ADD CONSTRAINT "customer_order_sent_by_id_fkey" FOREIGN KEY ("sent_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "order_line" ADD CONSTRAINT "order_line_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "customer_order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "order_line" ADD CONSTRAINT "order_line_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "customer_order"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "order_line" ADD CONSTRAINT "order_line_sale_unit_id_fkey" FOREIGN KEY ("sale_unit_id") REFERENCES "sale_unit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -471,16 +472,16 @@ ALTER TABLE "order_line" ADD CONSTRAINT "order_line_prep_ticket_id_fkey" FOREIGN
 ALTER TABLE "order_line" ADD CONSTRAINT "order_line_replaces_id_fkey" FOREIGN KEY ("replaces_id") REFERENCES "order_line"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_order_line_id_fkey" FOREIGN KEY ("order_line_id") REFERENCES "order_line"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_order_line_id_fkey" FOREIGN KEY ("order_line_id") REFERENCES "order_line"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_requested_by_id_fkey" FOREIGN KEY ("requested_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_confirmed_by_id_fkey" FOREIGN KEY ("confirmed_by_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_confirmed_by_id_fkey" FOREIGN KEY ("confirmed_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_approved_by_id_fkey" FOREIGN KEY ("approved_by_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_approved_by_id_fkey" FOREIGN KEY ("approved_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "prep_ticket" ADD CONSTRAINT "prep_ticket_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "customer_order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -489,7 +490,7 @@ ALTER TABLE "prep_ticket" ADD CONSTRAINT "prep_ticket_order_id_fkey" FOREIGN KEY
 ALTER TABLE "invoice" ADD CONSTRAINT "invoice_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "service_session"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "invoice" ADD CONSTRAINT "invoice_discount_approved_by_id_fkey" FOREIGN KEY ("discount_approved_by_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "invoice" ADD CONSTRAINT "invoice_discount_approved_by_id_fkey" FOREIGN KEY ("discount_approved_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "invoice_line" ADD CONSTRAINT "invoice_line_invoice_id_fkey" FOREIGN KEY ("invoice_id") REFERENCES "invoice"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -525,10 +526,10 @@ ALTER TABLE "handover" ADD CONSTRAINT "handover_from_shift_id_fkey" FOREIGN KEY 
 ALTER TABLE "handover" ADD CONSTRAINT "handover_to_shift_id_fkey" FOREIGN KEY ("to_shift_id") REFERENCES "shift"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "handover" ADD CONSTRAINT "handover_intended_receiver_id_fkey" FOREIGN KEY ("intended_receiver_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "handover" ADD CONSTRAINT "handover_intended_receiver_id_fkey" FOREIGN KEY ("intended_receiver_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "handover" ADD CONSTRAINT "handover_approved_by_id_fkey" FOREIGN KEY ("approved_by_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "handover" ADD CONSTRAINT "handover_approved_by_id_fkey" FOREIGN KEY ("approved_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "handover_addendum" ADD CONSTRAINT "handover_addendum_handover_id_fkey" FOREIGN KEY ("handover_id") REFERENCES "handover"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -540,11 +541,12 @@ ALTER TABLE "handover_addendum" ADD CONSTRAINT "handover_addendum_author_id_fkey
 ALTER TABLE "cash_closing" ADD CONSTRAINT "cash_closing_shift_id_fkey" FOREIGN KEY ("shift_id") REFERENCES "shift"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "cash_closing" ADD CONSTRAINT "cash_closing_confirmed_by_id_fkey" FOREIGN KEY ("confirmed_by_id") REFERENCES "account"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "cash_closing" ADD CONSTRAINT "cash_closing_confirmed_by_id_fkey" FOREIGN KEY ("confirmed_by_id") REFERENCES "account"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- ===== Viết tay: ràng buộc CHECK, Prisma chưa biểu diễn được (docs/05-co-so-du-lieu.md, mục 4) =====
 
--- Số lượng, tiền không âm, quan hệ giữa các số lượng của dòng món (BR-C01, BR-C07, BR-E03).
+-- Số lượng, tiền không âm, quan hệ giữa các số lượng của dòng món (BR-C01 bản chốt ở PR #55, BR-C07, BR-E03).
+-- Không có qty_prepared <= qty_ordered - qty_cancelled vì hủy món đã làm không giảm số đã chuẩn bị
 ALTER TABLE "dining_table" ADD CONSTRAINT "dining_table_capacity_check" CHECK ("capacity" > 0);
 ALTER TABLE "reservation" ADD CONSTRAINT "reservation_guest_count_check" CHECK ("guest_count" >= 1);
 ALTER TABLE "service_session" ADD CONSTRAINT "service_session_guest_count_check" CHECK ("guest_count" >= 1);
@@ -555,7 +557,10 @@ ALTER TABLE "order_line" ADD CONSTRAINT "order_line_qty_check" CHECK (
   AND "qty_sent" >= 0 AND "qty_prepared" >= 0 AND "qty_served" >= 0
   AND "qty_cancelled" >= 0 AND "qty_returned" >= 0 AND "qty_waived" >= 0
   AND "qty_cancelled" <= "qty_ordered"
+  AND "qty_sent" <= "qty_ordered"
   AND "qty_served" <= "qty_prepared"
+  AND "qty_prepared" <= "qty_ordered"
+  AND "qty_served" + "qty_cancelled" <= "qty_ordered"
   AND "qty_returned" + "qty_waived" <= "qty_served"
 );
 ALTER TABLE "cancel_request" ADD CONSTRAINT "cancel_request_quantity_check" CHECK ("quantity" > 0 AND ("stoppable_qty" IS NULL OR "stoppable_qty" >= 0));

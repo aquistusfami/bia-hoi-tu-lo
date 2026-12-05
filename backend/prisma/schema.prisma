@@ -285,6 +285,7 @@ model ServiceSession {
   qrToken         String        @unique @map("qr_token") // mã ngẫu nhiên (BR-B12)
   assignedStaffId Int           @map("assigned_staff_id") // BR-A10, BR-F02
   reservationId   Int?          @unique @map("reservation_id") // khách đã đặt (BR-A09)
+  lineVersion     Int           @default(0) @map("line_version") // tăng mỗi lần dòng món của phiên đổi (gửi, hủy/đổi, trả); tạm tính so với số này (BR-E05, #52)
 
   assignedStaff Account        @relation("SessionAssignedStaff", fields: [assignedStaffId], references: [id])
   reservation   Reservation?   @relation(fields: [reservationId], references: [id])
@@ -325,9 +326,9 @@ model Order {
   sentAt      DateTime? @map("sent_at") @db.Timestamptz
   sentById    Int?      @map("sent_by_id")
 
-  session     ServiceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session     ServiceSession @relation(fields: [sessionId], references: [id], onDelete: Restrict) // không xóa lịch sử (BR-C07)
   createdBy   Account        @relation("OrderCreatedBy", fields: [createdById], references: [id])
-  sentBy      Account?       @relation("OrderSentBy", fields: [sentById], references: [id])
+  sentBy      Account?       @relation("OrderSentBy", fields: [sentById], references: [id], onDelete: Restrict)
   lines       OrderLine[]
   prepTickets PrepTicket[]
 
@@ -356,7 +357,7 @@ model OrderLine {
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
   version      Int             @default(0) // khóa lạc quan khi nhiều thiết bị cùng sửa (UC-C01 A5)
 
-  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Restrict) // order nháp xóa dòng trong code
   saleUnit       SaleUnit        @relation(fields: [saleUnitId], references: [id])
   prepTicket     PrepTicket?     @relation(fields: [prepTicketId], references: [id])
   replaces       OrderLine?      @relation("OrderLineReplaces", fields: [replacesId], references: [id])
@@ -384,10 +385,10 @@ model CancelRequest {
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz
   resolvedAt    DateTime?           @map("resolved_at") @db.Timestamptz
 
-  orderLine   OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
   requestedBy Account   @relation("CancelRequestedBy", fields: [requestedById], references: [id])
-  confirmedBy Account?  @relation("CancelConfirmedBy", fields: [confirmedById], references: [id])
-  approvedBy  Account?  @relation("CancelApprovedBy", fields: [approvedById], references: [id])
+  confirmedBy Account?  @relation("CancelConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict)
+  approvedBy  Account?  @relation("CancelApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
 
   @@index([orderLineId])
   @@index([status])
@@ -429,7 +430,7 @@ model Invoice {
   version              Int           @default(0) // khóa lạc quan (BR-E12)
 
   session            ServiceSession @relation(fields: [sessionId], references: [id])
-  discountApprovedBy Account?       @relation("InvoiceDiscountApprovedBy", fields: [discountApprovedById], references: [id])
+  discountApprovedBy Account?       @relation("InvoiceDiscountApprovedBy", fields: [discountApprovedById], references: [id], onDelete: Restrict)
   lines              InvoiceLine[]
   payments           Payment[]
 
@@ -494,13 +495,13 @@ model Shift {
   endedAt      DateTime?   @map("ended_at") @db.Timestamptz
   status       ShiftStatus @default(OPEN)
 
-  staff         Account      @relation("ShiftStaff", fields: [staffId], references: [id])
-  supervisor    Account      @relation("ShiftSupervisor", fields: [supervisorId], references: [id])
-  areas         ShiftArea[]
-  payments      Payment[]
-  handoversFrom Handover[]   @relation("HandoverFromShift")
-  handoversTo   Handover[]   @relation("HandoverToShift")
-  cashClosing   CashClosing?
+  staff        Account      @relation("ShiftStaff", fields: [staffId], references: [id])
+  supervisor   Account      @relation("ShiftSupervisor", fields: [supervisorId], references: [id])
+  areas        ShiftArea[]
+  payments     Payment[]
+  handoverFrom Handover?    @relation("HandoverFromShift") // mỗi ca tối đa một biên bản (UC-F02)
+  handoversTo  Handover[]   @relation("HandoverToShift")
+  cashClosing  CashClosing?
 
   @@unique([staffId], map: "shift_open_staff_key", where: raw("status = 'OPEN'")) // BR-F01
   @@index([staffId])
@@ -524,7 +525,7 @@ model ShiftArea {
 // Biên bản bàn giao (BR-F04, BR-F05). Sau confirmedAt chỉ còn ghi approvedById; bổ sung qua HandoverAddendum.
 model Handover {
   id                 Int       @id @default(autoincrement())
-  fromShiftId        Int       @map("from_shift_id")
+  fromShiftId        Int       @unique @map("from_shift_id")
   toShiftId          Int?      @map("to_shift_id")
   intendedReceiverId Int?      @map("intended_receiver_id")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -537,11 +538,10 @@ model Handover {
 
   fromShift        Shift              @relation("HandoverFromShift", fields: [fromShiftId], references: [id])
   toShift          Shift?             @relation("HandoverToShift", fields: [toShiftId], references: [id])
-  intendedReceiver Account?           @relation("HandoverIntendedReceiver", fields: [intendedReceiverId], references: [id])
-  approvedBy       Account?           @relation("HandoverApprovedBy", fields: [approvedById], references: [id])
+  intendedReceiver Account?           @relation("HandoverIntendedReceiver", fields: [intendedReceiverId], references: [id], onDelete: Restrict)
+  approvedBy       Account?           @relation("HandoverApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   addenda          HandoverAddendum[]
 
-  @@index([fromShiftId])
   @@index([toShiftId])
   @@map("handover")
 }
@@ -571,7 +571,7 @@ model CashClosing {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   shift       Shift    @relation(fields: [shiftId], references: [id])
-  confirmedBy Account? @relation("CashClosingConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedBy Account? @relation("CashClosingConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict)
 
   @@map("cash_closing")
 }

@@ -119,6 +119,7 @@ package "Phiên & order (session)" as pkg_session {
     * qr_token : TEXT <<UQ>>
     * assigned_staff_id : INT <<FK → account>>
       reservation_id : INT <<FK, UQ>>
+    * line_version : INT
   }
   entity "session_table" as session_table {
     * id : SERIAL <<PK>>
@@ -245,7 +246,7 @@ package "Ca & đối soát (shift)" as pkg_shift {
   entity "handover" as handover {
     * id : SERIAL <<PK>>
     --
-    * from_shift_id : INT <<FK>>
+    * from_shift_id : INT <<FK, UQ>>
       to_shift_id : INT <<FK>>
       intended_receiver_id : INT <<FK → account>>
     * created_at : TIMESTAMPTZ
@@ -298,7 +299,7 @@ shift ||--o{ payment
 tax_group ||--o{ tax_rate
 shift ||--o{ shift_area
 area ||--o{ shift_area
-shift ||--o{ handover
+shift ||--o| handover
 shift |o--o{ handover
 handover ||--o{ handover_addendum
 shift ||--o| cash_closing
