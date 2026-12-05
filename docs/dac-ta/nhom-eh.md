@@ -20,7 +20,7 @@ Quy ước chung cho cả nhóm:
 - Giao dịch thanh toán: **Chờ xác nhận → Thành công / Thất bại** (`PaymentStatus`: `PENDING`, `SUCCEEDED`, `FAILED`). Tiền mặt và thẻ (ghi nhận) thành công ngay khi thu ngân ghi; chuyển khoản ở Chờ xác nhận cho tới khi thu ngân thấy tiền về (BR-E11).
 - Mọi số tiền tính bằng đồng (số nguyên). Giá niêm yết đã gồm thuế (P14); quán tính thuế theo phương pháp khấu trừ (P15).
 - Không có ghi nợ khách (BR-E16). Đặt cọc, hoàn tiền và hóa đơn điện tử thuộc tầng Mở rộng: chỉ nêu ở luồng thay thế, không cài đặt.
-- Mỗi giao dịch thành công ghi **số tiền thực nhận** và tách   thành **phần phân bổ vào hóa đơn** (không vượt còn phải trả lúc ghi) và **phần dư** (nếu có). Số đã thu của hóa đơn, điều kiện Đã thanh toán và doanh thu tính thuế chỉ dùng phần phân bổ; số thực nhận dùng để đối soát chốt ca (BR-F06). Tiền mặt dư trả ngay bằng tiền thối; chuyển khoản dư ghi phần dư **Chờ hoàn** (UC-E02 A1).
+- Mỗi giao dịch thành công ghi **số tiền thực nhận** và tách thành **phần phân bổ vào hóa đơn** (không vượt còn phải trả lúc ghi) và **phần dư** (nếu có). Số đã thu của hóa đơn, điều kiện Đã thanh toán và doanh thu tính thuế chỉ dùng phần phân bổ; số thực nhận dùng để đối soát chốt ca (BR-F06). Tiền mặt dư trả ngay bằng tiền thối; chuyển khoản dư ghi phần dư **Chờ hoàn** (UC-E02 A1).
 
 ---
 
@@ -93,7 +93,7 @@ Quy ước chung cho cả nhóm:
 4. Thu ngân nhập số tiền khách đưa.
 5. Hệ thống kiểm tra số tiền đưa ≥ còn phải trả, tính **tiền thối** = số đưa − còn phải trả (BR-E09).
 6. Thu ngân xác nhận. Hệ thống ghi **giao dịch thanh toán** thành công với số tiền bằng còn phải trả (kèm tiền khách đưa, tiền thối), gắn người thu và ca của người thu, thời điểm theo giờ máy chủ (BR-G10); giao dịch mang mã chống trùng và phiên bản hóa đơn (BR-E12).
-7. Tổng **phần phân bổ** của các giao dịch thành công bằng số  phải trả: hệ thống chuyển hóa đơn sang **Đã thanh toán**, ghi  thời điểm lập hóa đơn, chốt thuế suất và tiền thuế từng nhóm theo thời điểm này (BR-H02, BR-H03).
+7. Tổng **phần phân bổ** của các giao dịch thành công bằng số phải trả: hệ thống chuyển hóa đơn sang **Đã thanh toán**, ghi thời điểm lập hóa đơn, chốt thuế suất và tiền thuế từng nhóm theo thời điểm này (BR-H02, BR-H03).
 8. Mọi hóa đơn của phiên đã thanh toán: hệ thống chuyển phiên sang **Đã thanh toán**; bàn vẫn Có khách cho tới khi nhân viên xác nhận khách rời (UC-F04, BR-E14).
 9. Hệ thống in hóa đơn (phiếu thanh toán) gồm thông tin người bán (P19), mã hóa đơn, thời điểm lập, dòng món (tên, đơn vị, số lượng, đơn giá, thành tiền), giảm giá (nếu có), giá chưa thuế, thuế suất, tiền thuế từng nhóm, tổng tiền, phương thức, tiền thối. Use case kết thúc.
 
@@ -103,13 +103,13 @@ Quy ước chung cho cả nhóm:
   1. Thu ngân nhập số tiền cần chuyển (mặc định bằng còn phải trả). Hệ thống sinh mã QR chuyển khoản cho hóa đơn, ghi sẵn số tiền và nội dung là mã hóa đơn; tạo giao dịch chuyển khoản ở **Chờ xác nhận**.
   2. Khách chuyển tiền. Thu ngân kiểm tra tiền đã về tài khoản quán (ứng dụng ngân hàng, loa báo), đối chiếu số tiền và nội dung; không dựa vào ảnh chụp của khách.
   3. Thu ngân chọn "Đã nhận tiền" và nhập **số tiền thực nhận** (mặc định bằng số trên mã QR). Hệ thống chuyển giao dịch sang Thành công, ghi đủ số thực nhận và tách: phần phân bổ = min(số thực nhận, còn phải trả); phần dư = số thực nhận − phần phân bổ.
-    - Tổng phần phân bổ bằng số phải trả thì tiếp bước 7; nhỏ  hơn thì hóa đơn sang **Trả một phần** (theo A4).
-    - Có phần dư (BR-E09): hóa đơn vẫn sang Đã thanh toán theo phần phân bổ; phần dư ghi trên giao dịch ở trạng thái **Chờ    hoàn**, không tính vào doanh thu hay thuế; hệ thống báo quản ca và ghi nhật ký. Ví dụ: hóa đơn 100.000đ, khách chuyển 120.000đ → giao dịch thực nhận 120.000đ, phân bổ 100.000đ, dư 20.000đ Chờ hoàn; hóa đơn Đã thanh toán.
+    - Tổng phần phân bổ bằng số phải trả thì tiếp bước 7; nhỏ hơn thì hóa đơn sang **Trả một phần** (theo A4).
+    - Có phần dư (BR-E09): hóa đơn vẫn sang Đã thanh toán theo phần phân bổ; phần dư ghi trên giao dịch ở trạng thái **Chờ hoàn**, không tính vào doanh thu hay thuế; hệ thống báo quản ca và ghi nhật ký. Ví dụ: hóa đơn 100.000đ, khách chuyển 120.000đ → giao dịch thực nhận 120.000đ, phân bổ 100.000đ, dư 20.000đ Chờ hoàn; hóa đơn Đã thanh toán.
     - Phần dư được hoàn theo UC-E05 A3 (tầng Mở rộng). Bản cài đặt Bắt buộc chưa có UC-E05: phần dư Chờ hoàn hiện trong danh sách cần xử lý của quản ca, trong biên bản bàn giao và báo cáo chốt ca (BR-F05, BR-F08), cho tới khi quản ca hoàn tiền ngoài hệ thống và đánh dấu "Đã hoàn ngoài hệ thống" kèm mã tham chiếu chuyển trả và lý do (nhật ký ghi người thực hiện, BR-G05; đề xuất, mục 4 điểm 11).
   4. Quá P08 mà giao dịch vẫn Chờ xác nhận: hệ thống báo quản ca. Khách chuyển sang phương thức khác thì thu ngân đánh dấu giao dịch Thất bại và quay lại bước 3.
 - **A2 – Thẻ** (bước 3): thu ngân quẹt thẻ trên máy POS của ngân hàng rồi ghi giao dịch thẻ với mã tham chiếu trên phiếu POS; giao dịch Thành công, tiếp bước 7 (hoặc A4 nếu trả một phần). Hệ thống không lưu số thẻ (BR-G08).
 - **A3 – Tiền đưa không đủ** (bước 5): hệ thống báo thiếu; thu ngân nhập lại, hoặc ghi số đó như một phần (A4, A5).
-- **A4 – Thanh toán hỗn hợp** (Nên có, ưu tiên 3; kịch bản 21; BR-E09): thu ngân ghi một giao dịch với số tiền nhỏ hơn còn phải trả; hệ thống cập nhật hóa đơn sang **Trả một phần**, hiện còn phải trả, quay lại bước 3 với phương thức khác. Giao dịch chuyển khoản còn Chờ xác nhận chưa tính vào số đã thu. Hóa đơn chỉ sang Đã thanh toán khi tổng phần phân bổ của các   giao dịch thành công bằng số phải trả.
+- **A4 – Thanh toán hỗn hợp** (Nên có, ưu tiên 3; kịch bản 21; BR-E09): thu ngân ghi một giao dịch với số tiền nhỏ hơn còn phải trả; hệ thống cập nhật hóa đơn sang **Trả một phần**, hiện còn phải trả, quay lại bước 3 với phương thức khác. Giao dịch chuyển khoản còn Chờ xác nhận chưa tính vào số đã thu. Hóa đơn chỉ sang Đã thanh toán khi tổng phần phân bổ của các giao dịch thành công bằng số phải trả.
 - **A5 – Thanh toán một phần, khách về trước** (Nên có; kịch bản 19; BR-E08): hóa đơn ở Trả một phần, phiên vẫn Chờ thanh toán cho những người ở lại; còn phải trả = phải trả − đã thu. Muốn khách đó trả đúng phần món của mình thì tách hóa đơn theo món trước (UC-E03).
 - **A6 – Hai thu ngân cùng thao tác** (kịch bản 24; BR-E12): khi ghi giao dịch, phiên bản hóa đơn đã bị người khác thay đổi; hệ thống từ chối, báo "Hóa đơn vừa được thu ngân khác cập nhật", tải lại số còn phải trả, quay lại bước 2. Gửi lại cùng mã chống trùng (mất mạng, bấm hai lần) không tạo giao dịch thứ hai.
 - **A7 – Dòng món thay đổi khi đang thanh toán** (BR-E05): có hủy, đổi, miễn tiền trên phiên sau khi lập hóa đơn mà hóa đơn chưa có giao dịch thành công: hệ thống tính lại số phải trả và báo thu ngân. Hóa đơn đã có giao dịch thành công thì chặn hủy/miễn tiền trừ khi quản ca duyệt và hoàn phần trả dư theo UC-E05 (xem mục 4, điểm 3).
@@ -208,7 +208,7 @@ Quy ước chung cho cả nhóm:
 | Tác nhân chính | Thu ngân |
 | Tác nhân phụ | Quản ca (duyệt bằng PIN, UC-G04) |
 | Mục đích | Sửa sai sót trên hóa đơn đã thanh toán mà không sửa hóa đơn gốc |
-| Tiền điều kiện | Hóa đơn ở Đã thanh toán (kể cả hóa đơn có   giao dịch chuyển khoản còn phần dư Chờ hoàn, UC-E02 A1) |
+| Tiền điều kiện | Hóa đơn ở Đã thanh toán (kể cả hóa đơn có giao dịch chuyển khoản còn phần dư Chờ hoàn, UC-E02 A1) |
 | Hậu điều kiện (thành công) | Có chứng từ điều chỉnh liên kết hóa đơn gốc; khoản hoàn ghi nhận vào ca hiện tại; hóa đơn gốc sang Đã điều chỉnh |
 | Hậu điều kiện (thất bại) | Hóa đơn gốc không đổi |
 
@@ -255,7 +255,7 @@ UC-G03 trên biểu đồ tổng thể là "Quản lý danh mục và tham số"
     - Mức đang bao trùm ngày bắt đầu mới (bắt đầu trước ngày đó, chưa có ngày kết thúc hoặc kết thúc từ ngày đó trở đi) được đặt ngày kết thúc dự kiến = ngày bắt đầu mới - 1 ngày.
     - Nếu mức mới có ngày kết thúc mà mức bị thay vốn còn hiệu lực sau ngày đó, hệ thống thêm một mức nối tiếp cùng thuế suất cũ, từ ngày kết thúc mới + 1 ngày đến ngày kết thúc cũ (hoặc không có ngày kết thúc), để nhóm không bị hở thuế suất khi mức mới hết hạn.
     - Thêm mức mới vào bảng.
-5. Hệ thống kiểm tra trên bảng dự kiến: không có hai mức của   nhóm chồng khoảng hiệu lực; từ ngày bắt đầu của mức đầu tiên,  mỗi ngày có đúng một mức (không hở); mọi khoảng trước ngày bắt đầu mới không đổi.
+5. Hệ thống kiểm tra trên bảng dự kiến: không có hai mức của nhóm chồng khoảng hiệu lực; từ ngày bắt đầu của mức đầu tiên, mỗi ngày có đúng một mức (không hở); mọi khoảng trước ngày bắt đầu mới không đổi.
 6. Hợp lệ thì hệ thống lưu trong **một giao dịch CSDL**: ngày kết thúc mới của mức bị thay, mức nối tiếp (nếu có) và mức mới. Lỗi ở bất kỳ phần nào thì không lưu gì.
 7. Hệ thống ghi nhật ký "đổi tham số" (P13) với trước/sau của từng mức thay đổi và lý do (BR-G05, BR-H13). Use case kết thúc.
 
@@ -325,11 +325,11 @@ Việc dùng chung của TV4. Đây là đặc tả cho hàm tính tiền ở mo
 
 | Bước | Giao dịch | Đã thu (chỉ tính Thành công) | Còn phải trả | Hóa đơn |
 | --- | --- | --- | --- | --- |
-| 1 | Tiền mặt 400.000, Thành công | 400.000 | 550.000 | Trả một phần |3
+| 1 | Tiền mặt 400.000, Thành công | 400.000 | 550.000 | Trả một phần |
 | 2 | Chuyển khoản 550.000 (QR ghi sẵn 550.000), Chờ xác nhận | 400.000 | 550.000 | Trả một phần |
 | 3 | Thu ngân thấy tiền về → Thành công | 950.000 | 0 | Đã thanh toán |
 
-**V8 – Chuyển khoản dư** (BR-E09): hóa đơn 100.000đ, QR ghi    100.000đ, khách chuyển 120.000đ. Giao dịch Thành công: thực nhận 120.000, phân bổ 100.000, dư 20.000 Chờ hoàn. Hóa đơn Đã thanh toán; doanh thu tính thuế 100.000; chốt ca: chuyển khoản thực nhận 120.000, trong đó 20.000 chờ hoàn.
+**V8 – Chuyển khoản dư** (BR-E09): hóa đơn 100.000đ, QR ghi 100.000đ, khách chuyển 120.000đ. Giao dịch Thành công: thực nhận 120.000, phân bổ 100.000, dư 20.000 Chờ hoàn. Hóa đơn Đã thanh toán; doanh thu tính thuế 100.000; chốt ca: chuyển khoản thực nhận 120.000, trong đó 20.000 chờ hoàn.
 
 Nếu ở bước 1 khách đưa 1.000.000 tiền mặt cho cả hóa đơn: giao dịch ghi 950.000, tiền thối 50.000.
 
