@@ -1,0 +1,24 @@
+@startuml seq_analysis_c01
+' UC-C01 Phục vụ món – tuần tự luồng chính, mức phân tích (docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 2.2).
+' Issue #14 (TV5). Đặc tả: docs/dac-ta/nhom-c.md.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":ServeForm" as F
+control ":ServeController" as C
+entity ":ServiceSession" as S
+entity ":OrderLine" as L
+boundary ":RealtimeGateway" as G
+NV -> F : 1: // mở phiên của bàn
+F -> C : 2: // lấy dòng món chờ phục vụ(phiên)
+C -> S : 3: // kiểm tra phiên đang phục vụ hoặc chờ thanh toán
+C -> S : 4: // liệt kê dòng món còn phần đã chuẩn bị chưa phục vụ
+C --> F : 5: // danh sách dòng món, số đang chờ
+F --> NV : 6: // hiển thị danh sách
+NV -> F : 7: // chọn dòng món, nhập số lượng, chọn "Đã phục vụ"
+F -> C : 8: // ghi nhận phục vụ(dòng món, số lượng)
+C -> L : 9: // kiểm tra số phục vụ không vượt số đã chuẩn bị (BR-C01)
+C -> L : 10: // cộng số đã phục vụ, đủ số còn hiệu lực thì sang Đã phục vụ (BR-C02)
+C -> G : 11: // phát cập nhật tới màn hình phục vụ, sơ đồ bàn, trang QR
+C --> F : 12: // kết quả
+F --> NV : 13: // cập nhật danh sách
+@enduml

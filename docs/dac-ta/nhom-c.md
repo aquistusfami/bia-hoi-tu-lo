@@ -1,8 +1,8 @@
 # Nhóm C – Phục vụ, đổi, hủy món (TV5)
 
-Cập nhật: 03/12/2026
+Cập nhật: 05/12/2026
 
-Làm theo mẫu [`04-mau-use-case-dang-nhap.md`](../04-mau-use-case-dang-nhap.md). File này hiện có mục 1 (đặc tả, việc 5, hạn 03/12); mục 2–6 bổ sung theo lịch ở tab Phân công.
+Làm theo mẫu [`04-mau-use-case-dang-nhap.md`](../04-mau-use-case-dang-nhap.md). File này là mục 1 (đặc tả, việc 5, issue #9). Phân tích và thiết kế (mục 2–5, việc 6–7, issue #14 và #21) nằm tại [`nhom-c-phan-tich-thiet-ke.md`](nhom-c-phan-tich-thiet-ke.md).
 
 | Use case | Nghiệp vụ | Tầng | Biểu đồ |
 | --- | --- | --- | --- |

@@ -1,0 +1,33 @@
+@startuml seq_analysis_c02
+' UC-C02 Đổi, hủy món – tuần tự luồng chính (dòng Đã gửi, bếp/quầy chưa làm), mức phân tích.
+' Issue #14 (TV5). Đặc tả: docs/dac-ta/nhom-c.md.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":CancelItemForm" as F
+control ":CancelItemController" as C
+entity ":OrderLine" as L
+entity ":CancelRequest" as R
+entity ":Order" as O
+entity ":AuditLog" as A
+boundary ":PrepCancelScreen" as P
+actor ":Bếp/quầy bia" as B
+boundary ":RealtimeGateway" as G
+NV -> F : 1: // chọn dòng món, chọn Hủy hoặc Đổi
+NV -> F : 2: // nhập số lượng, lý do, món mới nếu đổi
+F -> C : 3: // yêu cầu hủy(dòng món, số lượng, lý do)
+C -> L : 4: // cho biết trạng thái, số còn hủy được (BR-C04)
+C -> R : 5: // tạo yêu cầu hủy Chờ xác nhận
+C -> P : 6: // gửi yêu cầu hủy tới trạm làm món
+P -> B : 7: // hiển thị yêu cầu hủy
+B -> P : 8: // xác nhận chưa làm, đồng ý hủy
+P -> C : 9: // xác nhận yêu cầu hủy(số lượng dừng được)
+C -> R : 10: // ghi người xác nhận, chuyển Chấp nhận
+C -> L : 11: // cộng số đã hủy, hủy hết thì sang Đã hủy (BR-C07)
+C -> A : 12: // ghi nhật ký: ai, lúc nào, trước/sau, lý do (BR-G05)
+opt đổi món
+  C -> O : 13: // thêm dòng món mới liên kết dòng cũ vào order chưa gửi (BR-C05)
+end
+C -> G : 14: // phát cập nhật tới phục vụ, bếp/quầy, trang QR
+C --> F : 15: // kết quả
+F --> NV : 16: // hiển thị kết quả; đổi món thì mở order chưa gửi để đọc lại (UC-B01)
+@enduml

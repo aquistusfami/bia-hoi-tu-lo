@@ -1,0 +1,33 @@
+@startuml seq_analysis_c02_a3
+' UC-C02 luồng A3.2 (đang làm, không dừng được, khách vẫn hủy) – mức phân tích.
+' Issue #14 (TV5). Đặc tả: docs/dac-ta/nhom-c.md.
+' A4, A5 vào thẳng đoạn "Chờ quản ca duyệt" từ bước 10. Phê duyệt là use case UC-G04 (TV1), nối bằng «extend».
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":CancelItemForm" as F
+control ":CancelItemController" as C
+entity ":OrderLine" as L
+entity ":CancelRequest" as R
+entity ":AuditLog" as A
+boundary ":PrepCancelScreen" as P
+actor ":Bếp/quầy bia" as B
+note over NV, B : Bước 1–7 như luồng chính; dòng món đang ở Đang làm
+B -> P : 8: // báo không dừng được
+P -> C : 9: // từ chối dừng(số lượng)
+C -> F : 10: // báo bếp/quầy không dừng được
+F -> NV : 11: // hỏi khách giữ món hay vẫn hủy
+NV -> F : 12: // khách vẫn hủy
+F -> C : 13: // tiếp tục hủy
+C -> R : 14: // chuyển Chờ quản ca duyệt
+ref over C, P : UC-G04 Phê duyệt bằng PIN quản ca\n(điểm mở rộng "hủy món đã làm")
+alt quản ca duyệt
+  C -> R : 15: // ghi người duyệt, chuyển Đã duyệt
+  C -> L : 16: // cộng số đã hủy (không tính tiền)
+  C -> A : 17: // ghi nhật ký, người duyệt riêng người đề nghị (BR-G04)
+else quản ca từ chối
+  C -> R : 15': // ghi người duyệt, chuyển Không duyệt
+  C -> A : 16': // ghi nhật ký từ chối
+end
+C --> F : 18: // kết quả
+F --> NV : 19: // hiển thị kết quả
+@enduml
