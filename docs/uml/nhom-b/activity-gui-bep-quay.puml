@@ -26,7 +26,7 @@ if (Phiên đã đóng? (BR-B01)) then (có)
 endif
 
 :Mở MỘT giao dịch CSDL duy nhất;
-:Lưu Order (người gửi, giờ máy chủ BR-G10);\nchuyển các dòng món → Đã gửi;
+:Lưu Order (người gửi, giờ máy chủ BR-G10);\nchuyển các dòng món → Đã gửi;\ntăng phiên bản dòng món của phiên (line_version, BR-E05);
 if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
   :Chuyển phiên về Đang phục vụ (BR-B01);
 endif
