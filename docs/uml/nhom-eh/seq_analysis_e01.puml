@@ -29,11 +29,13 @@ QB -> Q : 15: // xác nhận số đã nhận lại
 Q -> C : 16: // xác nhận trả(yêu cầu, số nhận)
 C -> R : 17: // ghi đã xác nhận, người xác nhận
 C -> L : 18: // cộng số đã trả
-C -> L : 19: // tính số lượng tính tiền, thành tiền
-L -> U : 20: // lấy giá hoàn mỗi chai (dòng két)
-C -> I : 21: // lấy giảm giá, số đã thu (nếu có hóa đơn Mở / Trả một phần)
-C -> T : 22: // lấy thuế suất hiện hành theo nhóm
-C -> C : 23: // cộng tổng, tách thuế tham khảo
-C --> F : 24: // tạm tính
-F --> PV : 25: // hiện, in phiếu tạm tính
+C -> S : 19: // tăng phiên bản dòng món (lineVersion)
+C -> L : 20: // tính số lượng tính tiền, thành tiền
+L -> U : 21: // lấy giá hoàn mỗi chai (dòng két)
+C -> I : 22: // lấy giảm giá, số đã thu (nếu có hóa đơn Mở / Trả một phần)
+C -> T : 23: // lấy thuế suất hiện hành theo nhóm
+C -> C : 24: // cộng tổng, tách thuế tham khảo
+C -> S : 25: // lấy phiên bản dòng món hiện tại
+C --> F : 26: // tạm tính (thời điểm lập, phiên bản dòng món)
+F --> PV : 27: // hiện, in phiếu tạm tính
 @enduml

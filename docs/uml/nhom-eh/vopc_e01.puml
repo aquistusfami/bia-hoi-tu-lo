@@ -17,7 +17,9 @@ class PreBillController <<control>> {
 }
 class ServiceSession <<entity>> {
 status
+lineVersion
 // chuyển Chờ thanh toán()
+// tăng phiên bản dòng món()
 }
 class OrderLine <<entity>> {
 unitPrice
@@ -65,8 +67,14 @@ PreBillController --> OrderLine
 PreBillController --> ReturnRequest
 PreBillController --> Invoice
 PreBillController --> TaxRate
-ServiceSession "1" --> "*" OrderLine
+ServiceSession "1" --> "*" OrderLine : /dòng món (qua Order)
 ServiceSession "1" --> "*" Invoice
 OrderLine "*" --> "1" SaleUnit
 ReturnRequest "*" --> "1" OrderLine
+note right of ServiceSession
+lineVersion: đề xuất, cần nhóm chốt
+(mục 4 điểm 1, nhom-eh.md).
+Tăng mỗi khi dòng món của phiên đổi
+số lượng tính tiền hoặc đơn giá.
+end note
 @enduml

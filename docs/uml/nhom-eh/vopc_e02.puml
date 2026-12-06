@@ -20,7 +20,9 @@ class PaymentController <<control>> {
 }
 class ServiceSession <<entity>> {
 status
+lineVersion
 // kiểm tra Chờ thanh toán()
+// cho biết phiên bản dòng món()
 // chuyển Đã thanh toán()
 }
 class Invoice <<entity>> {
@@ -29,11 +31,13 @@ status
 splitMode
 discountAmount
 version
+basedOnLineVersion
 issuedAt [0..1]
 /amountDue
 /amountPaid
 // tính số phải trả()
 // kiểm tra phiên bản()
+// kiểm tra phiên bản dòng món()
 // ghi nhận phần phân bổ()
 // chốt thuế từng nhóm()
 }
@@ -56,7 +60,7 @@ tenderedAmount [0..1]
 changeAmount [0..1]
 status
 reference [0..1]
-requestKey
+requestKey <<đề xuất>>
 paidAt
 // xác nhận()
 // tách phân bổ và phần dư()
@@ -87,4 +91,18 @@ Invoice "1" *-- "*" InvoiceLine
 InvoiceLine "*" --> "1" OrderLine
 Invoice "1" *-- "*" Payment
 Payment "*" --> "1" Shift
+note right of Payment
+requestKey: mã chống trùng yêu cầu ghi
+giao dịch (BR-E12), do PaymentForm sinh,
+unique; đề xuất, chưa có trong mô hình
+miền/schema. Khác reference: mã tham chiếu
+giao dịch của ngân hàng (chuyển khoản).
+end note
+note right of Invoice
+version: khóa lạc quan (BR-E12).
+basedOnLineVersion: lineVersion của phiên
+lúc lập số phải trả (BR-E05).
+Cả hai thuộc tính lineVersion,
+basedOnLineVersion là đề xuất cần chốt.
+end note
 @enduml

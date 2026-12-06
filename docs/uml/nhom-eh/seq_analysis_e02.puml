@@ -13,29 +13,30 @@ entity ":TaxRate" as T
 boundary ":InvoicePrinter" as PR
 TN -> F : 1: // chọn thanh toán phiên
 F -> C : 2: // bắt đầu thanh toán(phiên)
-C -> S : 3: // kiểm tra đang Chờ thanh toán
+C -> S : 3: // kiểm tra đang Chờ thanh toán, lấy phiên bản dòng món
 C -> I : 4: // tìm hoặc tạo hóa đơn Mở của phiên
-C -> L : 5: // lấy dòng có thành tiền > 0 chưa thuộc hóa đơn đã 
-thanh toán
-C -> IL : 6: // tạo dòng hóa đơn cho từng dòng món
-C -> I : 7: // tính số phải trả, còn phải trả
-C --> F : 8: // hóa đơn, còn phải trả, phiên bản
-F --> TN : 9: // hiện hóa đơn
-TN -> F : 10: // chọn tiền mặt, nhập tiền khách đưa
-F -> F : 11: // kiểm tra đủ tiền, tính tiền thối
-F -> C : 12: // ghi thanh toán(hóa đơn, phiên bản, tiền đưa, mã 
-chống trùng)
-C -> P : 13: // kiểm tra mã chống trùng chưa dùng
-C -> I : 14: // kiểm tra phiên bản chưa đổi
-C -> SH : 15: // lấy ca đang mở của người thu
-C -> P : 16: // tạo giao dịch tiền mặt thành công (phân bổ, tiền
-đưa, tiền thối)
-C -> I : 17: // ghi nhận phần phân bổ
-I -> I : 18: // tổng phân bổ = số phải trả: sang Đã thanh toán  
-C -> T : 19: // lấy thuế suất theo nhóm tại thời điểm lập       
-C -> I : 20: // chốt thuế từng nhóm
-C -> S : 21: // mọi hóa đơn đã thanh toán: sang Đã thanh toán   
-C --> F : 22: // kết quả, tiền thối
-F -> PR : 23: // in hóa đơn
-F --> TN : 24: // hiện đã thanh toán, tiền thối
+C -> I : 5: // so phiên bản dòng món đã dùng với phiên bản hiện tại
+opt hóa đơn mới, hoặc phiên bản dòng món đã đổi và chưa có giao dịch thành công
+    C -> L : 6: // lấy dòng có thành tiền > 0 chưa thuộc hóa đơn đã thanh toán
+    C -> IL : 7: // tạo lại dòng hóa đơn cho từng dòng món
+    C -> I : 8: // tính số phải trả, ghi phiên bản dòng món đã dùng, tăng phiên bản hóa đơn
+end
+C --> F : 9: // hóa đơn, còn phải trả, phiên bản hóa đơn
+F --> TN : 10: // hiện hóa đơn
+TN -> F : 11: // chọn tiền mặt, nhập tiền khách đưa
+F -> F : 12: // kiểm tra đủ tiền, tính tiền thối
+F -> C : 13: // ghi thanh toán(hóa đơn, phiên bản hóa đơn, tiền đưa, mã chống trùng)
+C -> P : 14: // kiểm tra mã chống trùng chưa dùng
+C -> I : 15: // kiểm tra phiên bản hóa đơn chưa đổi
+C -> S : 16: // kiểm tra phiên bản dòng món = phiên bản đã dùng trên hóa đơn
+C -> SH : 17: // lấy ca đang mở của người thu
+C -> P : 18: // tạo giao dịch tiền mặt thành công (phân bổ, tiền đưa, tiền thối)
+C -> I : 19: // ghi nhận phần phân bổ
+I -> I : 20: // tổng phân bổ = số phải trả: sang Đã thanh toán
+C -> T : 21: // lấy thuế suất theo nhóm tại thời điểm lập
+C -> I : 22: // chốt thuế từng nhóm
+C -> S : 23: // mọi hóa đơn đã thanh toán: sang Đã thanh toán
+C --> F : 24: // kết quả, tiền thối
+F -> PR : 25: // in hóa đơn
+F --> TN : 26: // hiện đã thanh toán, tiền thối
 @enduml

@@ -3,34 +3,36 @@
 actor ":Thu ngân" as TN
 boundary ":PaymentForm" as F
 control ":PaymentController" as C
+entity ":ServiceSession" as S
 entity ":Invoice" as I
 entity ":Shift" as SH
 entity ":Payment" as P
 boundary ":ManagerAlert" as M
 actor ":Quản ca" as QC
 TN -> F : 1: // chọn chuyển khoản, nhập số tiền
-F -> C : 2: // tạo giao dịch chuyển khoản(hóa đơn, phiên bản, số
-tiền, mã chống trùng)
-C -> I : 3: // kiểm tra phiên bản chưa đổi
-C -> SH : 4: // lấy ca đang mở của người thu
-C -> P : 5: // tạo giao dịch Chờ xác nhận
-C -> I : 6: // lấy mã hóa đơn làm nội dung chuyển khoản
-C --> F : 7: // dữ liệu mã QR (số tiền, nội dung)
-F --> TN : 8: // hiện mã QR cho khách quét
+F -> C : 2: // tạo giao dịch chuyển khoản(hóa đơn, phiên bản hóa đơn, số tiền, mã chống trùng)
+C -> I : 3: // kiểm tra phiên bản hóa đơn chưa đổi
+C -> S : 4: // kiểm tra phiên bản dòng món = phiên bản đã dùng trên hóa đơn
+C -> SH : 5: // lấy ca đang mở của người thu
+C -> P : 6: // tạo giao dịch Chờ xác nhận
+C -> I : 7: // lấy mã hóa đơn làm nội dung chuyển khoản
+C --> F : 8: // dữ liệu mã QR (số tiền, nội dung)
+F --> TN : 9: // hiện mã QR cho khách quét
 alt thu ngân thấy tiền về tài khoản quán
-TN -> F : 9: // xác nhận đã nhận, nhập số thực nhận
-F -> C : 10: // xác nhận giao dịch(giao dịch, số thực nhận)   
-C -> P : 11: // sang Thành công, tách phần phân bổ và phần dư 
-C -> I : 12: // ghi nhận phần phân bổ (tiếp như bước 18 luồng 
-chính)
-opt có phần dư
-    C -> P : 13: // ghi phần dư Chờ hoàn
-    C -> M : 14: // báo có tiền chuyển dư cần hoàn
-    M --> QC : 15: // hiện cảnh báo
-end
+    TN -> F : 10: // xác nhận đã nhận, nhập số thực nhận
+    F -> C : 11: // xác nhận giao dịch(giao dịch, số thực nhận)
+    C -> S : 12: // kiểm tra phiên bản dòng món; đã đổi thì tính lại hóa đơn (như 6–8 luồng chính)
+    C -> I : 13: // lấy còn phải trả hiện tại
+    C -> P : 14: // sang Thành công, tách phần phân bổ (≤ còn phải trả) và phần dư
+    C -> I : 15: // ghi nhận phần phân bổ (tiếp như thông báo 20 luồng chính)
+    opt có phần dư
+        C -> P : 16: // ghi phần dư Chờ hoàn
+        C -> M : 17: // báo có tiền chuyển dư cần hoàn
+        M --> QC : 18: // hiện cảnh báo
+    end
 else quá P08 vẫn Chờ xác nhận
-C -> P : 16: // tìm giao dịch Chờ xác nhận quá P08
-C -> M : 17: // báo chuyển khoản chưa về
-M --> QC : 18: // hiện cảnh báo
+    C -> P : 19: // tìm giao dịch Chờ xác nhận quá P08
+    C -> M : 20: // báo chuyển khoản chưa về
+    M --> QC : 21: // hiện cảnh báo
 end
 @enduml
