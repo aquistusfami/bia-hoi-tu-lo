@@ -72,8 +72,8 @@ ServiceSession "1" --> "*" Invoice
 OrderLine "*" --> "1" SaleUnit
 ReturnRequest "*" --> "1" OrderLine
 note right of ServiceSession
-lineVersion: đề xuất, cần nhóm chốt
-(mục 4 điểm 1, nhom-eh.md).
+lineVersion: đã có trong schema (#56),
+chưa có trong mô hình miền.
 Tăng mỗi khi dòng món của phiên đổi
 số lượng tính tiền hoặc đơn giá.
 end note

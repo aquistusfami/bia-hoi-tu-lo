@@ -99,10 +99,10 @@ miền/schema. Khác reference: mã tham chiếu
 giao dịch của ngân hàng (chuyển khoản).
 end note
 note right of Invoice
-version: khóa lạc quan (BR-E12).
+version: khóa lạc quan (BR-E12), đã có.
 basedOnLineVersion: lineVersion của phiên
 lúc lập số phải trả (BR-E05).
-Cả hai thuộc tính lineVersion,
-basedOnLineVersion là đề xuất cần chốt.
+basedOnLineVersion là đề xuất (TV4 chốt,
+docs/05 mục 6 điểm 4); lineVersion đã có.
 end note
 @enduml

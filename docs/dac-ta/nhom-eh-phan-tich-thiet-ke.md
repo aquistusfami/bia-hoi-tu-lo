@@ -85,13 +85,13 @@ Biểu đồ:
 
 Ghi giao dịch, ghi phần phân bổ, chuyển trạng thái hóa đơn và phiên (UC-E02, thông báo 14–23) thực hiện trong một giao dịch CSDL.
 
-#### Cơ chế phiên bản dòng món (BR-E05) – đề xuất cần nhóm chốt
+#### Cơ chế phiên bản dòng món (BR-E05, #52)
 
 `Invoice.version` (khóa lạc quan, BR-E12) chỉ đổi khi chính hóa đơn được ghi, nên không phát hiện được dòng món của phiên đã đổi (gọi thêm, hủy, đổi, miễn tiền, trả đồ) sau khi lập tạm tính hay hóa đơn. Hai phiên bản có vai trò khác nhau, không thay thế nhau:
 
 | Phiên bản | Ở đâu | Tăng khi | Dùng để |
 | --- | --- | --- | --- |
-| `ServiceSession.lineVersion` * | Phiên | Mọi thay đổi dòng món của phiên làm đổi số lượng tính tiền hoặc đơn giá (UC-B01, hủy/đổi món, miễn tiền, xác nhận trả đồ – UC-E01 thông báo 19) | Vô hiệu tạm tính, phát hiện hóa đơn lập theo số cũ |
+| `ServiceSession.lineVersion` (đã có trong schema) | Phiên | Mọi thay đổi dòng món của phiên làm đổi số lượng tính tiền hoặc đơn giá (UC-B01, hủy/đổi món, miễn tiền, xác nhận trả đồ – UC-E01 thông báo 19) | Vô hiệu tạm tính, phát hiện hóa đơn lập theo số cũ |
 | `Invoice.version` | Hóa đơn | Mỗi lần ghi hóa đơn (lập lại dòng hóa đơn, ghi phân bổ, đổi trạng thái) | Chặn hai thu ngân ghi đè nhau (A6) |
 
 1. **Tạm tính:** phiếu ghi `lineVersion` lúc lập (UC-E01 thông báo 25–26). Màn hình so với `lineVersion` hiện tại của phiên; khác thì đánh dấu phiếu "hết hiệu lực" (UC-E01 A7, A8). Không cần lưu phiếu (mục 4, điểm 1 của `nhom-eh.md`).
@@ -99,4 +99,4 @@ Ghi giao dịch, ghi phần phân bổ, chuyển trạng thái hóa đơn và ph
 3. **Trước khi thu:** trong cùng giao dịch CSDL ghi thanh toán, PaymentController đọc phiên với khóa ghi và so `lineVersion` với `basedOnLineVersion` (thông báo 16; chuyển khoản: A1 thông báo 4 khi tạo, 12 khi xác nhận). Khác nhau thì không tạo giao dịch, tính lại dòng hóa đơn và số phải trả (tăng `Invoice.version`), PaymentForm hiện số mới để thu ngân xác nhận lại (UC-E02 A7).
 4. Module Phiên & order tăng `lineVersion` trong cùng giao dịch CSDL với thay đổi dòng món; module Thanh toán chỉ đọc qua service của module Phiên & order.
 
-\* `lineVersion`, `basedOnLineVersion` và `Payment.requestKey` chưa có trong mô hình miền và schema; là đề xuất (mục 4, điểm 1 và 8 của `nhom-eh.md`), cần TV5 cập nhật sau khi nhóm chốt. `requestKey` là mã chống trùng yêu cầu ghi giao dịch do PaymentForm sinh (unique, gửi lại cùng mã không tạo giao dịch thứ hai); khác `Payment.reference` là mã tham chiếu giao dịch ngân hàng của chuyển khoản. `ReturnRequest` cũng là đề xuất (5.1), chưa phải thay đổi mô hình đã chốt.
+\* `ServiceSession.lineVersion` đã có trong schema (`service_session.line_version`, #56), chỉ mô hình miền chưa có. Còn là đề xuất, cần TV5 thêm: `Invoice.basedOnLineVersion` (cột phiên bản phía thanh toán mà `docs/05-co-so-du-lieu.md` mục 6, điểm 4 chờ TV4 chốt) và `Payment.requestKey` (mục 4, điểm 1 và 8 của `nhom-eh.md`). `requestKey` là mã chống trùng yêu cầu ghi giao dịch do PaymentForm sinh (unique, gửi lại cùng mã không tạo giao dịch thứ hai); khác `Payment.reference` là mã tham chiếu giao dịch ngân hàng của chuyển khoản. `ReturnRequest` cũng là đề xuất (5.1), chưa phải thay đổi mô hình đã chốt.
