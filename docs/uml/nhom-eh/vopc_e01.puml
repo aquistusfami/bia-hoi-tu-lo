@@ -1,0 +1,80 @@
+@startuml
+!include ../mau-dang-nhap/style.iuml
+class CheckoutForm <<boundary>> {
+// yêu cầu thanh toán()
+// nhập đồ trả()
+// hiện phiếu tạm tính()
+}
+class ReturnConfirmScreen <<boundary>> {
+// hiện yêu cầu trả()
+// xác nhận số nhận lại()
+}
+class PreBillController <<control>> {
+// yêu cầu thanh toán()
+// gửi đồ trả()
+// xác nhận trả()
+// lập tạm tính()
+}
+class ServiceSession <<entity>> {
+status
+lineVersion
+// chuyển Chờ thanh toán()
+// tăng phiên bản dòng món()
+}
+class OrderLine <<entity>> {
+unitPrice
+status
+qtySent
+qtyServed
+qtyReturned
+qtyWaived
+/qtyBillable
+// kiểm tra số trả hợp lệ()
+// cộng số đã trả()
+// tính thành tiền()
+}
+class SaleUnit <<entity>> {
+name
+price
+bottlesPerUnit [0..1]
+refundPerBottle [0..1]
+// cho biết loại được trả()
+}
+class ReturnRequest <<entity>> {
+quantity
+confirmedQty [0..1]
+status
+requestedBy : Account
+confirmedBy : Account [0..1]
+// ghi xác nhận()
+}
+class Invoice <<entity>> {
+status
+discountAmount
+/amountPaid
+}
+class TaxRate <<entity>> {
+rate
+validFrom
+validTo [0..1]
+// cho biết mức tại thời điểm()
+}
+CheckoutForm --> PreBillController
+ReturnConfirmScreen --> PreBillController
+PreBillController --> ReturnConfirmScreen
+PreBillController --> ServiceSession
+PreBillController --> OrderLine
+PreBillController --> ReturnRequest
+PreBillController --> Invoice
+PreBillController --> TaxRate
+ServiceSession "1" --> "*" OrderLine : /dòng món (qua Order)
+ServiceSession "1" --> "*" Invoice
+OrderLine "*" --> "1" SaleUnit
+ReturnRequest "*" --> "1" OrderLine
+note right of ServiceSession
+lineVersion: đã có trong schema (#56),
+chưa có trong mô hình miền.
+Tăng mỗi khi dòng món của phiên đổi
+số lượng tính tiền hoặc đơn giá.
+end note
+@enduml
