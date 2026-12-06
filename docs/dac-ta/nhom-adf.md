@@ -123,7 +123,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 
 - **A1 – Khách báo sẽ đến muộn** (bước 3): nhân viên chọn “Gia hạn”; hệ thống giữ bàn thêm một khoảng và đặt lại mốc cảnh báo. Chỉ gia hạn được một lần (BR-A07); quá hạn lần hai chỉ còn “Không đến”.
 - **A2 – Khách đến trong lúc chờ** (bước 3): nhân viên chuyển sang UC-A04 để đón khách đã đặt và mở phiên.
-- **A3 – Khách gọi hủy** (bước 3): nhân viên chuyển sang UC-A02 (luồng hủy đặt).
+- **A3 – Khách gọi hủy** (bước 3): nhân viên chuyển sang UC-A02, luồng hủy đặt (A4 của UC-A02), bỏ qua A5.
 - **A4 – Nhân viên chưa xử lý** (bước 1): hệ thống tiếp tục nhắc; bàn vẫn bị giữ cho tới khi nhân viên xác nhận, không tự giải phóng.
 
 ### Yêu cầu đặc biệt
@@ -295,15 +295,15 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 | --- | --- |
 | Tên | Kết thúc phiên |
 | Tác nhân chính | Nhân viên phục vụ, thu ngân (quản ca có quyền tương tự) |
-| Mục đích | Đóng phiên và giải phóng bàn khi khách đã trả hết và đã rời đi |
-| Tiền điều kiện | Điều kiện chung; phiên đang ở trạng thái Đã thanh toán (mọi hóa đơn đã thanh toán, BR-E14) |
-| Hậu điều kiện (thành công) | Phiên sang **Đã đóng**; mọi **bàn** của phiên sang **Chờ dọn** (không phải Trống); mã QR của phiên hết hiệu lực (BR-B12) |
+| Mục đích | Đóng phiên và giải phóng bàn khi khách đã trả hết và đã rời đi; riêng trường hợp khách bỏ về chưa trả tiền chỉ được đóng theo luồng thất thu có quản ca duyệt (A3) |
+| Tiền điều kiện | Điều kiện chung; phiên chưa đóng (nhánh bình thường yêu cầu phiên đã thanh toán đủ, BR-E14; ngoại lệ A3 áp dụng cho phiên còn phải trả) |
+| Hậu điều kiện (thành công) | Phiên sang **Đã đóng**; mọi **bàn** của phiên sang **Chờ dọn** (không phải Trống); mã QR của phiên hết hiệu lực (BR-B12). Với ngoại lệ A3, phiên đóng kèm sự cố và khoản thất thu được ghi nhận (BR-E16) |
 | Hậu điều kiện (thất bại) | Phiên giữ nguyên, bàn vẫn Có khách |
 
 ### Luồng sự kiện chính
 
-1. Nhân viên thấy **phiên** Đã thanh toán trên sơ đồ bàn và chọn “Kết thúc phiên”.
-2. Hệ thống kiểm tra số phải trả còn lại bằng 0 và mọi **hóa đơn** đã thanh toán (BR-E14, BR-E16).
+1. Nhân viên chọn **phiên** cần kết thúc trên sơ đồ bàn và chọn “Kết thúc phiên”.
+2. Hệ thống kiểm tra số phải trả còn lại bằng 0 và mọi **hóa đơn** đã thanh toán (BR-E14, BR-E16); nếu còn số phải trả thì rẽ sang A1 hoặc A3.
 3. Hệ thống yêu cầu xác nhận khách đã rời bàn.
 4. Nhân viên xác nhận khách đã rời.
 5. Hệ thống đổi phiên sang **Đã đóng**, chuyển mọi bàn của phiên sang **Chờ dọn** và vô hiệu hóa mã QR của phiên.
@@ -311,14 +311,14 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 
 ### Luồng thay thế
 
-- **A1 – Còn số phải trả hoặc hóa đơn chưa thanh toán** (bước 2): hệ thống chặn, báo số tiền còn lại, hướng nhân viên về thanh toán (UC-E02). Phiên không đóng khi còn số phải trả > 0 (BR-E16).
+- **A1 – Còn số phải trả hoặc hóa đơn chưa thanh toán** (bước 2): hệ thống chặn, báo số tiền còn lại, hướng nhân viên về thanh toán (UC-E02). Phiên không đóng khi còn số phải trả > 0 (BR-E16), trừ ngoại lệ A3 khi khách đã bỏ về.
 - **A2 – Khách chưa rời, gọi thêm** (bước 3): nhân viên không xác nhận; khi có món gọi thêm, phiên quay về Đang phục vụ và món mới thuộc hóa đơn mới (BR-B01, BR-E14).
-- **A3 – Khách bỏ về không trả tiền** (bước 2): nhân viên báo quản ca; quản ca xác nhận bằng PIN (UC-G04), ghi nhận sự cố; hệ thống đóng phiên với khoản thất thu và chuyển các bàn sang Chờ dọn (BR-E16).
+- **A3 – Khách bỏ về không trả tiền** (bước 2, phiên còn phải trả > 0): đây là ngoại lệ duy nhất cho phép đóng phiên khi còn số phải trả. Nhân viên báo quản ca; quản ca xác nhận bằng PIN (UC-G04) và duyệt, ghi nhận sự cố; hệ thống đóng phiên với khoản thất thu theo BR-E16 và chuyển các bàn sang Chờ dọn.
 - **A4 – Hủy**: nhân viên đóng màn hình, không ghi gì.
 
 ### Yêu cầu đặc biệt
 
-- Chỉ kết thúc khi hết nghĩa vụ thanh toán và khách đã rời; bàn sang Chờ dọn, không về Trống ngay (BR-E14).
+- Chỉ kết thúc khi hết nghĩa vụ thanh toán và khách đã rời, trừ ngoại lệ A3 (khách bỏ về): chỉ đóng theo luồng thất thu có quản ca duyệt, ghi nhận sự cố và khoản thất thu (BR-E16). Bàn sang Chờ dọn, không về Trống ngay (BR-E14).
 - Không ghi nợ khách: khách bỏ về thì quản ca ghi sự cố và đóng phiên với khoản thất thu (BR-E16, BR-G04).
 - Mã QR hết hiệu lực khi phiên đóng (BR-B12).
 - Kịch bản nghiệm thu 25 (khách đã thanh toán nhưng chưa rời, gọi thêm).
