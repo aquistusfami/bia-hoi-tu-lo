@@ -33,7 +33,7 @@ Biểu đồ hoạt động: [`activity-goi-mon.puml`](../uml/nhom-b/activity-go
 | Tác nhân phụ | Bếp, quầy bia (nhận phiếu qua màn hình real-time / máy in) |
 | Mục đích | Ghi nhận yêu cầu gọi món hoặc gọi thêm của khách theo đúng đơn vị bán, chốt giá và chuyển tự động tới bếp/quầy bia không trùng lặp |
 | Tiền điều kiện | Nhân viên đã đăng nhập (UC-G01), đang trong ca **Mở** (BR-F01); bàn đã có phiên phục vụ chưa đóng (`Đang phục vụ`, `Chờ thanh toán` hoặc `Đã thanh toán` theo BR-B01) |
-| Hậu điều kiện (thành công) | Một `Order` mới được lưu kèm mã chống trùng UUID; các `OrderLine` chuyển sang trạng thái **Đã gửi** với đơn giá đã chốt; nếu phiên đang `Chờ thanh toán` hoặc `Đã thanh toán` thì phiên về `Đang phục vụ` trong cùng lần ghi dữ liệu với order, (không xử lý gì ở module Thanh toán); bếp và quầy bia nhận được phiếu tương ứng theo thời gian thực |
+| Hậu điều kiện (thành công) | Một `Order` mới được lưu kèm mã chống trùng UUID; các `OrderLine` chuyển sang trạng thái **Đã gửi** với đơn giá đã chốt; nếu phiên đang `Chờ thanh toán` hoặc `Đã thanh toán` thì phiên về `Đang phục vụ` trong cùng lần ghi dữ liệu với order, không xử lý gì ở module Thanh toán; bếp và quầy bia nhận được phiếu tương ứng theo thời gian thực |
 | Hậu điều kiện (thất bại) | Không tạo `Order` mới; không gửi phiếu xuống bếp/quầy; trạng thái phiên, tạm tính và hóa đơn giữ nguyên (kể cả khi nhân viên mở màn hình gọi món rồi thoát mà không gửi) |
 
 **Luồng sự kiện chính**
@@ -46,7 +46,7 @@ Biểu đồ hoạt động: [`activity-goi-mon.puml`](../uml/nhom-b/activity-go
 6. Nhân viên lặp lại bước 4–5 cho đến khi đủ món khách yêu cầu; có thể sửa số lượng, ghi chú hoặc xóa tự do các dòng đang ở trạng thái **Chưa gửi** (BR-B04).
 7. Nhân viên đọc lại toàn bộ danh sách món vừa chọn cho khách nghe và bấm xác nhận "Đã đọc lại" (BR-B04).
 8. Nhân viên bấm "Gửi bếp / quầy" (client tự sinh và gửi kèm một mã chống trùng `Idempotency-Key` dạng UUID).
-9. Hệ thống kiểm tra mã chống trùng chưa tồn tại (BR-B06) và phiên vẫn chưa đóng (BR-B01), rồi trong một giao dịch CSDL duy nhất: lưu `Order` (ghi người gửi, thời điểm gửi theo giờ máy chủ), chuyển toàn bộ dòng món sang trạng thái **Đã gửi** và, nếu phiên đang `Chờ thanh toán` hoặc `Đã thanh toán`, chuyển phiên về `Đang phục vụ` (A3, A4). Lỗi ở bất kỳ phần nào thì hoàn tác toàn bộ.
+9. Hệ thống kiểm tra mã chống trùng chưa tồn tại (BR-B06) và phiên vẫn chưa đóng (BR-B01), rồi trong một giao dịch CSDL duy nhất: lưu `Order` (ghi người gửi, thời điểm gửi theo giờ máy chủ), chuyển toàn bộ dòng món sang trạng thái **Đã gửi**, tăng phiên bản dòng món của phiên (`line_version`, BR-E05) và, nếu phiên đang `Chờ thanh toán` hoặc `Đã thanh toán`, chuyển phiên về `Đang phục vụ` (A3, A4). Lỗi ở bất kỳ phần nào thì hoàn tác toàn bộ.
 10. Sau khi giao dịch hoàn tất, hệ thống phát sự kiện `OrderSent` qua bus sự kiện. Module Điều phối bếp/quầy nhận sự kiện và tự động phân luồng từng dòng món tới nơi chuẩn bị khai báo trong thực đơn (Bếp hoặc Quầy bia) kèm thông tin bàn, giờ gửi, người gửi và ghi chú (BR-B05). Gửi order không tạo hóa đơn và không ghi gì sang module Thanh toán.
 11. Hệ thống đẩy sự kiện `order.sent` qua WebSocket tới màn hình Bếp/Quầy bia và cập nhật trang QR theo dõi tại bàn của phiên (BR-B12). Use case kết thúc.
 
