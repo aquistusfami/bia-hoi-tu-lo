@@ -20,20 +20,31 @@ if (Mã chống trùng đã tồn tại? (BR-B06)) then (có)
   stop
 endif
 
-:Lưu Order (người gửi, giờ máy chủ BR-G10);\nchuyển các dòng món → Đã gửi;
-:Tự động phân luồng dòng món theo nơi chuẩn bị\ntrong thực đơn (Bếp hoặc Quầy bia - BR-B05);
+if (Phiên đã đóng? (BR-B01)) then (có)
+  :Từ chối gửi; không đổi dữ liệu nào;
+  stop
+endif
+
+:Mở MỘT giao dịch CSDL duy nhất;
+:Lưu Order (người gửi, giờ máy chủ BR-G10);\nchuyển các dòng món → Đã gửi;\ntăng phiên bản dòng món của phiên (line_version, BR-E05);
+if (Phiên đang Chờ thanh toán hoặc Đã thanh toán?) then (có)
+  :Chuyển phiên về Đang phục vụ (BR-B01);
+endif
+:Commit giao dịch (lỗi bất kỳ thì hoàn tác cả order lẫn đổi phiên);
+:Phát sự kiện OrderSent qua bus sự kiện (sau commit);
+:Module Điều phối bếp/quầy nhận sự kiện, tự phân luồng dòng món\ntheo nơi chuẩn bị trong thực đơn (Bếp hoặc Quầy bia - BR-B05);
 
 fork
   :Phát sự kiện thời gian thực (WebSocket)\ntới màn hình Bếp & Quầy bia (NFR01);
-  |Bếp / Quầy bia|
-  :Nhận phiếu mới theo thứ tự gửi\n(ghi bàn, món, đơn vị, SL, ghi chú - BR-B05);
 fork again
-  |Hệ thống|
   :Cập nhật trạng thái món lên trang QR của phiên (BR-B12);
 fork again
   if (Có yêu cầu in phiếu giấy?) then (có)
     :In phiếu bếp/quầy (in lại không tạo order mới - BR-B06);
   endif
 end fork
+
+|Bếp / Quầy bia|
+:Nhận phiếu mới theo thứ tự gửi\n(ghi bàn, món, đơn vị, SL, ghi chú - BR-B05);
 stop
 @enduml
