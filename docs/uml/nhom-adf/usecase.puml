@@ -17,7 +17,7 @@ rectangle "Hệ thống quản lý quán bia hơi Tự Lo" {
   usecase "UC-D03\nTách phiên" as D03
   usecase "UC-F04\nKết thúc phiên" as F04
   usecase "UC-F05\nDọn bàn" as F05
-  usecase "UC-G04\nXác nhận bằng PIN quản ca" as G04
+  usecase "UC-G04\nPhê duyệt bằng PIN quản ca" as G04
 }
 
 PV --> A01
