@@ -13,7 +13,7 @@ boundary ":ReturnConfirmScreen" as Q
 actor ":Quầy bia" as QB
 PV -> F : 1: // chọn yêu cầu thanh toán cho phiên
 F -> C : 2: // yêu cầu thanh toán(phiên)
-C -> S : 3: // chuyển sang Chờ thanh toán (nếu đang Đang phục vụ)
+C -> S : 3: // chuyển sang Chờ thanh toán (nếu phiên đang ở Đang phục vụ)
 C -> L : 4: // tìm dòng đã gửi chưa phục vụ đủ
 C -> L : 5: // lấy dòng chai, lon, két đã phục vụ
 C --> F : 6: // danh sách kiểm đồ

@@ -87,7 +87,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 ### Luồng thay thế
 
 - **A1 – Không tìm thấy lượt đặt** (bước 1): hệ thống báo không có kết quả, nhân viên đổi từ khóa hoặc thoát.
-- **A2 – Lượt đặt không còn ở trạng thái Đã đặt** (bước 2): lượt đã Đã nhận khách, Đã hủy hoặc Không đến thì hệ thống chỉ cho xem, không cho sửa hay hủy.
+- **A2 – Lượt đặt không còn ở trạng thái Đã đặt** (bước 2): lượt đã ở trạng thái Đã nhận khách, Đã hủy hoặc Không đến thì hệ thống chỉ cho xem, không cho sửa hay hủy.
 - **A3 – Không đạt kiểm tra** (bước 4): hệ thống đề xuất bàn hoặc giờ khác (BR-A05); nhân viên chọn đề xuất rồi quay lại bước 4, hoặc giữ nguyên lượt đặt cũ.
 - **A4 – Hủy đặt** (bước 3): nhân viên chọn “Hủy đặt”, chọn lý do và xác nhận; hệ thống đổi lượt đặt sang Đã hủy, giải phóng ngay các bàn giữ và không xóa bản ghi (BR-A06). Use case kết thúc.
 - **A5 – Đã quá giờ đến cộng P01** (bước 2): hệ thống chuyển nhân viên sang UC-A03 để xử lý khách đến muộn hoặc không đến.
@@ -367,7 +367,7 @@ Cập nhật 04/12 theo review của TV1 trên PR #50: điểm 1 đã xong; đi�
 3. **Danh sách lý do** cho hủy đặt bàn, chuyển, ghép, tách bàn (BR-G05, chờ nhóm trả lời): đề xuất khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác.
 4. **Gộp phiên: các bàn của phiên bị gộp** (BR-D05, chờ nhóm trả lời): giả định chuyển sang phiên còn lại (BR-D09).
 5. **Tách phiên** (BR-D07, chờ nhóm trả lời): phiên mới và phiên gốc đều phải còn ít nhất một bàn.
-6. **Chuyển bàn khi phiên đã Đã thanh toán nhưng khách chưa rời** (BR-D01, chờ nhóm trả lời): giả định được phép.
+6. **Chuyển bàn khi phiên đã ở trạng thái Đã thanh toán nhưng khách chưa rời** (BR-D01, chờ nhóm trả lời): giả định được phép.
 7. **Phiên mở nhầm, số phải trả bằng 0** (BR-E16, chờ nhóm trả lời): đề xuất cho phép kết thúc phiên khi không có dòng món tính tiền nào.
 8. **UC-G04 «extend» UC-F04** (khách bỏ về, BR-E16): chưa có trong `docs/01` và ma trận chưa có dòng đóng phiên thất thu; TV1 đã đưa lên doc gốc, nhóm chốt thì bổ sung vào đặc tả UC-G04. Biểu đồ use case của nhóm A, D, F đã vẽ sẵn quan hệ này.
 

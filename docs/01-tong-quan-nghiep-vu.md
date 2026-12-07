@@ -132,12 +132,12 @@ Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 | UC-F01 | Nhận ca, nhận khu vực | Mọi nhân viên | NV01 | Bắt buộc | TV1 |
 | UC-F02 ★ | Bàn giao, kết thúc ca | Mọi nhân viên, quản ca duyệt | NV17 | Bắt buộc | TV1 |
 | UC-F03 | Chốt ca thu ngân, đối soát tiền | Thu ngân, quản ca | NV30 | Nên có | TV1 |
-| UC-F04 | Kết thúc phiên | Phục vụ | NV15 | Bắt buộc | TV2 |
-| UC-F05 | Dọn bàn | Phục vụ | NV16 | Bắt buộc | TV2 |
+| UC-F04 | Kết thúc phiên | Phục vụ, thu ngân | NV15 | Bắt buộc | TV2 |
+| UC-F05 | Dọn bàn | Phục vụ, thu ngân | NV16 | Bắt buộc | TV2 |
 | UC-G01 | Đăng nhập bằng tài khoản hoặc PIN | Mọi nhân viên | – | Bắt buộc (đã có mẫu) | TV1 |
 | UC-G02 | Quản lý tài khoản, vai trò | Quản lý | – | Bắt buộc | TV1 |
 | UC-G03 | Quản lý danh mục và tham số | Quản lý | – | Bắt buộc | TV2 (khu vực, bàn), TV3 (thực đơn, đơn vị bán), TV1 (ca, tham số P) |
-| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV28, NV29 | Bắt buộc | TV1 |
+| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV17, NV28–NV30 | Bắt buộc | TV1 |
 | UC-G05 | Xem nhật ký thao tác | Quản ca | – | Bắt buộc | TV1 |
 | UC-H01 | Quản lý thuế suất theo nhóm món, xem doanh thu theo nhóm thuế | Quản lý | – (nhóm H) | Bắt buộc | TV4 |
 
