@@ -113,7 +113,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-E06 | Số phải trả theo công thức trên và không âm. | NV14 | Tính toán |
 | BR-E07 | Tách hóa đơn theo món (mỗi đơn vị số lượng thuộc đúng một hóa đơn), chia đều (làm tròn đến 1.000đ, phần dư vào hóa đơn đầu), hoặc theo số tiền chỉ định. Tổng các hóa đơn luôn bằng số phải trả của phiên. | NV27 | Tính toán |
 | BR-E08 | Thanh toán một phần không đóng phiên; còn phải trả = phải trả − đã thu. | NV14 | Tính toán |
-| BR-E09 | Một hóa đơn có nhiều giao dịch; hóa đơn Đã thanh toán khi tổng giao dịch thành công = số phải trả. Tiền mặt dư thì ghi tiền thối; chuyển khoản dư thì hoàn theo BR-E15. | NV14 | Tính toán |
+| BR-E09 | Một hóa đơn có nhiều giao dịch. Mỗi giao dịch thành công ghi số tiền thực nhận, tách thành phần phân bổ vào hóa đơn (không vượt còn phải trả) và phần dư; hóa đơn Đã thanh toán khi tổng phần phân bổ = số phải trả. Tiền mặt dư thì ghi tiền thối. Chuyển khoản dư thì phần dư ở trạng thái Chờ hoàn, không tính vào doanh thu và thuế; hoàn qua UC-E05 (Mở rộng), hoặc khi chưa cài UC-E05 thì quản ca hoàn ngoài hệ thống rồi đánh dấu Đã hoàn kèm mã tham chiếu chuyển trả và lý do. | NV14 | Tính toán |
 | BR-E10 | Tiền cọc khấu trừ vào hóa đơn cuối của phiên; cọc lớn hơn số phải trả thì hoàn phần chênh, quản ca duyệt. | NV14 | Tính toán |
 | BR-E11 | Giao dịch chuyển khoản ở trạng thái Chờ xác nhận cho đến khi thu ngân thấy tiền về tài khoản quán; không dựa vào ảnh chụp của khách. Mã QR chuyển khoản sinh theo từng hóa đơn, ghi sẵn số tiền và nội dung là mã hóa đơn, để thu ngân đối chiếu đúng khoản tiền về. Quá P08 chưa về thì báo quản ca. | NV14 | Ràng buộc |
 | BR-E12 | Một hóa đơn chỉ một thu ngân thao tác tại một thời điểm; giao dịch trùng mã bị chặn. | NV14 | Ràng buộc |
