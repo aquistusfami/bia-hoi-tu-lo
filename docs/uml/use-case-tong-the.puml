@@ -139,6 +139,7 @@ G04 .> E04 : <<extend>>
 G04 .> E05 : <<extend>>
 G04 .> F02 : <<extend>>
 G04 .> F03 : <<extend>>
+G04 .> F04 : <<extend>>
 
 ' Cạnh ẩn chỉ giữ bố cục hai cột và vị trí tác nhân; thứ tự gói trong cột do Graphviz tự xếp
 B01 -[hidden]> A01

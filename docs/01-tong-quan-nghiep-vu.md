@@ -137,13 +137,13 @@ Mã NV18–NV31 và cách chia nhóm đã chốt (mục 9, điểm 2).
 | UC-G01 | Đăng nhập bằng tài khoản hoặc PIN | Mọi nhân viên | – | Bắt buộc (đã có mẫu) | TV1 |
 | UC-G02 | Quản lý tài khoản, vai trò | Quản lý | – | Bắt buộc | TV1 |
 | UC-G03 | Quản lý danh mục và tham số | Quản lý | – | Bắt buộc | TV2 (khu vực, bàn), TV3 (thực đơn, đơn vị bán), TV1 (ca, tham số P) |
-| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV17, NV28–NV30 | Bắt buộc | TV1 |
+| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV15, NV17, NV28–NV30 | Bắt buộc | TV1 |
 | UC-G05 | Xem nhật ký thao tác | Quản ca | – | Bắt buộc | TV1 |
 | UC-H01 | Quản lý thuế suất theo nhóm món, xem doanh thu theo nhóm thuế | Quản lý | – (nhóm H) | Bắt buộc | TV4 |
 
 **Quan hệ giữa các use case** (dùng cho biểu đồ use case tổng thể, việc 2):
 
-- UC-G04 «extend» UC-C02 (hủy món từ Sẵn sàng trở đi, miễn tiền), UC-E04 (giảm giá vượt P05), UC-E05, UC-F02 và UC-F03 (quản ca duyệt kết thúc ca, chốt ca thu ngân); ghi riêng người duyệt và người thực hiện (BR-G04).
+- UC-G04 «extend» UC-C02 (hủy món từ Sẵn sàng trở đi, miễn tiền), UC-E04 (giảm giá vượt P05), UC-E05, UC-F02 và UC-F03 (quản ca duyệt kết thúc ca, chốt ca thu ngân), UC-F04 (khách bỏ về, đóng phiên thất thu, BR-E16); ghi riêng người duyệt và người thực hiện (BR-G04).
 - Đăng nhập là tiền điều kiện của mọi use case nhân viên, không vẽ «include» tới từng use case.
 - Khách hàng chỉ là tác nhân của UC-B05; các việc khác của khách do nhân viên ghi nhận (mục 2).
 - Không thành use case riêng: NV03 Tư vấn món nằm trong UC-B01 (thực đơn chỉ hiện món còn phục vụ được); NV08 Chăm sóc bàn làm tay, không ghi vào hệ thống (BR-C11).
