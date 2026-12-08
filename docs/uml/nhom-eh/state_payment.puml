@@ -1,0 +1,27 @@
+@startuml
+' Biểu đồ trạng thái Giao dịch thanh toán (Payment: PaymentStatus, ExcessStatus). Nguồn: nhom-eh.md mục 3.
+!include ../mau-dang-nhap/style.iuml
+state "Chờ xác nhận (PENDING)" as ChoXacNhan
+state "Thất bại (FAILED)" as ThatBai
+state "Thành công (SUCCEEDED)" as ThanhCong {
+  state "Không dư" as KhongDu
+  state "Chờ hoàn (AWAITING_REFUND)" as ChoHoan
+  state "Đã hoàn (REFUNDED)" as DaHoan
+  [*] --> KhongDu : [excess = 0]
+  [*] --> ChoHoan : [excess > 0] / báo quản ca (BR-E09)
+  ChoHoan --> DaHoan : quản ca đánh dấu đã hoàn ngoài hệ thống\n(mã tham chiếu, lý do) / ghi nhật ký
+}
+
+[*] --> ThanhCong : record() [CASH, CARD]\n/ allocated = amount = min(khách đưa, còn phải trả),\ntiền thối = max(0, khách đưa − còn phải trả) (BR-E08, BR-E09)
+[*] --> ChoXacNhan : record() [BANK_TRANSFER]\n/ allocated = 0, sinh nội dung QR = invoice.code
+ChoXacNhan --> ChoXacNhan : quá P08 / báo quản ca (A1.4)
+ChoXacNhan --> ThanhCong : confirmTransfer(received)\n/ allocate(received, còn phải trả) (BR-E11)
+ChoXacNhan --> ThatBai : markFailed() [khách đổi phương thức]
+ThatBai --> [*]
+
+note bottom of ThanhCong
+  Chỉ allocatedAmount tính vào số đã thu,
+  điều kiện Đã thanh toán và doanh thu thuế.
+  amount (thực nhận) dùng cho chốt ca (BR-F06).
+end note
+@enduml
