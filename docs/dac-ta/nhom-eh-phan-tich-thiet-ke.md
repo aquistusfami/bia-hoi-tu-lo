@@ -100,3 +100,11 @@ Ghi giao dịch, ghi phần phân bổ, chuyển trạng thái hóa đơn và ph
 4. Module Phiên & order tăng `lineVersion` trong cùng giao dịch CSDL với thay đổi dòng món; module Thanh toán chỉ đọc qua service của module Phiên & order.
 
 \* `ServiceSession.lineVersion` đã có trong schema (`service_session.line_version`, #56), chỉ mô hình miền chưa có. Còn là đề xuất, cần TV5 thêm: `Invoice.basedOnLineVersion` (cột phiên bản phía thanh toán mà `docs/05-co-so-du-lieu.md` mục 6, điểm 4 chờ TV4 chốt) và `Payment.requestKey` (mục 4, điểm 1 và 8 của `nhom-eh.md`). `requestKey` là mã chống trùng yêu cầu ghi giao dịch do PaymentForm sinh (unique, gửi lại cùng mã không tạo giao dịch thứ hai); khác `Payment.reference` là mã tham chiếu giao dịch ngân hàng của chuyển khoản. `ReturnRequest` cũng là đề xuất (5.1), chưa phải thay đổi mô hình đã chốt.
+
+#### Cơ chế lấy ca của người thu (BR-F01, BR-F06, #22)
+
+Lớp thực thể `Shift` thuộc module Ca & đối soát. Module Thanh toán không đọc bảng `shift`, mà lấy ca qua service được export (`ShiftModule` export `ShiftService`):
+
+1. **Kiểm điều kiện ca (BR-F01):** trước khi ghi giao dịch, PaymentController gọi `ShiftService.getCurrentShift(staffId)` với `staffId` là người thu (UC-E02 thông báo 17; chuyển khoản: A1 thông báo 5). Kết quả `null` (chưa nhận ca hoặc ca đã đóng) thì từ chối, không tạo giao dịch.
+2. **Gắn ca vào giao dịch (BR-F06):** `Payment.shiftId` = id ca trả về, để chốt ca thu ngân cộng số thực nhận theo từng phương thức.
+3. Thông báo 17 nằm trong giao dịch CSDL ghi thanh toán (thông báo 14–23), nên lời gọi lấy ca cần chạy trong cùng giao dịch đó. Đề xuất thêm tham số `tx` tùy chọn: `getCurrentShift(staffId, tx?)`, giống `AuditService.record(entry, tx?)` (đã góp ý ở PR nhận ca, issue #22).
