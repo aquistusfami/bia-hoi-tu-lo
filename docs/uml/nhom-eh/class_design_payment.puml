@@ -1,0 +1,231 @@
+@startuml
+' Lớp thiết kế module payment (UC-E01, UC-E02, UC-H01). Phân tích: vopc_e01.puml, vopc_e02.puml.
+!include ../mau-dang-nhap/style.iuml
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 40
+
+package "ui (React) – màn hình thu ngân" as ui {
+  class PaymentPage <<boundary>> {
+    - invoice : InvoiceView
+    - requestKey : string
+    + openInvoice(sessionId : number) : Promise<void>
+    + payCash(tendered : number) : Promise<void>
+    + startTransfer(amount : number) : Promise<void>
+    + confirmTransfer(paymentId : number, received : number) : Promise<void>
+    - printInvoice() : void
+  }
+}
+
+package "payment (NestJS)" as payment {
+  class PaymentController <<control>> {
+    + openInvoice(user, sessionId) : InvoiceView
+    + getInvoice(id) : InvoiceView
+    + record(user, invoiceId, body : RecordPaymentInput) : PaymentResult
+    + confirm(user, paymentId, receivedAmount : number) : PaymentResult
+    + fail(user, paymentId) : PaymentResult
+  }
+  class PaymentPolicy {
+    + before(user) : boolean | undefined
+    + collect(user) : boolean
+    + prebill(user) : boolean
+    + manageTax(user) : boolean
+  }
+  class InvoiceService <<control>> {
+    + openForSession(user, sessionId : number) : Promise<InvoiceView>
+    + refresh(invoice : Invoice, snap : BillingSnapshot, tx : DbTx) : Promise<Invoice>
+    + billedLines(invoice : Invoice, snap : BillingSnapshot) : Promise<BilledLine[]>
+  }
+  class PaymentService <<control>> {
+    + record(user, invoiceId : number, input : RecordPaymentInput) : Promise<PaymentResult>
+    + confirmTransfer(user, paymentId : number, received : number) : Promise<PaymentResult>
+    + markFailed(user, paymentId : number) : Promise<PaymentResult>
+    + flagOverdueTransfers() : Promise<void>
+    - finalizeIfPaid(invoice : Invoice, allocatedTotal : number, tx : DbTx) : Promise<void>
+    .. export cho module shift (UC-F02) ..
+    + getUnpaidInvoicesForSessions(sessionIds : number[], tx? : DbTx)
+    + getPendingExcess(shiftId : number, tx? : DbTx)
+    + getCollectedOnBehalf(shiftId : number, staffId : number, tx? : DbTx)
+  }
+  class TaxRateService <<control>> {
+    + list() : Promise<TaxRate[]>
+    + add(user, input : NewTaxRate) : Promise<TaxRate>
+    + revenueByTaxGroup(from : Date, to : Date) : Promise<TaxRevenue[]>
+  }
+  class BillingCalculator {
+    + billLines(lines : BillableLine[], units : SaleUnitInfo[]) : BilledLine[]
+    + amountDue(billed : BilledLine[], discount : number) : number
+    + taxByGroup(billed : BilledLine[], discount : number, rates : TaxRate[]) : TaxLine[]
+    + allocate(received : number, remaining : number) : Allocation
+    + statusFor(allocatedTotal : number, amountDue : number) : InvoiceStatus
+  }
+  class InvoiceRepository {
+    + findById(id : number, tx? : DbTx) : Promise<Invoice | null>
+    + findOpenBySession(sessionId : number, tx : DbTx) : Promise<Invoice | null>
+    + saveWithLines(invoice, billed : BilledLine[], lineVersion : number, tx : DbTx) : Promise<Invoice>
+    + claimVersion(id : number, expected : number, tx : DbTx) : Promise<boolean>
+    + bumpVersion(id : number, tx : DbTx) : Promise<void>
+    + setStatus(id : number, status : InvoiceStatus, issuedAt : Date | null, tx : DbTx) : Promise<void>
+    + saveTaxes(id : number, taxes : TaxLine[], tx : DbTx) : Promise<void>
+    + allPaidForSession(sessionId : number, tx : DbTx) : Promise<boolean>
+  }
+  class PaymentRepository {
+    + findByRequestKey(key : string) : Promise<Payment | null>
+    + findByIdForUpdate(id : number, tx : DbTx) : Promise<Payment>
+    + sumAllocated(invoiceId : number, tx : DbTx) : Promise<number>
+    + create(data, tx : DbTx) : Promise<Payment>
+    + markSucceeded(id : number, amount : number, alloc : Allocation, tx : DbTx) : Promise<Payment>
+    + markFailed(id : number, tx : DbTx) : Promise<Payment>
+    + findPendingBefore(time : Date) : Promise<Payment[]>
+  }
+  class TaxRateRepository {
+    + findEffective(taxGroupIds : number[], at : Date, tx? : DbTx) : Promise<TaxRate[]>
+    + create(data, tx : DbTx) : Promise<TaxRate>
+  }
+  class Invoice <<entity>> {
+    id : number
+    code : string
+    sessionId : number
+    status : InvoiceStatus
+    splitMode : SplitMode
+    discountAmount : number
+    issuedAt : Date | null
+    version : number
+    basedOnLineVersion : number
+  }
+  class InvoiceLine <<entity>> {
+    invoiceId : number
+    orderLineId : number
+    quantity : number
+  }
+  class Payment <<entity>> {
+    id : number
+    invoiceId : number
+    shiftId : number
+    method : PaymentMethod
+    amount : number
+    allocatedAmount : number
+    excessAmount : number
+    excessStatus : ExcessStatus | null
+    tenderedAmount : number | null
+    changeAmount : number | null
+    status : PaymentStatus
+    reference : string | null
+    requestKey : string
+    paidAt : Date
+  }
+  class TaxRate <<entity>> {
+    taxGroupId : number
+    rate : Decimal
+    validFrom : Date
+    validTo : Date | null
+  }
+  class InvoiceTax <<entity>> <<đề xuất>> {
+    invoiceId : number
+    taxGroupId : number
+    rate : Decimal
+    taxableAmount : number
+    taxAmount : number
+  }
+  class BillingSnapshot <<value>> {
+    status : SessionStatus
+    lineVersion : number
+    lines : BillableLine[]
+  }
+  class BillableLine <<value>> {
+    orderLineId : number
+    saleUnitId : number
+    unitPrice : number
+    qtyServed : number
+    qtyReturned : number
+    qtyWaived : number
+    bottlesReturned : number
+  }
+  class BilledLine <<value>> {
+    orderLineId : number
+    quantity : number
+    amount : number
+    taxGroupId : number
+  }
+  class Allocation <<value>> {
+    allocated : number
+    excess : number
+  }
+  class RecordPaymentInput <<value>> {
+    method : PaymentMethod
+    invoiceVersion : number
+    requestKey : string
+    tendered? : number
+    amount? : number
+    reference? : string
+  }
+}
+
+package "module khác (gọi qua service export)" as other {
+  class SessionService <<session>> {
+    + getForBilling(sessionId, tx) : Promise<BillingSnapshot>
+    + markPaid(sessionId, tx) : Promise<void>
+  }
+  class CatalogService <<catalog>> {
+    + getSaleUnits(ids : number[]) : Promise<SaleUnitInfo[]>
+  }
+  class ShiftService <<shift>> {
+    + getCurrentShift(staffId, tx?) : Promise<Shift | null>
+  }
+  class AuditService <<audit>> {
+    + record(entry : AuditEntry, tx? : DbTx) : Promise<void>
+  }
+  class ClockService <<common>> {
+    + now() : Date
+  }
+  class ParamService <<common>> {
+    + get<T>(code : string) : Promise<T>
+  }
+  class RealtimeGateway <<common>> {
+    + notifyRole(role : Role, event) : void
+  }
+}
+
+PaymentPage --> PaymentController : HTTPS /api
+PaymentController --> InvoiceService
+PaymentController --> PaymentService
+PaymentController ..> PaymentPolicy : @Can
+PaymentService --> InvoiceService
+InvoiceService --> BillingCalculator
+PaymentService --> BillingCalculator
+InvoiceService --> InvoiceRepository
+InvoiceService --> PaymentRepository
+PaymentService --> InvoiceRepository
+PaymentService --> PaymentRepository
+PaymentService --> TaxRateRepository
+TaxRateService --> TaxRateRepository
+InvoiceService --> SessionService
+InvoiceService --> CatalogService
+PaymentService --> SessionService
+PaymentService --> ShiftService
+PaymentService --> AuditService
+InvoiceService --> AuditService
+PaymentService --> ClockService
+PaymentService --> ParamService
+PaymentService --> RealtimeGateway
+InvoiceRepository ..> Invoice
+InvoiceRepository ..> InvoiceLine
+InvoiceRepository ..> InvoiceTax
+PaymentRepository ..> Payment
+TaxRateRepository ..> TaxRate
+Invoice "1" *-- "*" InvoiceLine
+Invoice "1" *-- "*" Payment
+Invoice "1" *-- "*" InvoiceTax
+BillingSnapshot "1" *-- "*" BillableLine
+BillingCalculator ..> BilledLine : <<create>>
+BillingCalculator ..> Allocation : <<create>>
+
+note bottom of BillingCalculator
+  Hàm thuần (không đọc CSDL, không giờ hệ thống):
+  công thức mục 2 nhom-eh.md, unit test theo V1–V8 (NFR06).
+end note
+note bottom of SessionService
+  getForBilling, markPaid, getSaleUnits: hợp đồng dự kiến,
+  cần TV2/TV3 thêm. getCurrentShift(…, tx?): đề xuất ở #22.
+end note
+@enduml

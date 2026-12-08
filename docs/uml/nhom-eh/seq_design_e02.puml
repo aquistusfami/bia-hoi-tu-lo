@@ -1,0 +1,94 @@
+@startuml
+' UC-E02 luồng chính (tiền mặt), mức thiết kế. Phân tích: seq_analysis_e02.puml.
+!include ../mau-dang-nhap/style.iuml
+actor ":Thu ngân" as TN
+boundary ":PaymentPage" as F
+control ":PaymentController" as C
+control ":InvoiceService" as IS
+control ":PaymentService" as PS
+participant ":SessionService" as SS <<session>>
+participant ":CatalogService" as CS <<catalog>>
+participant ":ShiftService" as SH <<shift>>
+participant ":BillingCalculator" as BC
+participant ":InvoiceRepository" as IR
+participant ":PaymentRepository" as PR
+participant ":TaxRateRepository" as TR
+participant ":AuditService" as AU <<audit>>
+
+== Mở hóa đơn (bước 1–2) ==
+TN -> F : 1: chọn "Thanh toán"
+F -> C : 2: POST /api/sessions/{sessionId}/invoice
+C -> IS : 3: openForSession(user, sessionId)
+group tx = prisma.$transaction
+  IS -> SS : 4: getForBilling(sessionId, tx)
+  SS --> IS : BillingSnapshot(status, lineVersion, lines)
+  note right of SS : khóa hàng phiên (FOR UPDATE);\nstatus ≠ AWAITING_PAYMENT → 409
+  IS -> IR : 5: findOpenBySession(sessionId, tx)
+  IR --> IS : Invoice | null
+  opt chưa có, hoặc basedOnLineVersion ≠ lineVersion và chưa có giao dịch thành công (BR-E05)
+    IS -> CS : 6: getSaleUnits(saleUnitIds)
+    CS --> IS : SaleUnitInfo[]
+    IS -> BC : 7: billLines(lines, units)
+    BC --> IS : BilledLine[]
+    IS -> BC : 8: amountDue(billed, discountAmount)
+    BC --> IS : number
+    IS -> IR : 9: saveWithLines(invoice, billed, lineVersion, tx)
+    note right of IR : basedOnLineVersion = lineVersion;\nversion + 1
+    IS -> AU : 10: record({action: "INVOICE_OPENED", ...}, tx)
+  end
+  IS -> PR : 11: sumAllocated(invoiceId, tx)
+  PR --> IS : paid
+end
+IS --> C : 12: InvoiceView(id, code, version, amountDue, paid, remaining, lines)
+C --> F : 13: 200 InvoiceView
+F --> TN : 14: hiện hóa đơn, còn phải trả
+
+== Ghi giao dịch tiền mặt (bước 3–9) ==
+TN -> F : 15: chọn tiền mặt, nhập tiền khách đưa
+F -> F : 16: tendered ≥ remaining? tính tiền thối (A3)
+F -> C : 17: POST /api/invoices/{id}/payments\n{method: CASH, tendered, invoiceVersion, requestKey}
+C -> PS : 18: record(user, invoiceId, input)
+PS -> PR : 19: findByRequestKey(requestKey)
+alt đã có giao dịch với mã này (A6: bấm hai lần, mất mạng)
+  PR --> PS : Payment
+  PS --> C : 20: PaymentResult của lần trước, không ghi gì
+else mã mới
+  group tx = prisma.$transaction
+    PS -> SH : 21: getCurrentShift(user.id, tx)
+    SH --> PS : Shift | null
+    note right of SH : null → 409 SHIFT_REQUIRED (BR-F01)
+    PS -> IR : 22: claimVersion(invoiceId, invoiceVersion, tx)
+    IR --> PS : boolean
+    note right of IR : UPDATE ... SET version = version + 1\nWHERE id = ? AND version = ? AND status ≠ PAID\nfalse → 409 INVOICE_CHANGED (A6, BR-E12)
+    PS -> SS : 23: getForBilling(sessionId, tx)
+    SS --> PS : BillingSnapshot
+    note right of SS : lineVersion ≠ basedOnLineVersion\n→ 409 LINES_CHANGED (A7, BR-E05)
+    PS -> PR : 24: sumAllocated(invoiceId, tx)
+    PR --> PS : paid
+    PS -> PS : 25: remaining = amountDue − paid;\nchange = tendered − remaining
+    PS -> PR : 26: create({method: CASH, status: SUCCEEDED, amount: remaining,\nallocatedAmount: remaining, tenderedAmount, changeAmount,\nshiftId, requestKey, paidAt: clock.now()}, tx)
+    PS -> BC : 27: statusFor(paid + remaining, amountDue)
+    BC --> PS : PAID
+    PS -> IR : 28: setStatus(invoiceId, PAID, issuedAt = clock.now(), tx)
+    PS -> IS : 29: billedLines(invoice, snapshot)
+    IS --> PS : BilledLine[]
+    note right of IS : dòng hóa đơn + snapshot,
+qua CatalogService, BillingCalculator như 6–7
+    PS -> TR : 30: findEffective(taxGroupIds, issuedAt, tx)
+    TR --> PS : TaxRate[]
+    PS -> BC : 31: taxByGroup(billed, discountAmount, rates)
+    BC --> PS : TaxLine[]
+    PS -> IR : 32: saveTaxes(invoiceId, taxLines, tx)
+    PS -> IR : 33: allPaidForSession(sessionId, tx)
+    IR --> PS : boolean
+    opt mọi hóa đơn của phiên đã thanh toán (BR-E14)
+      PS -> SS : 34: markPaid(sessionId, tx)
+    end
+    PS -> AU : 35: record({action: "PAYMENT_RECORDED", actorId, target, after}, tx)
+  end
+  PS --> C : 36: PaymentResult(payment, invoiceStatus, change)
+end
+C --> F : 37: 201 PaymentResult
+F -> F : 38: in hóa đơn (window.print)
+F --> TN : 39: hiện "Đã thanh toán", tiền thối
+@enduml

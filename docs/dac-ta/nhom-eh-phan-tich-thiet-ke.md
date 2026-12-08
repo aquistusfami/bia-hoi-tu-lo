@@ -108,3 +108,145 @@ Lớp thực thể `Shift` thuộc module Ca & đối soát. Module Thanh toán 
 1. **Kiểm điều kiện ca (BR-F01):** trước khi ghi giao dịch, PaymentController gọi `ShiftService.getCurrentShift(staffId)` với `staffId` là người thu (UC-E02 thông báo 17; chuyển khoản: A1 thông báo 5). Kết quả `null` (chưa nhận ca hoặc ca đã đóng) thì từ chối, không tạo giao dịch.
 2. **Gắn ca vào giao dịch (BR-F06):** `Payment.shiftId` = id ca trả về, để chốt ca thu ngân cộng số thực nhận theo từng phương thức.
 3. Thông báo 17 nằm trong giao dịch CSDL ghi thanh toán (thông báo 14–23), nên lời gọi lấy ca cần chạy trong cùng giao dịch đó. Đề xuất thêm tham số `tx` tùy chọn: `getCurrentShift(staffId, tx?)`, giống `AuditService.record(entry, tx?)` (đã góp ý ở PR nhận ca, issue #22).
+
+---
+
+## 6. Nhận diện phần tử thiết kế (việc 7)
+
+Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React (Vite) + NestJS modular monolith + Prisma/PostgreSQL ([`kien-truc-goi.puml`](../uml/kien-truc-goi.puml)). Module `payment` giữ các bảng `invoice`, `invoice_line`, `payment`, `tax_rate` (`docs/05-co-so-du-lieu.md` mục 3); dữ liệu của module khác chỉ lấy qua service được export.
+
+### 6.1 Chỉ định phần tử thiết kế
+
+| Lớp phân tích | Phần tử thiết kế | Module / gói |
+| --- | --- | --- |
+| CheckoutForm, PaymentForm, ReturnConfirmScreen | Trang `PaymentPage` (thu ngân), khối kiểm đồ trên màn hình bàn, khối xác nhận đồ trả trên màn hình quầy bia | ui (React) |
+| InvoicePrinter | In bằng trình duyệt (`window.print()`, CSS in khổ 80 mm) | ui (React) |
+| ManagerAlert | `RealtimeGateway.notifyRole(QUAN_CA, …)` (WebSocket dùng chung, TV3) | common |
+| PreBillController, PaymentController | `PaymentController` (REST, kiểm quyền) + `InvoiceService`, `PaymentService` (quy tắc BR) + `PaymentPolicy` | payment |
+| (công thức mục 2 `nhom-eh.md`) | `BillingCalculator`: hàm thuần, không đọc CSDL, không gọi giờ hệ thống | payment |
+| Invoice, InvoiceLine, Payment, TaxRate | Model Prisma cùng tên + `InvoiceRepository`, `PaymentRepository`, `TaxRateRepository` | payment |
+| ServiceSession, OrderLine | `SessionService.getForBilling`, `markPaid` (hợp đồng dự kiến) | session |
+| SaleUnit | `CatalogService.getSaleUnits` (hợp đồng dự kiến) | catalog |
+| Shift | `ShiftService.getCurrentShift(staffId, tx?)` (#22) | shift |
+| ReturnRequest | Chưa có trong schema (5.1, đề xuất); cần chốt trước khi cài UC-E01 bước 5–7 | session (đề xuất) |
+| (nhật ký, giờ, tham số P) | `AuditService.record(entry, tx?)`, `ClockService.now()`, `ParamService.get('P08')` | audit, common |
+
+### 6.2 Giao diện module
+
+**API của module `payment`** (mọi route cần đăng nhập và có `@Can(PaymentPolicy, …)`, đầu vào kiểm bằng Zod):
+
+| Route | Use case | Quyền (`PaymentPolicy`) |
+| --- | --- | --- |
+| `POST /api/sessions/{sessionId}/invoice` | UC-E02 bước 1–2: lập hoặc mở hóa đơn | `collect`: thu ngân |
+| `GET /api/invoices/{id}` | Xem hóa đơn, còn phải trả | `collect` |
+| `POST /api/invoices/{id}/payments` | UC-E02 bước 3–9, A1.1, A2, A4 | `collect` |
+| `POST /api/payments/{id}/confirm` | UC-E02 A1.3: đã nhận tiền chuyển khoản | `collect` |
+| `POST /api/payments/{id}/fail` | UC-E02 A1.4: khách đổi phương thức | `collect` |
+| `POST /api/sessions/{sessionId}/prebill` | UC-E01: kiểm đồ, tạm tính | `prebill`: phục vụ, thu ngân |
+| `GET`, `POST /api/tax-rates`; `GET /api/reports/revenue-by-tax` | UC-H01 | `manageTax`: chỉ quản ca |
+
+Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src/auth/role.policy.ts`). Phục vụ thu hộ chưa có quyền cho tới khi chốt mục 4 điểm 9 của `nhom-eh.md`.
+
+**Service gọi sang module khác** (truyền `tx` để ghi chung giao dịch, giống `AuditService.record(entry, tx?)`):
+
+| Module | Phương thức | Mục đích | BR |
+| --- | --- | --- | --- |
+| session | `getForBilling(sessionId, tx)` *(dự kiến)* → `BillingSnapshot(status, lineVersion, lines)` | Khóa hàng phiên (`FOR UPDATE`), đọc trạng thái, `lineVersion` và số lượng các dòng món | BR-E01, BR-E05 |
+| session | `markPaid(sessionId, tx)` *(dự kiến)* | Phiên sang Đã thanh toán, bàn vẫn Có khách | BR-E14 |
+| catalog | `getSaleUnits(ids)` *(dự kiến)* → `SaleUnitInfo(name, bottlesPerUnit, refundPerBottle, taxGroupId)` | Quy cách két, giá hoàn mỗi chai, nhóm thuế | BR-E04, BR-H01 |
+| shift | `getCurrentShift(staffId, tx?)` (#22; tham số `tx` đề xuất) | Kiểm đang trong ca, lấy `shiftId` | BR-F01, BR-F06 |
+| audit | `record(entry, tx)` | Nhật ký mở hóa đơn, ghi, xác nhận, hủy giao dịch | BR-G05 |
+| common | `RealtimeGateway.notifyRole(role, event)` *(dự kiến, TV3)* | Báo quản ca: chuyển khoản quá P08, tiền chuyển dư | BR-E09, BR-E11 |
+
+**Service `payment` export cho module khác:** `PaymentService.getUnpaidInvoicesForSessions`, `getPendingExcess`, `getCollectedOnBehalf` theo hợp đồng nhóm F+G đã ghi (`nhom-fg-phan-tich-thiet-ke.md` mục 3.2).
+
+### 6.3 Cơ chế thiết kế và cài đặt
+
+| Cơ chế phân tích | Cơ chế thiết kế | Cơ chế cài đặt |
+| --- | --- | --- |
+| Persistency, tính nguyên tử | Repository; một giao dịch CSDL ở ranh giới use case (`record`, `confirmTransfer`, `openForSession`), truyền `tx` xuống repository và service khác | `prisma.$transaction(async (tx) => …)`; kiểu `DbTx` trong `prisma.service.ts` |
+| Concurrency – hai thu ngân (BR-E12) | Khóa lạc quan: mọi lần ghi hóa đơn kèm phiên bản client đang xem | `claimVersion`: `UPDATE invoice SET version = version + 1 WHERE id = ? AND version = ? AND status <> 'PAID'` (Prisma `updateMany`, `count = 0` → 409 `INVOICE_CHANGED`) |
+| Concurrency – gửi trùng (BR-E12) | Mã chống trùng do `PaymentPage` sinh mỗi lần ghi (UUID); gửi lại cùng mã thì trả giao dịch đã có | `findByRequestKey` trước giao dịch; hai yêu cầu đồng thời thì ràng buộc `UNIQUE(request_key)` chặn, bắt lỗi Prisma `P2002` rồi đọc lại và trả kết quả cũ |
+| Concurrency – dòng món đổi (BR-E05) | So `lineVersion` của phiên với `basedOnLineVersion` của hóa đơn trong cùng giao dịch, phiên bị khóa ghi | Khác nhau và chưa có giao dịch thành công: tính lại; ngược lại 409 `LINES_CHANGED` |
+| Tính tiền, thuế | Hàm thuần `BillingCalculator`, số nguyên đồng; thuế suất lấy theo `issuedAt` | Unit test Vitest theo V1–V8 (`billing-calculator.spec.ts`); `rate` kiểu `Decimal` đổi sang phép nhân số nguyên, làm tròn một lần |
+| Security (BR-G01, BR-G08) | Policy theo vai trò ở backend; không lưu số thẻ, số tài khoản | `@Can(PaymentPolicy, 'collect')`; `Payment` chỉ có `reference` |
+| Thời gian (BR-G10) | Giờ máy chủ được tiêm | `ClockService.now()` cho `paidAt`, `issuedAt`, mốc P08 |
+| Thời gian thực | Cảnh báo quản ca | Kiểm P08 mỗi phút bằng `@Interval(60_000)` (`@nestjs/schedule`, chưa có trong `package.json`, cần thêm); đẩy qua `RealtimeGateway` |
+
+Mẫu thiết kế áp dụng: Façade (mỗi module chỉ lộ service export), Repository, tách Controller – Service theo MVC, Strategy nhẹ theo phương thức thanh toán (tiền mặt/thẻ thành công ngay, chuyển khoản qua Chờ xác nhận) trong `PaymentService.record`.
+
+## 7. Thiết kế use case UC-E02 (việc 7)
+
+Thông báo mức phân tích (5.2) thành lời gọi có tham số và kiểu trả về. Phần trong ngoặc `group tx` chạy trong một giao dịch CSDL: lỗi ở bước nào thì hoàn tác cả khối.
+
+### 7.1 Luồng chính – tiền mặt
+
+Biểu đồ: [`uml/nhom-eh/seq_design_e02.puml`](../uml/nhom-eh/seq_design_e02.puml)
+
+| Thông báo | Xử lý, quy tắc |
+| --- | --- |
+| 4–10 | Mở hóa đơn: khóa phiên, phiên phải ở Chờ thanh toán (BR-E01). Chưa có hóa đơn Mở, hoặc có nhưng `basedOnLineVersion` cũ và chưa có giao dịch thành công thì lập lại dòng hóa đơn từ các dòng có thành tiền > 0, ghi `basedOnLineVersion` (BR-E05) |
+| 19–20 | A6, gửi lại cùng mã: trả kết quả lần trước, không ghi gì |
+| 21 | Không có ca mở: 409 `SHIFT_REQUIRED` (BR-F01) |
+| 22 | Khóa lạc quan: phiên bản khác: 409 `INVOICE_CHANGED`, `PaymentPage` tải lại hóa đơn (A6, BR-E12) |
+| 23 | Dòng món đổi sau khi lập hóa đơn: 409 `LINES_CHANGED`, tải lại số mới (A7, BR-E05) |
+| 25–26 | Tiền mặt: `amount = allocatedAmount = còn phải trả`, `changeAmount = tenderedAmount − amount`, khớp CHECK `payment_amount_check` (BR-E09) |
+| 27–32 | Đủ tiền: hóa đơn Đã thanh toán, `issuedAt = now`, chốt thuế từng nhóm theo thuế suất tại `issuedAt` (BR-H02, BR-H03) |
+| 33–34 | Mọi hóa đơn của phiên đã thanh toán thì phiên sang Đã thanh toán (BR-E14) |
+
+### 7.2 Chuyển khoản (A1)
+
+Biểu đồ: [`uml/nhom-eh/seq_design_e02_a1.puml`](../uml/nhom-eh/seq_design_e02_a1.puml)
+
+- Tạo giao dịch (2–8): kiểm tra như luồng chính, giao dịch `PENDING`, `allocatedAmount = 0`. Chưa tính vào số đã thu (A4). Nội dung QR là `invoice.code` (BR-E11).
+- Xác nhận (14–23): khóa giao dịch (`FOR UPDATE`); đã `SUCCEEDED` thì trả kết quả cũ. `allocate(received, còn phải trả)` cho phần phân bổ và phần dư; có dư thì `excessStatus = AWAITING_REFUND` và báo quản ca (BR-E09). Sau đó như luồng chính: đủ thì Đã thanh toán, thiếu thì Trả một phần.
+- Quá P08 (29–32): công việc định kỳ tìm giao dịch `PENDING` quá P08 và báo quản ca; khách đổi phương thức thì thu ngân đánh dấu Thất bại (35).
+
+UC-E01 (kiểm đồ, tạm tính) dùng chung `InvoiceService`, `BillingCalculator` để tính tạm tính và không ghi hóa đơn. Biểu đồ tuần tự thiết kế của UC-E01 vẽ sau khi chốt `ReturnRequest` (mục 9, điểm 2).
+
+## 8. Thiết kế lớp, trạng thái và dữ liệu (việc 7)
+
+### 8.1 Biểu đồ lớp thiết kế module `payment`
+
+Biểu đồ: [`uml/nhom-eh/class_design_payment.puml`](../uml/nhom-eh/class_design_payment.puml)
+
+- Trách nhiệm theo 5.3 chuyển vào lớp thiết kế: phần tính toán của OrderLine, Invoice, Payment ("tính thành tiền", "tính số phải trả", "tách phân bổ và phần dư", "chốt thuế") gom vào `BillingCalculator` vì model Prisma chỉ là dữ liệu; nhờ vậy công thức kiểm thử được mà không cần CSDL (NFR06).
+- `PaymentService` gọi `InvoiceService` (một chiều), không có vòng phụ thuộc trong module.
+- Chỉ ba repository của module truy cập bảng `invoice`, `invoice_line`, `payment`, `tax_rate`.
+
+### 8.2 Biểu đồ trạng thái Hóa đơn
+
+Biểu đồ: [`uml/nhom-eh/state_invoice.puml`](../uml/nhom-eh/state_invoice.puml)
+
+| Trạng thái đầu | Sự kiện | Điều kiện | Hành động | Trạng thái đích | BR |
+| --- | --- | --- | --- | --- | --- |
+| – | `openForSession` | Phiên Chờ thanh toán, chưa có hóa đơn Mở | Lập dòng hóa đơn, `basedOnLineVersion = lineVersion` | Mở | BR-E01, BR-E05 |
+| Mở | Dòng món đổi | Chưa có giao dịch thành công | Tính lại dòng và số phải trả, `version++` | Mở | BR-E05 |
+| Mở | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E08, BR-E09 |
+| Mở, Trả một phần | Giao dịch thành công | Σ phân bổ = số phải trả | `issuedAt = now`, chốt thuế từng nhóm | Đã thanh toán | BR-E09, BR-H02, BR-H03 |
+| Trả một phần | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E09 |
+| Đã thanh toán | (mọi thao tác sửa) | Bị chặn | Gọi thêm thì lập hóa đơn mới | Đã thanh toán | BR-E15, BR-B01 |
+
+### 8.3 Biểu đồ trạng thái Giao dịch thanh toán
+
+Biểu đồ: [`uml/nhom-eh/state_payment.puml`](../uml/nhom-eh/state_payment.puml)
+
+Tiền mặt, thẻ vào thẳng Thành công; chuyển khoản qua Chờ xác nhận (BR-E11). Phần dư là trạng thái con của Thành công: Không dư, Chờ hoàn, Đã hoàn (`ExcessStatus`, BR-E09).
+
+### 8.4 Ánh xạ CSDL
+
+Các bảng của module đã có trong migration `20261205120000_domain_model` và `20261206170000_invoice_payment_keys` (#59); lược đồ ở `docs/05-co-so-du-lieu.md` mục 3. Thiết kế này chỉ cần thêm một bảng, chưa có trong schema (mục 9, điểm 1):
+
+| Bảng đề xuất | Cột | Ghi chú |
+| --- | --- | --- |
+| `invoice_tax` | `invoice_id` (FK → invoice), `tax_group_id` (FK → tax_group), `rate` DECIMAL(5,2), `taxable_amount`, `tax_amount` (INT ≥ 0); PK (`invoice_id`, `tax_group_id`) | Thuế đã chốt khi hóa đơn sang Đã thanh toán; chỉ INSERT. Báo cáo doanh thu theo nhóm thuế (UC-H01, BR-H14) đọc bảng này |
+
+## 9. Điểm cần chốt (thiết kế)
+
+Đề xuất, chưa tự đặt thành quy định; cần người phụ trách xác nhận.
+
+1. **Lưu thuế đã chốt** (TV5): schema chưa có chỗ lưu thuế suất và tiền thuế từng nhóm của hóa đơn đã thanh toán. Nếu tính lại từ `issued_at` và `tax_rate` thì kết quả đổi khi có người sửa thuế suất cũ hoặc đổi cách làm tròn. Đề xuất bảng `invoice_tax` (8.4).
+2. **`ReturnRequest`** (TV5, TV3): UC-E01 A4, A5 cần lưu yêu cầu trả đồ chờ quầy bia xác nhận; chưa có trong schema.
+3. **Hợp đồng service** (TV2, TV3): `SessionService.getForBilling`, `markPaid`; `CatalogService.getSaleUnits`; `RealtimeGateway.notifyRole`. Tên và kiểu theo 6.2.
+4. **Phụ thuộc vòng `payment` ↔ `shift`** (TV1): `kien-truc-goi.puml` có `shift ..> payment` (bàn giao đọc hóa đơn chưa trả), còn #22 cho `payment` gọi `ShiftService.getCurrentShift`. Hai chiều này tạo vòng, trái với ghi chú "không có vòng phụ thuộc" của biểu đồ gói. Cách gỡ có thể: đưa việc kiểm BR-F01 và lấy `shiftId` vào guard ở `common` (như biểu đồ gói ghi "đang trong ca (BR-F01)"), hoặc chấp nhận vòng bằng `forwardRef`. Cần TV1 chọn.
+5. **Mã lỗi 409** (TV1): đề xuất thống nhất mã `SHIFT_REQUIRED`, `INVOICE_CHANGED`, `LINES_CHANGED` trong thân lỗi để giao diện phân biệt cách xử lý.

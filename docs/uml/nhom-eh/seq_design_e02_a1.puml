@@ -1,0 +1,77 @@
+@startuml
+' UC-E02 A1 chuyển khoản, mức thiết kế. Phân tích: seq_analysis_e02_a1.puml.
+!include ../mau-dang-nhap/style.iuml
+actor ":Thu ngân" as TN
+boundary ":PaymentPage" as F
+control ":PaymentController" as C
+control ":PaymentService" as PS
+control ":InvoiceService" as IS
+participant ":SessionService" as SS <<session>>
+participant ":ShiftService" as SH <<shift>>
+participant ":BillingCalculator" as BC
+participant ":InvoiceRepository" as IR
+participant ":PaymentRepository" as PR
+participant ":RealtimeGateway" as RT <<common>>
+participant ":AuditService" as AU <<audit>>
+actor ":Quản ca" as QC
+
+== Tạo giao dịch Chờ xác nhận (A1.1) ==
+TN -> F : 1: chọn chuyển khoản, nhập số tiền
+F -> C : 2: POST /api/invoices/{id}/payments\n{method: BANK_TRANSFER, amount, invoiceVersion, requestKey}
+C -> PS : 3: record(user, invoiceId, input)
+note right of PS : mã chống trùng, ca, phiên bản hóa đơn,\nphiên bản dòng món: như 19–23 luồng chính
+group tx = prisma.$transaction
+  PS -> SH : 4: getCurrentShift(user.id, tx)
+  PS -> IR : 5: claimVersion(invoiceId, invoiceVersion, tx)
+  PS -> SS : 6: getForBilling(sessionId, tx)
+  PS -> PR : 7: create({method: BANK_TRANSFER, status: PENDING, amount,\nallocatedAmount: 0, shiftId, requestKey, paidAt: clock.now()}, tx)
+  PS -> AU : 8: record({action: "TRANSFER_CREATED", ...}, tx)
+end
+PS --> C : 9: PaymentResult(payment, qr: {amount, content: invoice.code})
+C --> F : 10: 201 PaymentResult
+F --> TN : 11: hiện mã QR cho khách quét
+
+== Thu ngân thấy tiền về (A1.3) ==
+TN -> F : 12: chọn "Đã nhận tiền", nhập số thực nhận
+F -> C : 13: POST /api/payments/{id}/confirm {receivedAmount}
+C -> PS : 14: confirmTransfer(user, paymentId, receivedAmount)
+group tx = prisma.$transaction
+  PS -> PR : 15: findByIdForUpdate(paymentId, tx)
+  PR --> PS : Payment
+  note right of PR : đã SUCCEEDED → trả kết quả cũ (gửi lại);\nFAILED → 409
+  PS -> SS : 16: getForBilling(sessionId, tx)
+  SS --> PS : BillingSnapshot
+  opt lineVersion ≠ basedOnLineVersion (A7, BR-E05)
+    PS -> IS : 17: refresh(invoice, snapshot, tx)
+    note right of IS : chỉ khi hóa đơn chưa có giao dịch thành công;\nnhư 6–9 luồng chính
+  end
+  PS -> PR : 18: sumAllocated(invoiceId, tx)
+  PR --> PS : paid
+  PS -> BC : 19: allocate(receivedAmount, amountDue − paid)
+  BC --> PS : Allocation(allocated, excess)
+  PS -> PR : 20: markSucceeded(paymentId, receivedAmount, allocation, tx)\n(excessStatus = AWAITING_REFUND khi excess > 0)
+  PS -> IR : 21: bumpVersion(invoiceId, tx)
+  PS -> PS : 22: finalizeIfPaid(invoice, paid + allocated, tx)
+  note right of PS : PAID: 27–34 luồng chính (chốt thuế, phiên);\nnhỏ hơn: setStatus(PARTIALLY_PAID) (A4)
+  PS -> AU : 23: record({action: "TRANSFER_CONFIRMED", ...}, tx)
+end
+opt excess > 0 (BR-E09)
+  PS -> RT : 24: notifyRole(QUAN_CA, {type: "TRANSFER_EXCESS", paymentId, excess})
+  RT --> QC : 25: cảnh báo tiền chuyển dư cần hoàn
+end
+PS --> C : 26: PaymentResult
+C --> F : 27: 200 PaymentResult
+F --> TN : 28: hiện kết quả, in hóa đơn nếu đã thanh toán
+
+== Quá P08 vẫn Chờ xác nhận (A1.4) ==
+PS -> PS : 29: flagOverdueTransfers() (@Interval mỗi phút)
+PS -> PR : 30: findPendingBefore(clock.now() − P08)
+PR --> PS : Payment[]
+loop mỗi giao dịch chưa báo
+  PS -> RT : 31: notifyRole(QUAN_CA, {type: "TRANSFER_OVERDUE", paymentId})
+  RT --> QC : 32: cảnh báo chuyển khoản chưa về
+end
+TN -> F : 33: khách đổi phương thức
+F -> C : 34: POST /api/payments/{id}/fail
+C -> PS : 35: markFailed(user, paymentId)
+@enduml
