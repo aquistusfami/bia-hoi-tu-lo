@@ -1,0 +1,129 @@
+import { Injectable } from '@nestjs/common';
+import type { SessionStatus } from '../generated/prisma/client.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
+
+const sessionWithTablesInclude = {
+  tables: {
+    where: { detachedAt: null },
+    include: { table: { select: { id: true, code: true, areaId: true } } },
+  },
+} as const;
+
+// Chỉ repository này chạm bảng service_session và session_table.
+@Injectable()
+export class SessionRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findById(sessionId: number, tx?: DbTx) {
+    return this.prisma.client(tx).serviceSession.findUnique({
+      where: { id: sessionId },
+      include: sessionWithTablesInclude,
+    });
+  }
+
+  async findByIdForUpdate(sessionId: number, tx: DbTx) {
+    await tx.$queryRaw<{ id: number }[]>`SELECT id FROM service_session WHERE id = ${sessionId} FOR UPDATE`;
+    return this.findById(sessionId, tx);
+  }
+
+  // BR-B01 & BR-E05: khi gửi order thành công, tăng lineVersion và đưa Chờ thanh toán / Đã thanh toán về Đang phục vụ.
+  applyOrderSentUpdate(sessionId: number, returnToServing: boolean, tx: DbTx) {
+    return tx.serviceSession.update({
+      where: { id: sessionId },
+      data: {
+        lineVersion: { increment: 1 },
+        ...(returnToServing ? { status: 'SERVING' satisfies SessionStatus } : {}),
+      },
+      include: sessionWithTablesInclude,
+    });
+  }
+
+  bumpLineVersion(sessionId: number, tx: DbTx) {
+    return tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { lineVersion: { increment: 1 } },
+    });
+  }
+
+  markPaid(sessionId: number, tx: DbTx) {
+    return tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { status: 'PAID' satisfies SessionStatus },
+    });
+  }
+
+  findOpenForBilling(sessionId: number, tx: DbTx) {
+    return tx.serviceSession.findUnique({
+      where: { id: sessionId },
+      select: {
+        id: true,
+        status: true,
+        lineVersion: true,
+        assignedStaffId: true,
+        orders: {
+          where: { sentAt: { not: null } },
+          select: {
+            lines: {
+              select: {
+                id: true,
+                saleUnitId: true,
+                unitPrice: true,
+                status: true,
+                qtyOrdered: true,
+                qtyPrepared: true,
+                qtyServed: true,
+                qtyCancelled: true,
+                qtyReturned: true,
+                qtyWaived: true,
+                bottlesReturned: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  findOpenByStaffAndAreas(staffId: number, areaIds: number[], tx?: DbTx) {
+    return this.prisma.client(tx).serviceSession.findMany({
+      where: {
+        assignedStaffId: staffId,
+        status: { not: 'CLOSED' },
+        ...(areaIds.length > 0
+          ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
+          : {}),
+      },
+      include: {
+        tables: {
+          where: { detachedAt: null },
+          include: { table: { select: { id: true, code: true, areaId: true } } },
+        },
+        orders: {
+          where: { sentAt: { not: null } },
+          include: {
+            lines: {
+              where: { status: { in: ['SENT', 'IN_PROGRESS', 'READY'] } },
+              include: {
+                saleUnit: { include: { menuItem: { select: { id: true, name: true, station: true } } } },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  async transferAssignedStaff(areaIds: number[], fromStaffId: number, toStaffId: number, tx: DbTx): Promise<number> {
+    const result = await tx.serviceSession.updateMany({
+      where: {
+        assignedStaffId: fromStaffId,
+        status: { not: 'CLOSED' },
+        ...(areaIds.length > 0
+          ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
+          : {}),
+      },
+      data: { assignedStaffId: toStaffId },
+    });
+    return result.count;
+  }
+}
