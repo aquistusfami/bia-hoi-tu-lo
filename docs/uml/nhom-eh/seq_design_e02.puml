@@ -56,8 +56,7 @@ else mã mới
   group tx = prisma.$transaction
     PS -> SH : 21: require(user.id, tx)
     SH --> PS : OpenShift {id, staffId, supervisorId}
-    note right of SH : chưa nhận ca → 403 "Bạn chưa nhận ca" (BR-F01)
-shiftId = OpenShift.id (BR-F06)
+    note right of SH : chưa nhận ca → 403 "Bạn chưa nhận ca" (BR-F01)\nshiftId = OpenShift.id (BR-F06)
     PS -> IR : 22: claimVersion(invoiceId, invoiceVersion, tx)
     IR --> PS : boolean
     note right of IR : UPDATE ... SET version = version + 1\nWHERE id = ? AND version = ? AND status ≠ PAID\nfalse → 409 INVOICE_CHANGED (A6, BR-E12)
@@ -73,8 +72,7 @@ shiftId = OpenShift.id (BR-F06)
     PS -> IR : 28: setStatus(invoiceId, PAID, issuedAt = clock.now(), tx)
     PS -> IS : 29: billedLines(invoice, snapshot)
     IS --> PS : BilledLine[]
-    note right of IS : dòng hóa đơn + snapshot,
-qua CatalogService, BillingCalculator như 6–7
+    note right of IS : dòng hóa đơn + snapshot,\nqua CatalogService, BillingCalculator như 6–7
     PS -> TR : 30: findEffective(taxGroupIds, issuedAt, tx)
     TR --> PS : TaxRate[]
     PS -> BC : 31: taxByGroup(billed, discountAmount, rates)
