@@ -64,6 +64,7 @@ class OrderLine {
   qtyCancelled
   qtyReturned
   qtyWaived
+  bottlesReturned
   /qtyBillable
   replaces : OrderLine [0..1]
   readyAt [0..1]
@@ -127,6 +128,7 @@ class Payment {
   changeAmount [0..1]
   status : PaymentStatus
   reference [0..1]
+  requestKey
   paidAt
 }
 class Shift {

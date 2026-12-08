@@ -9,7 +9,7 @@ Nguồn: mô hình miền [`uml/mo-hinh-mien.puml`](uml/mo-hinh-mien.puml) (ghi 
 | ERD (ký hiệu Chen) | [`uml/erd.svg`](uml/erd.svg) và [`uml/erd-tai-khoan.svg`](uml/erd-tai-khoan.svg); bản sửa được bằng draw.io: `uml/erd.drawio`, `uml/erd-tai-khoan.drawio` |
 | Lược đồ quan hệ, ràng buộc | Tài liệu này, mục 3–4; dạng hình: [`uml/luoc-do-quan-he.puml`](uml/luoc-do-quan-he.puml) |
 | Lược đồ Prisma | `backend/prisma/schema.prisma` |
-| Migration | `backend/prisma/migrations/20261205120000_domain_model/migration.sql` (sau `20261202112911_init`) |
+| Migration | `backend/prisma/migrations/20261205120000_domain_model/migration.sql` (sau `20261202112911_init`), `20261206170000_invoice_payment_keys` (cột phiên bản, mã chống trùng phía thanh toán, số chai trả) |
 | Dữ liệu mẫu | `backend/prisma/seed.ts` |
 
 ## 1. Cách chạy
@@ -17,7 +17,7 @@ Nguồn: mô hình miền [`uml/mo-hinh-mien.puml`](uml/mo-hinh-mien.puml) (ghi 
 ```bash
 docker compose up -d db                      # PostgreSQL
 cd backend
-npx prisma migrate dev                       # áp 2 migration, sinh Prisma Client
+npx prisma migrate dev                       # áp các migration, sinh Prisma Client
 npx prisma db seed                           # dữ liệu mẫu, chạy lại nhiều lần không sao
 ```
 
@@ -25,7 +25,7 @@ CSDL đã có migration `init` thì `migrate dev` chỉ áp thêm migration mớ
 
 Tài khoản mẫu (mật khẩu `Bia@2026` hoặc biến `SEED_PASSWORD`): `phucvu01`, `phucvu02`, `bep01`, `quaybia01`, `thungan01`, `quanca01`. Quản ca có PIN `2468` (hoặc `SEED_PIN`) để thử UC-G04. Seed không sửa tài khoản đã có, nên CSDL tạo trước ngày 05/12 cần xóa `quanca01` rồi seed lại nếu muốn có PIN.
 
-Đã chạy thử trên PostgreSQL 16: áp 2 migration lên CSDL trống, seed hai lần (lần hai không tạo trùng), kiểm tra các ràng buộc ở mục 4 bằng câu lệnh vi phạm (đều bị chặn).
+Đã chạy thử trên PostgreSQL 16: áp các migration lên CSDL trống, seed hai lần (lần hai không tạo trùng), kiểm tra các ràng buộc ở mục 4 bằng câu lệnh vi phạm (đều bị chặn).
 
 ## 2. ERD
 
@@ -95,7 +95,7 @@ Quy tắc ánh xạ (Lesson 14):
 | `ServiceSession` | `service_session` | session | `reservation_id` duy nhất: một lượt đặt nhận tối đa một phiên. Thêm `line_version`: tăng mỗi lần dòng món của phiên thay đổi (gửi order, hủy/đổi, trả đồ), để module thanh toán biết tạm tính hết hiệu lực (BR-E05, quyết định ở #52) |
 | `SessionTable` | `session_table` | session | |
 | `Order` | `customer_order` | session | |
-| `OrderLine` | `order_line` | session | Thêm `ready_at` (UC-B04), `version` (khóa lạc quan) |
+| `OrderLine` | `order_line` | session | Thêm `ready_at` (UC-B04), `version` (khóa lạc quan), `bottles_returned`: số chai trả của dòng két, trừ theo giá hoàn mỗi chai; `qty_returned` vẫn đếm theo đơn vị bán (BR-E04, chốt ở #53) |
 | `CancelRequest` | `cancel_request` | session | Thêm `created_at`, `resolved_at` |
 | `PrepTicket` | `prep_ticket` | dispatch | Duy nhất (order, nơi làm): một order tối đa 2 phiếu |
 | `Invoice` | `invoice` | payment | Thêm `version` (BR-E12) |
@@ -124,12 +124,12 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?, line_version)
 - **session_table**(<u>id</u>, session_id → service_session, table_id → dining_table, attached_at, detached_at?)
 - **customer_order**(<u>id</u>, session_id → service_session, created_at, created_by_id → account, request_key (UQ)?, sent_at?, sent_by_id → account?)
-- **order_line**(<u>id</u>, order_id → customer_order, sale_unit_id → sale_unit, prep_ticket_id → prep_ticket?, unit_price, note?, status, qty_ordered, qty_sent, qty_prepared, qty_served, qty_cancelled, qty_returned, qty_waived, replaces_id → order_line?, ready_at?, created_at, version)
+- **order_line**(<u>id</u>, order_id → customer_order, sale_unit_id → sale_unit, prep_ticket_id → prep_ticket?, unit_price, note?, status, qty_ordered, qty_sent, qty_prepared, qty_served, qty_cancelled, qty_returned, qty_waived, bottles_returned, replaces_id → order_line?, ready_at?, created_at, version)
 - **cancel_request**(<u>id</u>, order_line_id → order_line, quantity, reason, status, stoppable_qty?, requested_by_id → account, confirmed_by_id → account?, approved_by_id → account?, created_at, resolved_at?)
 - **prep_ticket**(<u>id</u>, order_id → customer_order, station, created_at, print_count); UQ(order_id, station)
-- **invoice**(<u>id</u>, code (UQ), session_id → service_session, status, split_mode, assigned_amount?, issued_at?, discount_amount, discount_reason?, discount_approved_by_id → account?, created_at, version)
+- **invoice**(<u>id</u>, code (UQ), session_id → service_session, status, split_mode, assigned_amount?, issued_at?, discount_amount, discount_reason?, discount_approved_by_id → account?, created_at, version, based_on_line_version)
 - **invoice_line**(<u>invoice_id</u> → invoice, <u>order_line_id</u> → order_line, quantity)
-- **payment**(<u>id</u>, invoice_id → invoice, shift_id → shift, method, amount, allocated_amount, excess_amount, excess_status?, excess_refund_ref?, excess_refund_reason?, tendered_amount?, change_amount?, status, reference (UQ)?, paid_at)
+- **payment**(<u>id</u>, invoice_id → invoice, shift_id → shift, method, amount, allocated_amount, excess_amount, excess_status?, excess_refund_ref?, excess_refund_reason?, tendered_amount?, change_amount?, status, reference (UQ)?, request_key (UQ), paid_at)
 - **tax_rate**(<u>id</u>, tax_group_id → tax_group, rate, valid_from, valid_to?)
 - **shift**(<u>id</u>, staff_id → account, supervisor_id → account, started_at, ended_at?, status)
 - **shift_area**(<u>shift_id</u> → shift, <u>area_id</u> → area, assigned_at)
@@ -148,7 +148,9 @@ Ràng buộc đặt trong CSDL để dữ liệu sai không vào được dù co
 | BR-B06: gửi lại cùng mã không tạo order mới | `customer_order.request_key` duy nhất |
 | BR-B12: mã QR riêng của phiên | `service_session.qr_token` duy nhất |
 | BR-E09 (chốt ở #53): số thực nhận = phần vào hóa đơn + phần chuyển khoản dư; có dư thì phải có trạng thái Chờ hoàn/Đã hoàn; tiền mặt: khách đưa − tiền thối = số thực nhận | CHECK `payment_amount_check` |
-| BR-E12: giao dịch trùng mã bị chặn, một thu ngân thao tác một hóa đơn | `payment.reference` duy nhất; `invoice.version` cho khóa lạc quan |
+| BR-E12: giao dịch trùng mã bị chặn, một thu ngân thao tác một hóa đơn | `payment.reference` duy nhất (mã ngân hàng/POS); `payment.request_key` bắt buộc, duy nhất (mã chống trùng do ứng dụng sinh, gửi lại cùng mã bị chặn); `invoice.version` cho khóa lạc quan |
+| BR-E05: hóa đơn lập trước khi dòng món đổi thì đã cũ | `invoice.based_on_line_version` bắt buộc, so với `service_session.line_version` trong code |
+| BR-E04: số chai trả của dòng két | CHECK `bottles_returned >= 0`; giới hạn trên (số lượng tính tiền × `bottles_per_unit`) và chỉ dòng két mới có chai trả kiểm trong code vì phụ thuộc `sale_unit` |
 | BR-A10: phiên có số khách ≥ 1 | CHECK `guest_count >= 1` (cả `reservation`) |
 | BR-C01 (bản chốt ở #55): phục vụ ≤ chuẩn bị ≤ gọi; phục vụ + hủy ≤ gọi; số gửi không vượt số gọi | CHECK trong `order_line_qty_check`. Không có `qty_prepared <= qty_ordered - qty_cancelled` vì hủy món đã làm không giảm số đã chuẩn bị |
 | BR-C07: hủy không xóa dòng, số hủy không vượt số gọi | CHECK `qty_cancelled <= qty_ordered`; khóa ngoại `RESTRICT` trên chuỗi phiên → order → dòng món → yêu cầu hủy |
@@ -178,4 +180,4 @@ CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn đư�
 1. **Thêm vào mô hình miền** (cập nhật `mo-hinh-mien.puml`): `HandoverAddendum` và `Handover.intendedReceiver`, `note`, `snapshot` theo thiết kế UC-F02; `MenuItem.quickServe`, `active`, `OrderLine.readyAt` theo đặc tả nhóm B; `Reservation.extendedUntil` theo đặc tả nhóm A. Nhờ TV1 thêm `HandoverAddendum` vào bảng ánh xạ thuật ngữ của CLAUDE.md.
 2. **Tên dùng trong code** theo schema: `MenuItem.soldOut`, `Order.requestKey`, enum `PrepStation`.
 3. **Prisma Client** sinh lại sau khi kéo nhánh này (`npx prisma migrate dev` tự sinh). Code hiện có của `auth`, `audit`, `common` không phải sửa.
-4. **Phiên bản dòng món (BR-E05, #52)**: `service_session.line_version` đã có. Cột lưu phiên bản lúc lập tạm tính, hóa đơn đặt ở phía thanh toán, TV4 chốt và thêm bằng migration sau.
+4. **Phiên bản dòng món (BR-E05, #52)**: `service_session.line_version` tăng mỗi lần dòng món đổi; hóa đơn lưu `invoice.based_on_line_version` lúc lập (chốt với TV4). Tạm tính không lưu nên so trực tiếp lúc xem.

@@ -87,7 +87,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 ### Luồng thay thế
 
 - **A1 – Không tìm thấy lượt đặt** (bước 1): hệ thống báo không có kết quả, nhân viên đổi từ khóa hoặc thoát.
-- **A2 – Lượt đặt không còn ở trạng thái Đã đặt** (bước 2): lượt đã Đã nhận khách, Đã hủy hoặc Không đến thì hệ thống chỉ cho xem, không cho sửa hay hủy.
+- **A2 – Lượt đặt không còn ở trạng thái Đã đặt** (bước 2): lượt đã ở trạng thái Đã nhận khách, Đã hủy hoặc Không đến thì hệ thống chỉ cho xem, không cho sửa hay hủy.
 - **A3 – Không đạt kiểm tra** (bước 4): hệ thống đề xuất bàn hoặc giờ khác (BR-A05); nhân viên chọn đề xuất rồi quay lại bước 4, hoặc giữ nguyên lượt đặt cũ.
 - **A4 – Hủy đặt** (bước 3): nhân viên chọn “Hủy đặt”, chọn lý do và xác nhận; hệ thống đổi lượt đặt sang Đã hủy, giải phóng ngay các bàn giữ và không xóa bản ghi (BR-A06). Use case kết thúc.
 - **A5 – Đã quá giờ đến cộng P01** (bước 2): hệ thống chuyển nhân viên sang UC-A03 để xử lý khách đến muộn hoặc không đến.
@@ -121,7 +121,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 
 ### Luồng thay thế
 
-- **A1 – Khách báo sẽ đến muộn** (bước 3): nhân viên chọn “Gia hạn”; hệ thống giữ bàn thêm một khoảng và đặt lại mốc cảnh báo. Chỉ gia hạn được một lần (BR-A07); quá hạn lần hai chỉ còn “Không đến”.
+- **A1 – Khách báo sẽ đến muộn** (bước 3): nhân viên chọn “Gia hạn”; hệ thống giữ bàn thêm một khoảng P01 và đặt lại mốc cảnh báo. Chỉ gia hạn được một lần (BR-A07); quá hạn lần hai chỉ còn “Không đến”.
 - **A2 – Khách đến trong lúc chờ** (bước 3): nhân viên chuyển sang UC-A04 để đón khách đã đặt và mở phiên.
 - **A3 – Khách gọi hủy** (bước 3): nhân viên chuyển sang UC-A02, luồng hủy đặt (A4 của UC-A02), bỏ qua A5.
 - **A4 – Nhân viên chưa xử lý** (bước 1): hệ thống tiếp tục nhắc; bàn vẫn bị giữ cho tới khi nhân viên xác nhận, không tự giải phóng.
@@ -313,7 +313,7 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 
 - **A1 – Còn số phải trả hoặc hóa đơn chưa thanh toán** (bước 2): hệ thống chặn, báo số tiền còn lại, hướng nhân viên về thanh toán (UC-E02). Phiên không đóng khi còn số phải trả > 0 (BR-E16), trừ ngoại lệ A3 khi khách đã bỏ về.
 - **A2 – Khách chưa rời, gọi thêm** (bước 3): nhân viên không xác nhận; khi có món gọi thêm, phiên quay về Đang phục vụ và món mới thuộc hóa đơn mới (BR-B01, BR-E14).
-- **A3 – Khách bỏ về không trả tiền** (bước 2, phiên còn phải trả > 0): đây là ngoại lệ duy nhất cho phép đóng phiên khi còn số phải trả. Nhân viên báo quản ca; quản ca xác nhận bằng PIN (UC-G04) và duyệt, ghi nhận sự cố; hệ thống đóng phiên với khoản thất thu theo BR-E16 và chuyển các bàn sang Chờ dọn.
+- **A3 – Khách bỏ về không trả tiền** (bước 2, phiên còn phải trả > 0): đây là ngoại lệ duy nhất cho phép đóng phiên khi còn số phải trả. Nhân viên báo quản ca; quản ca xác nhận bằng PIN (UC-G04) và duyệt, ghi nhận sự cố; hệ thống đóng phiên với khoản thất thu bằng số còn phải trả, ghi ở phiên; hóa đơn chưa trả xong của phiên chuyển sang Thất thu (BR-E16) và chuyển các bàn sang Chờ dọn.
 - **A4 – Hủy**: nhân viên đóng màn hình, không ghi gì.
 
 ### Yêu cầu đặc biệt
@@ -360,16 +360,16 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 
 ## 10. Điểm cần thống nhất với nhóm
 
-Cập nhật 04/12 theo review của TV1 trên PR #50: điểm 1 đã xong; điểm 2–7 đã thành bình luận trong tab Quy tắc nghiệp vụ của doc gốc, cả nhóm trả lời ở đó. TV2 vẫn viết theo giả định dưới đây cho tới khi nhóm chốt.
+Cập nhật 04/12 theo review của TV1 trên PR #50: điểm 1 đã xong; điểm 2–7 đã thành bình luận trong tab Quy tắc nghiệp vụ của doc gốc, cả nhóm trả lời ở đó. TV2 vẫn viết theo giả định dưới đây cho tới khi nhóm chốt. Cập nhật 07/12: TV1 chốt điểm 2–8, đã đưa vào `docs/02` (BR-A07, BR-G05, BR-D01, BR-D05, BR-D07, BR-E16) và ma trận phân quyền.
 
 1. **Ma trận phân quyền, dòng Dọn bàn và Kết thúc phiên: đã xong.** TV1 thêm dòng “Kết thúc phiên, dọn bàn” (phục vụ, thu ngân, quản ca đều được làm) trong #48; tác nhân UC-F04 và UC-F05 đã sửa cho khớp.
-2. **Gia hạn giữ bàn bao lâu** (BR-A07, chờ nhóm trả lời): giả định thêm một khoảng bằng P01 (20 phút).
-3. **Danh sách lý do** cho hủy đặt bàn, chuyển, ghép, tách bàn (BR-G05, chờ nhóm trả lời): đề xuất khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác.
-4. **Gộp phiên: các bàn của phiên bị gộp** (BR-D05, chờ nhóm trả lời): giả định chuyển sang phiên còn lại (BR-D09).
-5. **Tách phiên** (BR-D07, chờ nhóm trả lời): phiên mới và phiên gốc đều phải còn ít nhất một bàn.
-6. **Chuyển bàn khi phiên đã Đã thanh toán nhưng khách chưa rời** (BR-D01, chờ nhóm trả lời): giả định được phép.
-7. **Phiên mở nhầm, số phải trả bằng 0** (BR-E16, chờ nhóm trả lời): đề xuất cho phép kết thúc phiên khi không có dòng món tính tiền nào.
-8. **UC-G04 «extend» UC-F04** (khách bỏ về, BR-E16): chưa có trong `docs/01` và ma trận chưa có dòng đóng phiên thất thu; TV1 đã đưa lên doc gốc, nhóm chốt thì bổ sung vào đặc tả UC-G04. Biểu đồ use case của nhóm A, D, F đã vẽ sẵn quan hệ này.
+2. **Gia hạn giữ bàn bao lâu** (BR-A07): **đã chốt**, thêm một khoảng bằng P01 (20 phút), một lần.
+3. **Danh sách lý do** cho hủy đặt bàn, chuyển, ghép, tách bàn (BR-G05): **đã chốt**, khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác (chọn "khác" thì phải nhập ghi chú).
+4. **Gộp phiên: các bàn của phiên bị gộp** (BR-D05): **đã chốt**, chuyển sang phiên còn lại (BR-D09).
+5. **Tách phiên** (BR-D07): **đã chốt**, phiên mới và phiên gốc đều phải còn ít nhất một bàn.
+6. **Chuyển bàn khi phiên đã ở trạng thái Đã thanh toán nhưng khách chưa rời** (BR-D01): **đã chốt**, được phép; phiên giữ trạng thái Đã thanh toán.
+7. **Phiên mở nhầm, số phải trả bằng 0** (BR-E16): **đã chốt**, kết thúc phiên bình thường, không cần quản ca duyệt, khi số phải trả = 0 và không còn dòng món chưa xử lý (BR-E01).
+8. **UC-G04 «extend» UC-F04** (khách bỏ về, BR-E16): **đã chốt**. Đã thêm vào `docs/01`, biểu đồ use case tổng thể và ma trận phân quyền (dòng "Đóng phiên thất thu"). UC-F04 A3 là luồng duy nhất đóng phiên thất thu; UC-E02 A9 chuyển sang đây. Khoản thất thu ghi ở phiên (`closeReason` = thất thu, số tiền thất thu); hóa đơn chưa trả xong chuyển sang Thất thu (nhom-eh mục 4 điểm 10).
 
 ## 11. Việc tiếp theo của TV2
 
