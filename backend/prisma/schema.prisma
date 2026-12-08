@@ -344,24 +344,25 @@ model Order {
 
 // Số lượng tính tiền /qtyBillable = qtyServed − qtyReturned − qtyWaived (BR-E03), không lưu.
 model OrderLine {
-  id           Int             @id @default(autoincrement())
-  orderId      Int             @map("order_id")
-  saleUnitId   Int             @map("sale_unit_id")
-  prepTicketId Int?            @map("prep_ticket_id") // chưa gửi thì chưa có phiếu
-  unitPrice    Int             @map("unit_price") // giá chốt lúc gọi (BR-B02, BR-G09)
-  note         String?
-  status       OrderLineStatus @default(NOT_SENT)
-  qtyOrdered   Int             @map("qty_ordered")
-  qtySent      Int             @default(0) @map("qty_sent")
-  qtyPrepared  Int             @default(0) @map("qty_prepared")
-  qtyServed    Int             @default(0) @map("qty_served") // ≤ qtyPrepared (BR-C01)
-  qtyCancelled Int             @default(0) @map("qty_cancelled") // BR-C07: hủy không xóa dòng
-  qtyReturned  Int             @default(0) @map("qty_returned") // trả chai/lon (BR-C08, UC-E01)
-  qtyWaived    Int             @default(0) @map("qty_waived") // miễn tiền (BR-C10)
-  replacesId   Int?            @map("replaces_id") // đổi món, làm lại, mang nhầm (BR-C05)
-  readyAt      DateTime?       @map("ready_at") @db.Timestamptz // lần báo sẵn sàng gần nhất (UC-B04 sắp xếp)
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  version      Int             @default(0) // khóa lạc quan khi nhiều thiết bị cùng sửa (UC-C01 A5)
+  id              Int             @id @default(autoincrement())
+  orderId         Int             @map("order_id")
+  saleUnitId      Int             @map("sale_unit_id")
+  prepTicketId    Int?            @map("prep_ticket_id") // chưa gửi thì chưa có phiếu
+  unitPrice       Int             @map("unit_price") // giá chốt lúc gọi (BR-B02, BR-G09)
+  note            String?
+  status          OrderLineStatus @default(NOT_SENT)
+  qtyOrdered      Int             @map("qty_ordered")
+  qtySent         Int             @default(0) @map("qty_sent")
+  qtyPrepared     Int             @default(0) @map("qty_prepared")
+  qtyServed       Int             @default(0) @map("qty_served") // ≤ qtyPrepared (BR-C01)
+  qtyCancelled    Int             @default(0) @map("qty_cancelled") // BR-C07: hủy không xóa dòng
+  qtyReturned     Int             @default(0) @map("qty_returned") // trả chai/lon (BR-C08, UC-E01)
+  qtyWaived       Int             @default(0) @map("qty_waived") // miễn tiền (BR-C10)
+  bottlesReturned Int             @default(0) @map("bottles_returned") // dòng két: số chai trả lại, trừ theo refundPerBottle (BR-E04); qtyReturned vẫn đếm theo đơn vị bán
+  replacesId      Int?            @map("replaces_id") // đổi món, làm lại, mang nhầm (BR-C05)
+  readyAt         DateTime?       @map("ready_at") @db.Timestamptz // lần báo sẵn sàng gần nhất (UC-B04 sắp xếp)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  version         Int             @default(0) // khóa lạc quan khi nhiều thiết bị cùng sửa (UC-C01 A5)
 
   order          Order           @relation(fields: [orderId], references: [id], onDelete: Restrict) // order nháp xóa dòng trong code
   saleUnit       SaleUnit        @relation(fields: [saleUnitId], references: [id])
@@ -434,6 +435,7 @@ model Invoice {
   discountApprovedById Int?          @map("discount_approved_by_id") // vượt P05 (BR-E13)
   createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz
   version              Int           @default(0) // khóa lạc quan (BR-E12)
+  basedOnLineVersion   Int           @map("based_on_line_version") // lineVersion của phiên lúc lập hóa đơn; khác ServiceSession.lineVersion thì hóa đơn đã cũ (BR-E05)
 
   session            ServiceSession @relation(fields: [sessionId], references: [id])
   discountApprovedBy Account?       @relation("InvoiceDiscountApprovedBy", fields: [discountApprovedById], references: [id], onDelete: Restrict)
@@ -473,6 +475,7 @@ model Payment {
   changeAmount       Int?          @map("change_amount") // tiền thối
   status             PaymentStatus @default(PENDING)
   reference          String?       @unique // mã giao dịch; trùng mã bị chặn (BR-E12)
+  requestKey         String        @unique @map("request_key") // mã chống trùng do client sinh mỗi lần ghi giao dịch, gửi lại cùng mã thì bị chặn (BR-E12)
   paidAt             DateTime      @default(now()) @map("paid_at") @db.Timestamptz
 
   invoice Invoice @relation(fields: [invoiceId], references: [id])

@@ -1,5 +1,5 @@
 @startuml luoc-do-quan-he
-' Lược đồ quan hệ dạng hình (việc 8, issue #15): bảng, cột, PK/FK – sinh từ backend/prisma/migrations, khớp schema.prisma. ERD ký hiệu Chen ở docs/uml/erd/.
+' Lược đồ quan hệ dạng hình (việc 8, issue #15): bảng, cột, PK/FK – sinh từ backend/prisma/migrations, khớp schema.prisma. ERD ký hiệu Chen: docs/uml/erd.svg.
 ' Ký hiệu, ràng buộc và ánh xạ lớp → bảng: docs/05-co-so-du-lieu.md.
 !include mau-dang-nhap/style.iuml
 hide circle
@@ -159,6 +159,7 @@ package "Phiên & order (session)" as pkg_session {
       ready_at : TIMESTAMPTZ
     * created_at : TIMESTAMPTZ
     * version : INT
+    * bottles_returned : INT
   }
   entity "cancel_request" as cancel_request {
     * id : SERIAL <<PK>>
@@ -200,6 +201,7 @@ package "Thanh toán (payment)" as pkg_payment {
       discount_approved_by_id : INT <<FK → account>>
     * created_at : TIMESTAMPTZ
     * version : INT
+    * based_on_line_version : INT
   }
   entity "invoice_line" as invoice_line {
     * invoice_id : INT <<PK, FK>>
@@ -224,6 +226,7 @@ package "Thanh toán (payment)" as pkg_payment {
     * status : PaymentStatus
       reference : TEXT <<UQ>>
     * paid_at : TIMESTAMPTZ
+    * request_key : TEXT <<UQ>>
   }
   entity "tax_rate" as tax_rate {
     * id : SERIAL <<PK>>
