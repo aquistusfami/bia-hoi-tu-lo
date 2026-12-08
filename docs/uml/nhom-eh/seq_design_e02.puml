@@ -25,7 +25,8 @@ group tx = prisma.$transaction
   note right of SS : khóa hàng phiên (FOR UPDATE);\nstatus ≠ AWAITING_PAYMENT → 409
   IS -> IR : 5: findOpenBySession(sessionId, tx)
   IR --> IS : Invoice | null
-  opt chưa có, hoặc basedOnLineVersion ≠ lineVersion và chưa có giao dịch thành công (BR-E05)
+  note right of IR : hóa đơn Trả một phần + dòng món đổi: giữ nguyên hóa đơn đó,\nlập hóa đơn mới cho dòng chưa thuộc hóa đơn nào (BR-B01, #67)
+  opt chưa có hóa đơn chưa trả xong; hoặc basedOnLineVersion ≠ lineVersion và chưa có giao dịch thành công (BR-E05); hoặc hóa đơn Trả một phần mà dòng món đổi (BR-B01)
     IS -> CS : 6: getSaleUnits(saleUnitIds)
     CS --> IS : SaleUnitInfo[]
     IS -> BC : 7: billLines(lines, units)
@@ -45,7 +46,7 @@ F --> TN : 14: hiện hóa đơn, còn phải trả
 
 == Ghi giao dịch tiền mặt (bước 3–9) ==
 TN -> F : 15: chọn tiền mặt, nhập tiền khách đưa
-F -> F : 16: tendered ≥ remaining? tính tiền thối (A3)
+F -> F : 16: tendered < remaining? hỏi ghi một phần (A3);\nchange = max(0, tendered − remaining)
 F -> C : 17: POST /api/invoices/{id}/payments\n{method: CASH, tendered, invoiceVersion, requestKey}
 C -> PS : 18: record(user, invoiceId, input)
 PS -> PR : 19: findByRequestKey(requestKey)
@@ -62,13 +63,13 @@ else mã mới
     note right of IR : UPDATE ... SET version = version + 1\nWHERE id = ? AND version = ? AND status ≠ PAID\nfalse → 409 INVOICE_CHANGED (A6, BR-E12)
     PS -> SS : 23: getForBilling(sessionId, tx)
     SS --> PS : BillingSnapshot
-    note right of SS : lineVersion ≠ basedOnLineVersion\n→ 409 LINES_CHANGED (A7, BR-E05)
+    note right of SS : lineVersion ≠ basedOnLineVersion và hóa đơn chưa có giao dịch\nthành công → 409 LINES_CHANGED (A7, BR-E05); đã có thì thu tiếp (BR-B01)
     PS -> PR : 24: sumAllocated(invoiceId, tx)
     PR --> PS : paid
-    PS -> PS : 25: remaining = amountDue − paid;\nchange = tendered − remaining
-    PS -> PR : 26: create({method: CASH, status: SUCCEEDED, amount: remaining,\nallocatedAmount: remaining, tenderedAmount, changeAmount,\nshiftId, requestKey, paidAt: clock.now()}, tx)
-    PS -> BC : 27: statusFor(paid + remaining, amountDue)
-    BC --> PS : PAID
+    PS -> PS : 25: remaining = amountDue − paid;\nallocated = min(tendered, remaining);\nchange = max(0, tendered − remaining)
+    PS -> PR : 26: create({method: CASH, status: SUCCEEDED, amount: allocated,\nallocatedAmount: allocated, tenderedAmount, changeAmount,\nshiftId, requestKey, paidAt: clock.now()}, tx)
+    PS -> BC : 27: statusFor(paid + allocated, amountDue)
+    BC --> PS : PAID (thiếu: PARTIALLY_PAID, bỏ qua 28–34)
     PS -> IR : 28: setStatus(invoiceId, PAID, issuedAt = clock.now(), tx)
     PS -> IS : 29: billedLines(invoice, snapshot)
     IS --> PS : BilledLine[]

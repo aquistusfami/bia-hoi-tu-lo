@@ -12,7 +12,7 @@ state "Thành công (SUCCEEDED)" as ThanhCong {
   ChoHoan --> DaHoan : quản ca đánh dấu đã hoàn ngoài hệ thống\n(mã tham chiếu, lý do) / ghi nhật ký
 }
 
-[*] --> ThanhCong : record() [CASH, CARD]\n/ allocated = còn phải trả, tiền thối
+[*] --> ThanhCong : record() [CASH, CARD]\n/ allocated = amount = min(khách đưa, còn phải trả),\ntiền thối = max(0, khách đưa − còn phải trả) (BR-E08, BR-E09)
 [*] --> ChoXacNhan : record() [BANK_TRANSFER]\n/ allocated = 0, sinh nội dung QR = invoice.code
 ChoXacNhan --> ChoXacNhan : quá P08 / báo quản ca (A1.4)
 ChoXacNhan --> ThanhCong : confirmTransfer(received)\n/ allocate(received, còn phải trả) (BR-E11)

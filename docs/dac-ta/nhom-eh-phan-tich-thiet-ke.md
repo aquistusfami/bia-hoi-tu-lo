@@ -96,7 +96,7 @@ Ghi giao dịch, ghi phần phân bổ, chuyển trạng thái hóa đơn và ph
 
 1. **Tạm tính:** phiếu ghi `lineVersion` lúc lập (UC-E01 thông báo 25–26). Màn hình so với `lineVersion` hiện tại của phiên; khác thì đánh dấu phiếu "hết hiệu lực" (UC-E01 A7, A8). Không cần lưu phiếu (mục 4, điểm 1 của `nhom-eh.md`).
 2. **Lập hóa đơn:** khi tính số phải trả, hóa đơn ghi `basedOnLineVersion` * = `lineVersion` đang dùng (UC-E02 thông báo 8).
-3. **Trước khi thu:** trong cùng giao dịch CSDL ghi thanh toán, PaymentController đọc phiên với khóa ghi và so `lineVersion` với `basedOnLineVersion` (thông báo 16; chuyển khoản: A1 thông báo 4 khi tạo, 12 khi xác nhận). Khác nhau thì không tạo giao dịch, tính lại dòng hóa đơn và số phải trả (tăng `Invoice.version`), PaymentForm hiện số mới để thu ngân xác nhận lại (UC-E02 A7).
+3. **Trước khi thu:** trong cùng giao dịch CSDL ghi thanh toán, PaymentController đọc phiên với khóa ghi và so `lineVersion` với `basedOnLineVersion` (thông báo 16; chuyển khoản: A1 thông báo 4 khi tạo, 12 khi xác nhận). Khác nhau và hóa đơn chưa có giao dịch thành công thì không tạo giao dịch, tính lại dòng hóa đơn và số phải trả (tăng `Invoice.version`), PaymentForm hiện số mới để thu ngân xác nhận lại (UC-E02 A7). Hóa đơn đã có giao dịch thành công (Trả một phần) thì giữ nguyên dòng món và thu tiếp số còn phải trả; các dòng mới vào một hóa đơn mới (BR-B01, TV1 chốt ở #67; xem 7.1 thông báo 4–10).
 4. Module Phiên & order tăng `lineVersion` trong cùng giao dịch CSDL với thay đổi dòng món; module Thanh toán chỉ đọc qua service của module Phiên & order.
 
 \* `ServiceSession.lineVersion` đã có trong schema (`service_session.line_version`, #56), chỉ mô hình miền chưa có. `Invoice.basedOnLineVersion` và `Payment.requestKey` (mục 4, điểm 1 và 8 của `nhom-eh.md`) đã thêm, đều bắt buộc (#59, migration `20261206170000_invoice_payment_keys`); code thanh toán phải ghi `basedOnLineVersion` khi lập hoặc tính lại hóa đơn và `requestKey` khi tạo giao dịch. `requestKey` là mã chống trùng yêu cầu ghi giao dịch do PaymentForm sinh (unique, gửi lại cùng mã không tạo giao dịch thứ hai); khác `Payment.reference` là mã tham chiếu giao dịch ngân hàng của chuyển khoản. `ReturnRequest` cũng là đề xuất (5.1), chưa phải thay đổi mô hình đã chốt.
@@ -167,7 +167,7 @@ Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src
 | Persistency, tính nguyên tử | Repository; một giao dịch CSDL ở ranh giới use case (`record`, `confirmTransfer`, `openForSession`), truyền `tx` xuống repository và service khác | `prisma.$transaction(async (tx) => …)`; kiểu `DbTx` trong `prisma.service.ts` |
 | Concurrency – hai thu ngân (BR-E12) | Khóa lạc quan: mọi lần ghi hóa đơn kèm phiên bản client đang xem | `claimVersion`: `UPDATE invoice SET version = version + 1 WHERE id = ? AND version = ? AND status <> 'PAID'` (Prisma `updateMany`, `count = 0` → 409 `INVOICE_CHANGED`) |
 | Concurrency – gửi trùng (BR-E12) | Mã chống trùng do `PaymentPage` sinh mỗi lần ghi (UUID); gửi lại cùng mã thì trả giao dịch đã có | `findByRequestKey` trước giao dịch; hai yêu cầu đồng thời thì ràng buộc `UNIQUE(request_key)` chặn, bắt lỗi Prisma `P2002` rồi đọc lại và trả kết quả cũ |
-| Concurrency – dòng món đổi (BR-E05) | So `lineVersion` của phiên với `basedOnLineVersion` của hóa đơn trong cùng giao dịch, phiên bị khóa ghi | Khác nhau và chưa có giao dịch thành công: tính lại; ngược lại 409 `LINES_CHANGED` |
+| Concurrency – dòng món đổi (BR-E05) | So `lineVersion` của phiên với `basedOnLineVersion` của hóa đơn trong cùng giao dịch, phiên bị khóa ghi | Khác nhau: hóa đơn chưa có giao dịch thành công thì 409 `LINES_CHANGED` khi thu, tính lại khi mở; đã có giao dịch thành công thì hóa đơn giữ nguyên, các dòng chưa thuộc hóa đơn nào vào hóa đơn mới (BR-B01) |
 | Tính tiền, thuế | Hàm thuần `BillingCalculator`, số nguyên đồng; thuế suất lấy theo `issuedAt` | Unit test Vitest theo V1–V8 (`billing-calculator.spec.ts`); `rate` kiểu `Decimal` đổi sang phép nhân số nguyên, làm tròn một lần |
 | Security (BR-G01, BR-G08) | Policy theo vai trò ở backend; không lưu số thẻ, số tài khoản | `@Can(PaymentPolicy, 'collect')`; `Payment` chỉ có `reference` |
 | Thời gian (BR-G10) | Giờ máy chủ được tiêm | `ClockService.now()` cho `paidAt`, `issuedAt`, mốc P08 |
@@ -185,12 +185,12 @@ Biểu đồ: [`uml/nhom-eh/seq_design_e02.puml`](../uml/nhom-eh/seq_design_e02.
 
 | Thông báo | Xử lý, quy tắc |
 | --- | --- |
-| 4–10 | Mở hóa đơn: khóa phiên, phiên phải ở Chờ thanh toán (BR-E01). Chưa có hóa đơn Mở, hoặc có nhưng `basedOnLineVersion` cũ và chưa có giao dịch thành công thì lập lại dòng hóa đơn từ các dòng có thành tiền > 0, ghi `basedOnLineVersion` (BR-E05) |
+| 4–10 | Mở hóa đơn: khóa phiên, phiên phải ở Chờ thanh toán (BR-E01). Ba trường hợp:<br>• Chưa có hóa đơn chưa trả xong: lập hóa đơn từ các dòng có thành tiền > 0, ghi `basedOnLineVersion` (BR-E05).<br>• Có hóa đơn Mở, `basedOnLineVersion` cũ, chưa có giao dịch thành công: lập lại dòng hóa đơn và số phải trả, ghi `basedOnLineVersion` mới (BR-E05).<br>• Có hóa đơn Trả một phần (đã có giao dịch thành công) mà dòng món đổi: hóa đơn đó giữ nguyên dòng món, thu tiếp số còn phải trả; lập **hóa đơn mới** cho các dòng (phần số lượng) chưa thuộc hóa đơn nào, không trả 409 `LINES_CHANGED` (BR-B01, BR-E07, BR-E08; TV1 chốt ở #67). `InvoiceView` trả cả hai hóa đơn. |
 | 19–20 | A6, gửi lại cùng mã: trả kết quả lần trước, không ghi gì |
 | 21 | Không có ca mở: `CurrentShift.require` ném 403 "Bạn chưa nhận ca", cả khối hoàn tác (BR-F01) |
 | 22 | Khóa lạc quan: phiên bản khác: 409 `INVOICE_CHANGED`, `PaymentPage` tải lại hóa đơn (A6, BR-E12) |
-| 23 | Dòng món đổi sau khi lập hóa đơn: 409 `LINES_CHANGED`, tải lại số mới (A7, BR-E05) |
-| 25–26 | Tiền mặt: `amount = allocatedAmount = còn phải trả`, `changeAmount = tenderedAmount − amount`, khớp CHECK `payment_amount_check` (BR-E09) |
+| 23 | Dòng món đổi sau khi lập hóa đơn mà hóa đơn chưa có giao dịch thành công: 409 `LINES_CHANGED`, tải lại số mới (A7, BR-E05). Hóa đơn đã có giao dịch thành công: không kiểm `lineVersion`, thu tiếp theo dòng món đã chốt của hóa đơn (BR-B01, #67) |
+| 25–26 | Tiền mặt, thẻ: `allocatedAmount = amount = min(tenderedAmount, còn phải trả)`, `changeAmount = max(0, tenderedAmount − còn phải trả)`, `excessAmount = 0`; khách đưa ít hơn còn phải trả thì ghi như một phần (A3, BR-E08, BR-E09). Khớp CHECK `payment_amount_check` (`tendered − change = amount`, `allocated + excess = amount`) |
 | 27–32 | Đủ tiền: hóa đơn Đã thanh toán, `issuedAt = now`, chốt thuế từng nhóm theo thuế suất tại `issuedAt` (BR-H02, BR-H03) |
 | 33–34 | Mọi hóa đơn của phiên đã thanh toán thì phiên sang Đã thanh toán (BR-E14) |
 
@@ -225,13 +225,17 @@ Biểu đồ: [`uml/nhom-eh/state_invoice.puml`](../uml/nhom-eh/state_invoice.pu
 | Mở | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E08, BR-E09 |
 | Mở, Trả một phần | Giao dịch thành công | Σ phân bổ = số phải trả | `issuedAt = now`, chốt thuế từng nhóm | Đã thanh toán | BR-E09, BR-H02, BR-H03 |
 | Trả một phần | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E09 |
+| Trả một phần | Dòng món đổi (khách gọi thêm) | Đã có giao dịch thành công | Giữ nguyên dòng món, thu tiếp số còn phải trả; lập hóa đơn mới (Mở) cho các dòng chưa thuộc hóa đơn nào, không trả 409 | Trả một phần | BR-B01, BR-E08 (#67) |
+| Mở, Trả một phần | Đóng phiên thất thu (khách bỏ về) | Quản ca duyệt bằng PIN | Số còn phải trả thành khoản thất thu ghi ở phiên; ghi nhật ký | Thất thu (`WRITTEN_OFF`) * | BR-E16, BR-G04 |
 | Đã thanh toán | (mọi thao tác sửa) | Bị chặn | Gọi thêm thì lập hóa đơn mới | Đã thanh toán | BR-E15, BR-B01 |
+
+\* Chờ TV5 thêm `WRITTEN_OFF` vào enum `InvoiceStatus` (schema hiện chỉ có `OPEN`, `PARTIALLY_PAID`, `PAID`). Thất thu là trạng thái cuối, không nhận giao dịch mới; chốt ở #63 (BR-E16).
 
 ### 8.3 Biểu đồ trạng thái Giao dịch thanh toán
 
 Biểu đồ: [`uml/nhom-eh/state_payment.puml`](../uml/nhom-eh/state_payment.puml)
 
-Tiền mặt, thẻ vào thẳng Thành công; chuyển khoản qua Chờ xác nhận (BR-E11). Phần dư là trạng thái con của Thành công: Không dư, Chờ hoàn, Đã hoàn (`ExcessStatus`, BR-E09).
+Tiền mặt, thẻ vào thẳng Thành công với phần phân bổ `min(khách đưa, còn phải trả)` và tiền thối `max(0, khách đưa − còn phải trả)`, nên thu được một phần (BR-E08, BR-E09); chuyển khoản qua Chờ xác nhận (BR-E11). Phần dư là trạng thái con của Thành công: Không dư, Chờ hoàn, Đã hoàn (`ExcessStatus`, BR-E09).
 
 ### 8.4 Ánh xạ CSDL
 
