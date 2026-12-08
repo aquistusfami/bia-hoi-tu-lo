@@ -250,7 +250,7 @@ UC-G03 trên biểu đồ tổng thể là "Quản lý danh mục và tham số"
 
 1. Quản ca mở "Thuế suất". Hệ thống hiện từng **nhóm thuế** với các **thuế suất**: mức, ngày bắt đầu, ngày kết thúc (nếu có), mức đang áp dụng hôm nay.
 2. Quản ca chọn nhóm thuế, chọn "Thêm thuế suất", nhập mức (%), ngày bắt đầu hiệu lực, ngày kết thúc (tùy chọn) và lý do (ví dụ: "Đồ ăn, đồ uống không cồn: 10% từ 01/01/2027").
-3. Hệ thống kiểm tra dữ liệu cơ bản: mức trong khoảng 0–100%; ngày bắt đầu không sớm hơn hôm nay; ngày kết thúc (nếu có) không sớm hơn ngày bắt đầu.
+3. Hệ thống kiểm tra dữ liệu cơ bản: mức trong khoảng 0–100%; ngày bắt đầu từ ngày mai trở đi (thuế suất tính theo ngày, nên mức bắt đầu hôm nay sẽ áp ngược vào hóa đơn đã thanh toán trong ngày, BR-H13); ngày kết thúc (nếu có) không sớm hơn ngày bắt đầu.
 4. Hệ thống lập **bảng hiệu lực dự kiến** của nhóm (chưa lưu):
     - Mức đang bao trùm ngày bắt đầu mới (bắt đầu trước ngày đó, chưa có ngày kết thúc hoặc kết thúc từ ngày đó trở đi) được đặt ngày kết thúc dự kiến = ngày bắt đầu mới - 1 ngày.
     - Nếu mức mới có ngày kết thúc mà mức bị thay vốn còn hiệu lực sau ngày đó, hệ thống thêm một mức nối tiếp cùng thuế suất cũ, từ ngày kết thúc mới + 1 ngày đến ngày kết thúc cũ (hoặc không có ngày kết thúc), để nhóm không bị hở thuế suất khi mức mới hết hạn.

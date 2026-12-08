@@ -66,7 +66,6 @@ package "payment (NestJS)" as payment {
     + claimVersion(id : number, expected : number, tx : DbTx) : Promise<boolean>
     + bumpVersion(id : number, tx : DbTx) : Promise<void>
     + setStatus(id : number, status : InvoiceStatus, issuedAt : Date | null, tx : DbTx) : Promise<void>
-    + saveTaxes(id : number, taxes : TaxLine[], tx : DbTx) : Promise<void>
     + allPaidForSession(sessionId : number, tx : DbTx) : Promise<boolean>
   }
   class PaymentRepository {
@@ -119,13 +118,6 @@ package "payment (NestJS)" as payment {
     rate : Decimal
     validFrom : Date
     validTo : Date | null
-  }
-  class InvoiceTax <<entity>> <<đề xuất>> {
-    invoiceId : number
-    taxGroupId : number
-    rate : Decimal
-    taxableAmount : number
-    taxAmount : number
   }
   class BillingSnapshot <<value>> {
     status : SessionStatus
@@ -210,12 +202,10 @@ PaymentService --> ParamService
 PaymentService --> RealtimeGateway
 InvoiceRepository ..> Invoice
 InvoiceRepository ..> InvoiceLine
-InvoiceRepository ..> InvoiceTax
 PaymentRepository ..> Payment
 TaxRateRepository ..> TaxRate
 Invoice "1" *-- "*" InvoiceLine
 Invoice "1" *-- "*" Payment
-Invoice "1" *-- "*" InvoiceTax
 BillingSnapshot "1" *-- "*" BillableLine
 BillingCalculator ..> BilledLine : <<create>>
 BillingCalculator ..> Allocation : <<create>>
