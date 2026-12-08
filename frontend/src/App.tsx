@@ -50,12 +50,70 @@ function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
   )
 }
 
+interface Shift { id: number; startedAt: string; areas: { areaId: number }[] }
+interface AreaState { id: number; name: string; holder: { status: 'OPEN' | 'HANDED_OVER'; staffName: string } | null }
+
+// UC-F01: nhận ca, nhận khu vực. Chưa có ca mở thì chưa vào màn hình làm việc (BR-F01).
+function ReceiveShift({ user, onReceived }: { user: User; onReceived: (s: Shift) => void }) {
+  const takesAreas = user.role === 'PHUC_VU' || user.role === 'QUAN_CA' // A1
+  const [areas, setAreas] = useState<AreaState[]>([])
+  const [picked, setPicked] = useState<number[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (takesAreas) api<AreaState[]>('/shifts/areas').then(setAreas).catch((e) => setError(e.message))
+  }, [takesAreas])
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const r = await api<{ shift: Shift }>('/shifts', { method: 'POST', body: JSON.stringify({ areaIds: picked }) })
+      onReceived(r.shift)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h1>Nhận ca</h1>
+      {takesAreas && areas.map((a) => (
+        <label key={a.id}>
+          <input
+            type="checkbox"
+            disabled={a.holder?.status === 'OPEN'} // A4
+            checked={picked.includes(a.id)}
+            onChange={(e) => setPicked(e.target.checked ? [...picked, a.id] : picked.filter((id) => id !== a.id))}
+          />
+          {' '}{a.name}
+          {a.holder && ` (${a.holder.status === 'OPEN' ? `đang do ${a.holder.staffName} phụ trách` : 'chờ bàn giao'})`}
+        </label>
+      ))}
+      {error && <p className="error" role="alert">{error}</p>}
+      <button disabled={busy}>{busy ? 'Đang nhận ca…' : 'Xác nhận nhận ca'}</button>
+    </form>
+  )
+}
+
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const [shift, setShift] = useState<Shift | null | undefined>(undefined)
+
+  useEffect(() => {
+    api<{ shift: Shift | null }>('/shifts/current').then((r) => setShift(r.shift)).catch(() => setShift(null))
+  }, [])
+
+  if (shift === undefined) return null
+  if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
   return (
     <div className="card">
       <h1>{roleName[user.role]}</h1>
-      <p>Xin chào {user.fullName}.</p>
+      <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}.</p>
       <button onClick={onLogout}>Đăng xuất</button>
     </div>
   )

@@ -1,0 +1,82 @@
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
+import { AuditService } from '../audit/audit.service.js';
+import type { AuthUser } from '../auth/auth-user.js';
+import { ClockService } from '../common/clock.service.js';
+import { PrismaService } from '../common/prisma.service.js';
+import { SessionService } from '../session/session.service.js';
+import { ShiftRepository } from './shift.repository.js';
+
+// UC-F01 A1: chỉ phục vụ và quản ca nhận khu vực.
+const takesAreas = (user: AuthUser) => user.role === 'PHUC_VU' || user.role === 'QUAN_CA';
+
+@Injectable()
+export class ShiftService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly shifts: ShiftRepository,
+    private readonly sessions: SessionService,
+    private readonly clock: ClockService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // Module khác gọi để kiểm BR-F01 và lấy shiftId (ví dụ payment.shift_id). null = chưa nhận ca.
+  getCurrentShift(staffId: number) {
+    return this.shifts.findOpenByStaff(staffId);
+  }
+
+  listAreas() {
+    return this.shifts.listAreas();
+  }
+
+  // UC-F01 bước 1–9.
+  async receive(user: AuthUser, areaIds: number[], device?: string) {
+    const existing = await this.shifts.findOpenByStaff(user.id);
+    if (existing) return { shift: existing, created: false }; // A5
+
+    const ids = [...new Set(areaIds)];
+    if (ids.length && !takesAreas(user)) throw new BadRequestException('Vai trò này không nhận khu vực'); // A1
+
+    // BR-F01: mỗi ca có một quản ca chịu trách nhiệm; quản ca tự chịu trách nhiệm ca mình (A2).
+    const supervisorId = user.role === 'QUAN_CA' ? user.id : (await this.shifts.findOpenSupervisorShift())?.staffId;
+    if (!supervisorId) throw new ConflictException('Chưa có quản ca nhận ca'); // A3
+
+    try {
+      const shift = await this.prisma.$transaction(async (tx) => {
+        if ((await this.shifts.lockAreas(ids, tx)) !== ids.length) throw new BadRequestException('Khu vực không tồn tại');
+
+        const handoverIds: number[] = [];
+        for (const area of await this.shifts.listAreas(ids, tx)) {
+          const h = area.holder;
+          if (!h) continue;
+          if (h.status === 'OPEN') throw new ConflictException(`Khu vực ${area.name} đang do ${h.staffName} phụ trách`); // A4
+          if (h.intendedReceiverId && h.intendedReceiverId !== user.id)
+            throw new ConflictException(`Khu vực ${area.name} đang chờ bàn giao cho người khác`);
+          handoverIds.push(h.handoverId!);
+        }
+
+        const now = this.clock.now(); // BR-G10
+        const shift = await this.shifts.create({ staffId: user.id, supervisorId, startedAt: now, areaIds: ids }, tx);
+        // Bước 8, BR-F05: ghi ca nhận và thời điểm xác nhận vào biên bản chờ nhận.
+        const uniqueHandovers = [...new Set(handoverIds)];
+        if ((await this.shifts.confirmHandovers(uniqueHandovers, shift.id, now, tx)) !== uniqueHandovers.length)
+          throw new ConflictException('Biên bản bàn giao vừa được người khác nhận');
+        // Bước 9, BR-F02.
+        const sessions = await this.sessions.transferAssignedStaff(ids, user.id, tx);
+        await this.audit.record(
+          { action: 'SHIFT_RECEIVED', actorId: user.id, device, target: `shift:${shift.id}`, after: { areaIds: ids, handoverIds: uniqueHandovers, sessions } },
+          tx,
+        );
+        return shift;
+      });
+      return { shift, created: true };
+    } catch (e) {
+      // Hai yêu cầu nhận ca cùng lúc của một người: chỉ mục duy nhất shift_open_staff_key cho một ca thắng (A5).
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const shift = await this.shifts.findOpenByStaff(user.id);
+        if (shift) return { shift, created: false };
+      }
+      throw e;
+    }
+  }
+}
