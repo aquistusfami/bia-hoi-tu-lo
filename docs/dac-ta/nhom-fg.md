@@ -10,7 +10,7 @@ Người phụ trách: TV1 · Việc 5 (issue #5) · Theo mục 1 của [`04-mau
 | UC-F03 | Chốt ca thu ngân, đối soát tiền | Thu ngân, quản ca duyệt | NV30 | Nên có |
 | UC-G02 | Quản lý tài khoản, vai trò | Quản ca (quản lý) | – | Bắt buộc |
 | UC-G03 | Quản lý tham số P (phần của TV1) | Quản ca (quản lý) | – | Bắt buộc |
-| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV17, NV28–NV30 | Bắt buộc |
+| UC-G04 | Phê duyệt bằng PIN quản ca | Quản ca | NV10, NV11, NV15, NV17, NV28–NV30 | Bắt buộc |
 | UC-G05 | Xem nhật ký thao tác | Quản ca | – | Bắt buộc |
 
 Biểu đồ: [`uml/nhom-fg/usecase.puml`](../uml/nhom-fg/usecase.puml) (use case), [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-nhan-ca.puml) (UC-F01), [`activity-ban-giao.puml`](../uml/nhom-fg/activity-ban-giao.puml) (UC-F02). Tài liệu phân tích và thiết kế UC-F02 (việc 6–7, issue #10 và #17): [`nhom-fg-phan-tich-thiet-ke.md`](nhom-fg-phan-tich-thiet-ke.md).
