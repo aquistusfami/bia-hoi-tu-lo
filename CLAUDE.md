@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Bia hơi Tự Lo – Hệ thống quản lý phục vụ bàn nhà hàng bia hơi
 
 Bài tập lớn môn Phân tích & Thiết kế hệ thống hướng đối tượng, nhóm 5 người.

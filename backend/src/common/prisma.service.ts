@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma/client.js';
+import { type Prisma, PrismaClient } from '../generated/prisma/client.js';
 
 // Một PrismaClient cho cả ứng dụng (mỗi client một pool kết nối).
 // Mỗi module chỉ đọc/ghi bảng của mình qua repository riêng.
@@ -14,3 +14,6 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     await this.$disconnect();
   }
 }
+
+// Giao dịch mở ở ranh giới use case, truyền xuống repository/service khác để ghi chung một giao dịch.
+export type DbTx = Prisma.TransactionClient;
