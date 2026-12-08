@@ -8,7 +8,7 @@ control ":InvoiceService" as IS
 control ":PaymentService" as PS
 participant ":SessionService" as SS <<session>>
 participant ":CatalogService" as CS <<catalog>>
-participant ":ShiftService" as SH <<shift>>
+participant ":CurrentShift" as SH <<common>>
 participant ":BillingCalculator" as BC
 participant ":InvoiceRepository" as IR
 participant ":PaymentRepository" as PR
@@ -54,9 +54,10 @@ alt đã có giao dịch với mã này (A6: bấm hai lần, mất mạng)
   PS --> C : 20: PaymentResult của lần trước, không ghi gì
 else mã mới
   group tx = prisma.$transaction
-    PS -> SH : 21: getCurrentShift(user.id, tx)
-    SH --> PS : Shift | null
-    note right of SH : null → 409 SHIFT_REQUIRED (BR-F01)
+    PS -> SH : 21: require(user.id, tx)
+    SH --> PS : OpenShift {id, staffId, supervisorId}
+    note right of SH : chưa nhận ca → 403 "Bạn chưa nhận ca" (BR-F01)
+shiftId = OpenShift.id (BR-F06)
     PS -> IR : 22: claimVersion(invoiceId, invoiceVersion, tx)
     IR --> PS : boolean
     note right of IR : UPDATE ... SET version = version + 1\nWHERE id = ? AND version = ? AND status ≠ PAID\nfalse → 409 INVOICE_CHANGED (A6, BR-E12)

@@ -7,7 +7,7 @@ control ":PaymentController" as C
 control ":PaymentService" as PS
 control ":InvoiceService" as IS
 participant ":SessionService" as SS <<session>>
-participant ":ShiftService" as SH <<shift>>
+participant ":CurrentShift" as SH <<common>>
 participant ":BillingCalculator" as BC
 participant ":InvoiceRepository" as IR
 participant ":PaymentRepository" as PR
@@ -21,7 +21,7 @@ F -> C : 2: POST /api/invoices/{id}/payments\n{method: BANK_TRANSFER, amount, in
 C -> PS : 3: record(user, invoiceId, input)
 note right of PS : mã chống trùng, ca, phiên bản hóa đơn,\nphiên bản dòng món: như 19–23 luồng chính
 group tx = prisma.$transaction
-  PS -> SH : 4: getCurrentShift(user.id, tx)
+  PS -> SH : 4: require(user.id, tx)
   PS -> IR : 5: claimVersion(invoiceId, invoiceVersion, tx)
   PS -> SS : 6: getForBilling(sessionId, tx)
   PS -> PR : 7: create({method: BANK_TRANSFER, status: PENDING, amount,\nallocatedAmount: 0, shiftId, requestKey, paidAt: clock.now()}, tx)

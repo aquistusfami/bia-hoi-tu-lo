@@ -169,8 +169,8 @@ package "module khác (gọi qua service export)" as other {
   class CatalogService <<catalog>> {
     + getSaleUnits(ids : number[]) : Promise<SaleUnitInfo[]>
   }
-  class ShiftService <<shift>> {
-    + getCurrentShift(staffId, tx?) : Promise<Shift | null>
+  abstract class CurrentShift <<common>> {
+    + {abstract} require(staffId : number, tx? : DbTx) : Promise<OpenShift>
   }
   class AuditService <<audit>> {
     + record(entry : AuditEntry, tx? : DbTx) : Promise<void>
@@ -202,7 +202,7 @@ TaxRateService --> TaxRateRepository
 InvoiceService --> SessionService
 InvoiceService --> CatalogService
 PaymentService --> SessionService
-PaymentService --> ShiftService
+PaymentService --> CurrentShift
 PaymentService --> AuditService
 InvoiceService --> AuditService
 PaymentService --> ClockService
@@ -226,6 +226,11 @@ note bottom of BillingCalculator
 end note
 note bottom of SessionService
   getForBilling, markPaid, getSaleUnits: hợp đồng dự kiến,
-  cần TV2/TV3 thêm. getCurrentShift(…, tx?): đề xuất ở #22.
+  cần TV2/TV3 thêm.
+end note
+note bottom of CurrentShift
+  common/current-shift.ts (#64). ShiftModule (@Global) cung cấp
+  CurrentShiftProvider; payment inject thẳng, không import ShiftModule,
+  nên không có vòng payment ↔ shift. Chưa nhận ca: 403 (BR-F01).
 end note
 @enduml

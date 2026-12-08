@@ -101,13 +101,13 @@ Ghi giao dịch, ghi phần phân bổ, chuyển trạng thái hóa đơn và ph
 
 \* `ServiceSession.lineVersion` đã có trong schema (`service_session.line_version`, #56), chỉ mô hình miền chưa có. `Invoice.basedOnLineVersion` và `Payment.requestKey` (mục 4, điểm 1 và 8 của `nhom-eh.md`) đã thêm, đều bắt buộc (#59, migration `20261206170000_invoice_payment_keys`); code thanh toán phải ghi `basedOnLineVersion` khi lập hoặc tính lại hóa đơn và `requestKey` khi tạo giao dịch. `requestKey` là mã chống trùng yêu cầu ghi giao dịch do PaymentForm sinh (unique, gửi lại cùng mã không tạo giao dịch thứ hai); khác `Payment.reference` là mã tham chiếu giao dịch ngân hàng của chuyển khoản. `ReturnRequest` cũng là đề xuất (5.1), chưa phải thay đổi mô hình đã chốt.
 
-#### Cơ chế lấy ca của người thu (BR-F01, BR-F06, #22)
+#### Cơ chế lấy ca của người thu (BR-F01, BR-F06, #22, #66)
 
-Lớp thực thể `Shift` thuộc module Ca & đối soát. Module Thanh toán không đọc bảng `shift`, mà lấy ca qua service được export (`ShiftModule` export `ShiftService`):
+Lớp thực thể `Shift` thuộc module Ca & đối soát. Module Thanh toán không đọc bảng `shift` và không import `ShiftModule` (tránh vòng `payment` ↔ `shift`, vì `kien-truc-goi.puml` đã có `shift ..> payment`). Ca được lấy qua lớp trừu tượng `CurrentShift` trong `common` (`backend/src/common/current-shift.ts`); `ShiftModule` cung cấp bản cài đặt toàn cục (TV1 chốt, #64):
 
-1. **Kiểm điều kiện ca (BR-F01):** trước khi ghi giao dịch, PaymentController gọi `ShiftService.getCurrentShift(staffId)` với `staffId` là người thu (UC-E02 thông báo 17; chuyển khoản: A1 thông báo 5). Kết quả `null` (chưa nhận ca hoặc ca đã đóng) thì từ chối, không tạo giao dịch.
-2. **Gắn ca vào giao dịch (BR-F06):** `Payment.shiftId` = id ca trả về, để chốt ca thu ngân cộng số thực nhận theo từng phương thức.
-3. Thông báo 17 nằm trong giao dịch CSDL ghi thanh toán (thông báo 14–23), nên lời gọi lấy ca cần chạy trong cùng giao dịch đó. Đề xuất thêm tham số `tx` tùy chọn: `getCurrentShift(staffId, tx?)`, giống `AuditService.record(entry, tx?)` (đã góp ý ở PR nhận ca, issue #22).
+1. **Kiểm điều kiện ca (BR-F01):** trước khi ghi giao dịch, lớp điều khiển thu tiền kiểm người thu đang trong ca (mức phân tích: PaymentController, UC-E02 thông báo 17; chuyển khoản: A1 thông báo 5). Mức thiết kế: `PaymentService` inject `CurrentShift` và gọi `currentShift.require(staffId, tx)` với `staffId` là người thu. Chưa nhận ca hoặc ca đã đóng thì hàm ném 403 "Bạn chưa nhận ca", không tạo giao dịch.
+2. **Gắn ca vào giao dịch (BR-F06):** `Payment.shiftId` = `id` của `OpenShift` trả về, để chốt ca thu ngân cộng số thực nhận theo từng phương thức.
+3. Thông báo 17 nằm trong giao dịch CSDL ghi thanh toán (thông báo 14–23), nên ca được đọc trong cùng giao dịch đó bằng tham số `tx`.
 
 ---
 
@@ -127,7 +127,7 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | Invoice, InvoiceLine, Payment, TaxRate | Model Prisma cùng tên + `InvoiceRepository`, `PaymentRepository`, `TaxRateRepository` | payment |
 | ServiceSession, OrderLine | `SessionService.getForBilling`, `markPaid` (hợp đồng dự kiến) | session |
 | SaleUnit | `CatalogService.getSaleUnits` (hợp đồng dự kiến) | catalog |
-| Shift | `ShiftService.getCurrentShift(staffId, tx?)` (#22) | shift |
+| Shift | `CurrentShift.require(staffId, tx?)` → `OpenShift(id, staffId, supervisorId)` (#64) | common (cài đặt ở shift) |
 | ReturnRequest | Chưa có trong schema (5.1, đề xuất); cần chốt trước khi cài UC-E01 bước 5–7 | session (đề xuất) |
 | (nhật ký, giờ, tham số P) | `AuditService.record(entry, tx?)`, `ClockService.now()`, `ParamService.get('P08')` | audit, common |
 
@@ -154,7 +154,7 @@ Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src
 | session | `getForBilling(sessionId, tx)` *(dự kiến)* → `BillingSnapshot(status, lineVersion, lines)` | Khóa hàng phiên (`FOR UPDATE`), đọc trạng thái, `lineVersion` và số lượng các dòng món | BR-E01, BR-E05 |
 | session | `markPaid(sessionId, tx)` *(dự kiến)* | Phiên sang Đã thanh toán, bàn vẫn Có khách | BR-E14 |
 | catalog | `getSaleUnits(ids)` *(dự kiến)* → `SaleUnitInfo(name, bottlesPerUnit, refundPerBottle, taxGroupId)` | Quy cách két, giá hoàn mỗi chai, nhóm thuế | BR-E04, BR-H01 |
-| shift | `getCurrentShift(staffId, tx?)` (#22; tham số `tx` đề xuất) | Kiểm đang trong ca, lấy `shiftId` | BR-F01, BR-F06 |
+| common (`ShiftModule` cài đặt) | `CurrentShift.require(staffId, tx?)` → `OpenShift` (#64); inject thẳng, không import `ShiftModule` | Kiểm đang trong ca (chưa nhận ca: 403), lấy `shiftId` | BR-F01, BR-F06 |
 | audit | `record(entry, tx)` | Nhật ký mở hóa đơn, ghi, xác nhận, hủy giao dịch | BR-G05 |
 | common | `RealtimeGateway.notifyRole(role, event)` *(dự kiến, TV3)* | Báo quản ca: chuyển khoản quá P08, tiền chuyển dư | BR-E09, BR-E11 |
 
@@ -187,7 +187,7 @@ Biểu đồ: [`uml/nhom-eh/seq_design_e02.puml`](../uml/nhom-eh/seq_design_e02.
 | --- | --- |
 | 4–10 | Mở hóa đơn: khóa phiên, phiên phải ở Chờ thanh toán (BR-E01). Chưa có hóa đơn Mở, hoặc có nhưng `basedOnLineVersion` cũ và chưa có giao dịch thành công thì lập lại dòng hóa đơn từ các dòng có thành tiền > 0, ghi `basedOnLineVersion` (BR-E05) |
 | 19–20 | A6, gửi lại cùng mã: trả kết quả lần trước, không ghi gì |
-| 21 | Không có ca mở: 409 `SHIFT_REQUIRED` (BR-F01) |
+| 21 | Không có ca mở: `CurrentShift.require` ném 403 "Bạn chưa nhận ca", cả khối hoàn tác (BR-F01) |
 | 22 | Khóa lạc quan: phiên bản khác: 409 `INVOICE_CHANGED`, `PaymentPage` tải lại hóa đơn (A6, BR-E12) |
 | 23 | Dòng món đổi sau khi lập hóa đơn: 409 `LINES_CHANGED`, tải lại số mới (A7, BR-E05) |
 | 25–26 | Tiền mặt: `amount = allocatedAmount = còn phải trả`, `changeAmount = tenderedAmount − amount`, khớp CHECK `payment_amount_check` (BR-E09) |
@@ -248,5 +248,5 @@ Các bảng của module đã có trong migration `20261205120000_domain_model` 
 1. **Lưu thuế đã chốt** (TV5): schema chưa có chỗ lưu thuế suất và tiền thuế từng nhóm của hóa đơn đã thanh toán. Nếu tính lại từ `issued_at` và `tax_rate` thì kết quả đổi khi có người sửa thuế suất cũ hoặc đổi cách làm tròn. Đề xuất bảng `invoice_tax` (8.4).
 2. **`ReturnRequest`** (TV5, TV3): UC-E01 A4, A5 cần lưu yêu cầu trả đồ chờ quầy bia xác nhận; chưa có trong schema.
 3. **Hợp đồng service** (TV2, TV3): `SessionService.getForBilling`, `markPaid`; `CatalogService.getSaleUnits`; `RealtimeGateway.notifyRole`. Tên và kiểu theo 6.2.
-4. **Phụ thuộc vòng `payment` ↔ `shift`** (TV1): `kien-truc-goi.puml` có `shift ..> payment` (bàn giao đọc hóa đơn chưa trả), còn #22 cho `payment` gọi `ShiftService.getCurrentShift`. Hai chiều này tạo vòng, trái với ghi chú "không có vòng phụ thuộc" của biểu đồ gói. Cách gỡ có thể: đưa việc kiểm BR-F01 và lấy `shiftId` vào guard ở `common` (như biểu đồ gói ghi "đang trong ca (BR-F01)"), hoặc chấp nhận vòng bằng `forwardRef`. Cần TV1 chọn.
-5. **Mã lỗi 409** (TV1): đề xuất thống nhất mã `SHIFT_REQUIRED`, `INVOICE_CHANGED`, `LINES_CHANGED` trong thân lỗi để giao diện phân biệt cách xử lý.
+4. ~~**Phụ thuộc vòng `payment` ↔ `shift`**~~ **Đã chốt** (TV1, #64): `payment` không import `ShiftModule`; kiểm BR-F01 và lấy `shiftId` qua lớp trừu tượng `CurrentShift` trong `common`, `ShiftModule` cung cấp bản cài đặt toàn cục. Không dùng guard, không dùng `forwardRef`; chiều phụ thuộc vẫn một chiều `shift ..> payment` như `kien-truc-goi.puml`. Đã sửa 5, 6.1, 6.2, 7.1 và các biểu đồ thiết kế theo.
+5. **Mã lỗi** (TV1): đã chốt 403 khi chưa nhận ca; 409 dành cho xung đột dữ liệu (khóa lạc quan BR-E12, trùng `requestKey`, hóa đơn cũ BR-E05). Còn đề xuất: thân lỗi 409 mang mã `INVOICE_CHANGED`, `LINES_CHANGED` để giao diện phân biệt cách xử lý.
