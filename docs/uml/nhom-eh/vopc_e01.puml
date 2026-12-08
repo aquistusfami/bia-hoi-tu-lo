@@ -28,6 +28,7 @@ qtySent
 qtyServed
 qtyReturned
 qtyWaived
+bottlesReturned
 /qtyBillable
 // kiểm tra số trả hợp lệ()
 // cộng số đã trả()
