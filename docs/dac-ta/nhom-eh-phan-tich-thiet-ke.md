@@ -191,7 +191,7 @@ Biểu đồ: [`uml/nhom-eh/seq_design_e02.puml`](../uml/nhom-eh/seq_design_e02.
 | 22 | Khóa lạc quan: phiên bản khác: 409 `INVOICE_CHANGED`, `PaymentPage` tải lại hóa đơn (A6, BR-E12) |
 | 23 | Dòng món đổi sau khi lập hóa đơn mà hóa đơn chưa có giao dịch thành công: 409 `LINES_CHANGED`, tải lại số mới (A7, BR-E05). Hóa đơn đã có giao dịch thành công: không kiểm `lineVersion`, thu tiếp theo dòng món đã chốt của hóa đơn (BR-B01, #67) |
 | 25–26 | Tiền mặt, thẻ: `allocatedAmount = amount = min(tenderedAmount, còn phải trả)`, `changeAmount = max(0, tenderedAmount − còn phải trả)`, `excessAmount = 0`; khách đưa ít hơn còn phải trả thì ghi như một phần (A3, BR-E08, BR-E09). Khớp CHECK `payment_amount_check` (`tendered − change = amount`, `allocated + excess = amount`) |
-| 27–32 | Đủ tiền: hóa đơn Đã thanh toán, `issuedAt = now`, chốt thuế từng nhóm theo thuế suất tại `issuedAt` (BR-H02, BR-H03) |
+| 27–32 | Đủ tiền: hóa đơn Đã thanh toán, `issuedAt = now` (chốt thuế suất, BR-H02); thuế từng nhóm tính theo thuế suất tại `issuedAt` để in hóa đơn, không lưu bảng riêng (BR-H03; mục 9 điểm 1) |
 | 33–34 | Mọi hóa đơn của phiên đã thanh toán thì phiên sang Đã thanh toán (BR-E14) |
 
 ### 7.2 Chuyển khoản (A1)
@@ -223,7 +223,7 @@ Biểu đồ: [`uml/nhom-eh/state_invoice.puml`](../uml/nhom-eh/state_invoice.pu
 | – | `openForSession` | Phiên Chờ thanh toán, chưa có hóa đơn Mở | Lập dòng hóa đơn, `basedOnLineVersion = lineVersion` | Mở | BR-E01, BR-E05 |
 | Mở | Dòng món đổi | Chưa có giao dịch thành công | Tính lại dòng và số phải trả, `version++` | Mở | BR-E05 |
 | Mở | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E08, BR-E09 |
-| Mở, Trả một phần | Giao dịch thành công | Σ phân bổ = số phải trả | `issuedAt = now`, chốt thuế từng nhóm | Đã thanh toán | BR-E09, BR-H02, BR-H03 |
+| Mở, Trả một phần | Giao dịch thành công | Σ phân bổ = số phải trả | `issuedAt = now` (chốt thuế suất theo ngày này) | Đã thanh toán | BR-E09, BR-H02, BR-H03 |
 | Trả một phần | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E09 |
 | Trả một phần | Dòng món đổi (khách gọi thêm) | Đã có giao dịch thành công | Giữ nguyên dòng món, thu tiếp số còn phải trả; lập hóa đơn mới (Mở) cho các dòng chưa thuộc hóa đơn nào, không trả 409 | Trả một phần | BR-B01, BR-E08 (#67) |
 | Mở, Trả một phần | Đóng phiên thất thu (khách bỏ về) | Quản ca duyệt bằng PIN | Số còn phải trả thành khoản thất thu ghi ở phiên; ghi nhật ký | Thất thu (`WRITTEN_OFF`) * | BR-E16, BR-G04 |
@@ -239,17 +239,13 @@ Tiền mặt, thẻ vào thẳng Thành công với phần phân bổ `min(khác
 
 ### 8.4 Ánh xạ CSDL
 
-Các bảng của module đã có trong migration `20261205120000_domain_model` và `20261206170000_invoice_payment_keys` (#59); lược đồ ở `docs/05-co-so-du-lieu.md` mục 3. Thiết kế này chỉ cần thêm một bảng, chưa có trong schema (mục 9, điểm 1):
-
-| Bảng đề xuất | Cột | Ghi chú |
-| --- | --- | --- |
-| `invoice_tax` | `invoice_id` (FK → invoice), `tax_group_id` (FK → tax_group), `rate` DECIMAL(5,2), `taxable_amount`, `tax_amount` (INT ≥ 0); PK (`invoice_id`, `tax_group_id`) | Thuế đã chốt khi hóa đơn sang Đã thanh toán; chỉ INSERT. Báo cáo doanh thu theo nhóm thuế (UC-H01, BR-H14) đọc bảng này |
+Các bảng của module đã có trong migration `20261205120000_domain_model` và `20261206170000_invoice_payment_keys` (#59); lược đồ ở `docs/05-co-so-du-lieu.md` mục 3. Thiết kế không cần thêm bảng (mục 9, điểm 1): thuế từng nhóm của hóa đơn đã thanh toán tính lại từ dòng hóa đơn, `invoice.issued_at` và `tax_rate`; báo cáo doanh thu theo nhóm thuế (UC-H01 A4, BR-H14) cũng tính theo cách này.
 
 ## 9. Điểm cần chốt (thiết kế)
 
 Đề xuất, chưa tự đặt thành quy định; cần người phụ trách xác nhận.
 
-1. **Lưu thuế đã chốt** (TV5): schema chưa có chỗ lưu thuế suất và tiền thuế từng nhóm của hóa đơn đã thanh toán. Nếu tính lại từ `issued_at` và `tax_rate` thì kết quả đổi khi có người sửa thuế suất cũ hoặc đổi cách làm tròn. Đề xuất bảng `invoice_tax` (8.4).
+1. ~~**Lưu thuế đã chốt**~~ **Đã chốt** (TV1, review `feature/thanh-toan`): không cần bảng `invoice_tax`. Thuế suất mới chỉ được bắt đầu từ ngày mai (UC-H01 bước 3, BR-H13), mức đã có hiệu lực không sửa được (A2), nên thuế tính lại từ `issued_at` + `tax_rate` không đổi theo thời gian. Cách làm tròn cố định trong `BillingCalculator` và có unit test (V1–V3).
 2. **`ReturnRequest`** (TV5, TV3): UC-E01 A4, A5 cần lưu yêu cầu trả đồ chờ quầy bia xác nhận; chưa có trong schema.
 3. **Hợp đồng service** (TV2, TV3): `SessionService.getForBilling`, `markPaid`; `CatalogService.getSaleUnits`; `RealtimeGateway.notifyRole`. Tên và kiểu theo 6.2.
 4. ~~**Phụ thuộc vòng `payment` ↔ `shift`**~~ **Đã chốt** (TV1, #64): `payment` không import `ShiftModule`; kiểm BR-F01 và lấy `shiftId` qua lớp trừu tượng `CurrentShift` trong `common`, `ShiftModule` cung cấp bản cài đặt toàn cục. Không dùng guard, không dùng `forwardRef`; chiều phụ thuộc vẫn một chiều `shift ..> payment` như `kien-truc-goi.puml`. Đã sửa 5, 6.1, 6.2, 7.1 và các biểu đồ thiết kế theo.

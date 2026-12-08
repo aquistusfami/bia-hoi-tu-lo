@@ -78,7 +78,8 @@ else mã mới
     TR --> PS : TaxRate[]
     PS -> BC : 31: taxByGroup(billed, discountAmount, rates)
     BC --> PS : TaxLine[]
-    PS -> IR : 32: saveTaxes(invoiceId, taxLines, tx)
+    PS -> PS : 32: taxLines vào PaymentResult để in hóa đơn
+    note right of PS : không lưu bảng thuế riêng: thuế suất chỉ áp từ ngày mai (BR-H13),\nnên tính lại từ issuedAt + tax_rate luôn ra cùng kết quả
     PS -> IR : 33: allPaidForSession(sessionId, tx)
     IR --> PS : boolean
     opt mọi hóa đơn của phiên đã thanh toán (BR-E14)
