@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, getToken, type Role, setToken, type User } from './api'
+import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 
 const roleName: Record<Role, string> = {
   PHUC_VU: 'Phục vụ',
@@ -50,13 +51,27 @@ function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
   )
 }
 
+const wsStatusLabel: Record<RealtimeStatus, string> = {
+  disconnected: 'Chưa kết nối',
+  connecting: 'Đang kết nối…',
+  connected: 'Trực tuyến',
+  reconnecting: 'Đang kết nối lại…',
+}
+
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const wsStatus = useRealtimeStatus()
+
+  useEffect(() => {
+    realtimeClient.connectStaff()
+    return () => realtimeClient.disconnect()
+  }, [user.id])
+
   return (
     <div className="card">
       <h1>{roleName[user.role]}</h1>
-      <p>Xin chào {user.fullName}.</p>
-      <button onClick={onLogout}>Đăng xuất</button>
+      <p>Xin chào {user.fullName}. ({wsStatusLabel[wsStatus]})</p>
+      <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
     </div>
   )
 }

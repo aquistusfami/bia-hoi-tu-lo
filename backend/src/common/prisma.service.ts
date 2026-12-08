@@ -1,6 +1,9 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, PrismaClient } from '../generated/prisma/client.js';
+
+// Ngữ cảnh giao dịch dùng chung giữa các module (CLAUDE.md: hàm ghi nhận tx?: DbTx ở tham số cuối).
+export type DbTx = Prisma.TransactionClient;
 
 // Một PrismaClient cho cả ứng dụng (mỗi client một pool kết nối).
 // Mỗi module chỉ đọc/ghi bảng của mình qua repository riêng.
@@ -10,7 +13,22 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   }
 
+  // Dùng tx nếu đang ở trong giao dịch, ngược lại dùng kết nối mặc định.
+  client(tx?: DbTx): PrismaService | DbTx {
+    return tx ?? this;
+  }
+
   async onModuleDestroy() {
     await this.$disconnect();
   }
+}
+
+// Kiểm tra lỗi trùng khóa duy nhất của PostgreSQL/Prisma (P2002) cho BR-B06, BR-E12.
+export function isUniqueViolation(error: unknown, field?: string): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+    return false;
+  }
+  if (!field) return true;
+  const target = error.meta?.target;
+  return Array.isArray(target) ? target.includes(field) : String(target ?? '').includes(field);
 }
