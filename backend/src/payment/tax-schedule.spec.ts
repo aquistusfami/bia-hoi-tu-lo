@@ -113,7 +113,7 @@ describe('planNewRate (UC-H01, BR-H13)', () => {
       ).toBe('rate');
     });
 
-    it('ngày bắt đầu sớm hơn hôm nay hoặc không phải ngày thật', () => {
+    it('ngày bắt đầu trong quá khứ hoặc không phải ngày thật', () => {
       expect(
         field(() =>
           planNewRate(
@@ -134,11 +134,20 @@ describe('planNewRate (UC-H01, BR-H13)', () => {
       ).toBe('validFrom');
     });
 
-    it('thêm từ hôm nay được', () => {
+    it('ngày bắt đầu là hôm nay thì báo lỗi, vì sẽ áp ngược vào hóa đơn đã thanh toán trong ngày (BR-H13)', () => {
+      expect(() =>
+        planNewRate(food, { rate: 10, validFrom: today, validTo: null }, today),
+      ).toThrow('Ngày bắt đầu phải từ ngày mai');
+    });
+
+    it('ngày bắt đầu từ ngày mai thì được', () => {
       expect(
-        planNewRate(food, { rate: 10, validFrom: today, validTo: null }, today)
-          .truncate?.newValidTo,
-      ).toBe('2026-12-07');
+        planNewRate(
+          food,
+          { rate: 10, validFrom: '2026-12-09', validTo: null },
+          today,
+        ).truncate?.newValidTo,
+      ).toBe('2026-12-08');
     });
 
     it('ngày kết thúc sớm hơn ngày bắt đầu', () => {

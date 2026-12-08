@@ -74,11 +74,10 @@ export function planNewRate(
   }
   if (!isIsoDate(input.validFrom))
     throw new TaxScheduleError('validFrom', 'Ngày bắt đầu không hợp lệ');
-  if (input.validFrom < today)
-    throw new TaxScheduleError(
-      'validFrom',
-      'Ngày bắt đầu không được sớm hơn hôm nay',
-    );
+  // BR-H13: thuế suất tính theo ngày, nên mức bắt đầu từ hôm nay sẽ áp ngược vào hóa đơn đã thanh toán
+  // trong ngày khi tính lại thuế từ issuedAt + tax_rate. Chỉ cho bắt đầu từ ngày mai.
+  if (input.validFrom <= today)
+    throw new TaxScheduleError('validFrom', 'Ngày bắt đầu phải từ ngày mai');
   if (input.validTo != null) {
     if (!isIsoDate(input.validTo))
       throw new TaxScheduleError('validTo', 'Ngày kết thúc không hợp lệ');
