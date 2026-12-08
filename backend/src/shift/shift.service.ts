@@ -20,7 +20,7 @@ export class ShiftService {
     private readonly audit: AuditService,
   ) {}
 
-  // Module khác gọi để kiểm BR-F01 và lấy shiftId (ví dụ payment.shift_id). null = chưa nhận ca.
+  // Ca đang mở của người gọi (GET /shifts/current). Module khác dùng CurrentShift (common) để kiểm BR-F01.
   getCurrentShift(staffId: number) {
     return this.shifts.findOpenByStaff(staffId);
   }
