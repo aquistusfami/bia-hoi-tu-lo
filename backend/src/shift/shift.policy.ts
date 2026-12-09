@@ -12,4 +12,14 @@ export class ShiftPolicy implements PolicyBefore<AuthUser> {
   receive(user: AuthUser | null) {
     return !!user;
   }
+
+  // UC-F02: mọi nhân viên bàn giao ca của mình, nhận bàn giao giao cho mình (kiểm người nhận ở service).
+  handover(user: AuthUser | null) {
+    return !!user;
+  }
+
+  // UC-F02 bước 17–20, A5: chỉ quản ca duyệt / từ chối kết thúc ca (qua before).
+  approve() {
+    return false;
+  }
 }
