@@ -4,6 +4,7 @@ export interface OpenShift {
   id: number;
   staffId: number;
   supervisorId: number;
+  areaIds: number[]; // khu vực được giao trong ca (UC-F01)
 }
 
 // BR-F01: module nghiệp vụ lấy ca đang mở qua lớp trừu tượng này, không import ShiftModule,
@@ -12,4 +13,6 @@ export interface OpenShift {
 export abstract class CurrentShift {
   // Ca đang mở của nhân viên; chưa nhận ca thì ném ForbiddenException. Truyền tx để đọc trong giao dịch đang mở.
   abstract require(staffId: number, tx?: DbTx): Promise<OpenShift>;
+  // Như require nhưng trả null thay vì ném lỗi (vd. lọc theo khu vực khi có ca, UC-B04).
+  abstract findOpen(staffId: number, tx?: DbTx): Promise<OpenShift | null>;
 }
