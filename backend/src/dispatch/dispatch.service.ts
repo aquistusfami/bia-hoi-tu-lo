@@ -1,0 +1,366 @@
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnModuleDestroy,
+  type OnModuleInit,
+  Optional,
+} from '@nestjs/common';
+import type { AuthUser } from '../auth/auth-user.js';
+import { AuditService } from '../audit/audit.service.js';
+import { CatalogService } from '../catalog/catalog.service.js';
+import { ClockService } from '../common/clock.service.js';
+import { CurrentShift } from '../common/current-shift.js';
+import { DomainEventBus, type DomainEventMap } from '../common/domain-event.bus.js';
+import { ParamService } from '../common/param.service.js';
+import { PrismaService } from '../common/prisma.service.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
+import type { PrepStation } from '../generated/prisma/client.js';
+import { OrderLineService, type StationLineAction } from '../session/order-line.service.js';
+import { PrepTicketRepository } from './prep-ticket.repository.js';
+
+const LATE_SCAN_MS = 60_000;
+
+interface LateWaitParam {
+  minutes: number;
+}
+
+// UC-B02 ★ & UC-B03: điều phối phiếu bếp/quầy, chế biến FIFO, cảnh báo chậm P06 và báo hết món.
+@Injectable()
+export class DispatchService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(DispatchService.name);
+  private readonly unsubscribers: (() => void)[] = [];
+  private readonly alertedOverdueIds = new Set<number>();
+  private overdueTimer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tickets: PrepTicketRepository,
+    private readonly orderLines: OrderLineService,
+    private readonly catalog: CatalogService,
+    private readonly audit: AuditService,
+    private readonly clock: ClockService,
+    private readonly params: ParamService,
+    private readonly events: DomainEventBus,
+    private readonly realtime: RealtimeGateway,
+    @Optional() private readonly currentShift?: CurrentShift,
+  ) {}
+
+  onModuleInit(): void {
+    this.unsubscribers.push(
+      this.events.on('order.sent', (evt) => this.onOrderSent(evt)),
+      this.events.on('session.table_changed', (evt) => this.onTableChanged(evt)),
+    );
+    this.overdueTimer = setInterval(() => {
+      void this.scanOverdueLines().catch((err: unknown) => {
+        this.logger.error('Lỗi quét món quá thời gian P06', err instanceof Error ? err.stack : String(err));
+      });
+    }, LATE_SCAN_MS);
+    this.overdueTimer.unref();
+  }
+
+  onModuleDestroy(): void {
+    for (const off of this.unsubscribers) off();
+    this.unsubscribers.length = 0;
+    if (this.overdueTimer) {
+      clearInterval(this.overdueTimer);
+      this.overdueTimer = null;
+    }
+  }
+
+  // BR-B05, NFR01: nhận sự kiện OrderSent sau commit, tự tách phiếu theo trạm bếp/quầy và đẩy WebSocket.
+  async onOrderSent(evt: DomainEventMap['order.sent']): Promise<void> {
+    const lines = await this.orderLines.findByIds(evt.lineIds);
+    if (lines.length === 0) return;
+
+    const byStation = new Map<PrepStation, typeof lines>();
+    for (const line of lines) {
+      const station = line.saleUnit.menuItem.station;
+      const list = byStation.get(station) ?? [];
+      list.push(line);
+      byStation.set(station, list);
+    }
+
+    const createdTickets = await this.prisma.$transaction(async (tx) => {
+      const out: { station: PrepStation; ticketId: number; lines: typeof lines }[] = [];
+      for (const [station, stationLines] of byStation) {
+        const ticket = await this.tickets.upsertTicket(evt.orderId, station, evt.sentAt, tx);
+        await this.orderLines.attachPrepTicket(
+          stationLines.map((l) => l.id),
+          ticket.id,
+          tx,
+        );
+        out.push({ station, ticketId: ticket.id, lines: stationLines });
+      }
+      return out;
+    });
+
+    for (const item of createdTickets) {
+      const first = item.lines[0];
+      this.realtime.notifyStation(item.station, 'order.sent', {
+        ticketId: item.ticketId,
+        orderId: evt.orderId,
+        sessionId: evt.sessionId,
+        station: item.station,
+        sentAt: evt.sentAt.toISOString(),
+        sentByName: first.order.sentBy?.fullName ?? null,
+        tableCodes: first.order.session.tables.map((t) => t.table.code),
+        lines: item.lines.map((l) => ({
+          id: l.id,
+          menuItemName: l.saleUnit.menuItem.name,
+          saleUnitName: l.saleUnit.name,
+          qtyOrdered: l.qtyOrdered,
+          note: l.note,
+          status: l.status,
+        })),
+      });
+    }
+  }
+
+  // BR-D02, UC-B02 A4: chuyển bàn không tạo lại order, chỉ báo cập nhật vị trí bàn cho bếp/quầy.
+  onTableChanged(evt: DomainEventMap['session.table_changed']): void {
+    const payload = {
+      sessionId: evt.sessionId,
+      toTableCodes: evt.toTableCodes,
+      changedAt: evt.changedAt.toISOString(),
+    };
+    this.realtime.notifyStation('KITCHEN', 'ticket.table_changed', payload);
+    this.realtime.notifyStation('BAR', 'ticket.table_changed', payload);
+  }
+
+  // UC-B02 bước 1–2: danh sách dòng món đang chờ/đang làm theo thứ tự FIFO (BR-B08).
+  async getStationTickets(station: PrepStation, user: AuthUser) {
+    this.assertStationAccess(station, user);
+
+    const lateMinutes = await this.getLateThresholdMinutes();
+    const nowMs = this.clock.now().getTime();
+    const lines = await this.orderLines.findByStation(station, ['SENT', 'IN_PROGRESS']);
+
+    return lines.map((l) => {
+      const sentAt = l.order.sentAt ?? l.createdAt;
+      const waitingMinutes = Math.max(0, Math.floor((nowMs - sentAt.getTime()) / 60_000));
+      const ticket = l.order.prepTickets.find((t) => t.station === station);
+      const effectiveQty = l.qtyOrdered - l.qtyCancelled;
+      return {
+        lineId: l.id,
+        orderId: l.orderId,
+        sessionId: l.order.sessionId,
+        ticketId: l.prepTicketId ?? ticket?.id ?? null,
+        printCount: ticket?.printCount ?? 0,
+        station,
+        tableCodes: l.order.session.tables.map((t) => t.table.code),
+        menuItemId: l.saleUnit.menuItem.id,
+        menuItemName: l.saleUnit.menuItem.name,
+        saleUnitName: l.saleUnit.name,
+        qtyOrdered: l.qtyOrdered,
+        qtyCancelled: l.qtyCancelled,
+        qtyPrepared: l.qtyPrepared,
+        effectiveQty,
+        remainingToPrepare: Math.max(0, effectiveQty - l.qtyPrepared),
+        note: l.note,
+        status: l.status,
+        sentAt,
+        sentByName: l.order.sentBy?.fullName ?? null,
+        waitingMinutes,
+        isLate: waitingMinutes >= lateMinutes,
+      };
+    });
+  }
+
+  // UC-B02 bước 3–7, A1, A3: chuyển Đã gửi → Đang làm → Sẵn sàng (hỗ trợ từng phần) và đẩy real-time.
+  async updateLineStatus(lineId: number, action: StationLineAction, qty: number | undefined, user: AuthUser) {
+    const [existing] = await this.orderLines.findByIds([lineId]);
+    if (!existing) throw new NotFoundException('Dòng món không tồn tại');
+
+    const station = existing.saleUnit.menuItem.station;
+    this.assertStationAccess(station, user);
+    if (this.currentShift) await this.currentShift.require(user.id);
+
+    const updated = await this.orderLines.applyStationStatus(lineId, action, qty);
+    const areaIds = [...new Set(updated.order.session.tables.map((t) => t.table.areaId))];
+    const tableCodes = updated.order.session.tables.map((t) => t.table.code);
+
+    const statusPayload = {
+      lineId: updated.id,
+      orderId: updated.orderId,
+      sessionId: updated.order.sessionId,
+      station,
+      menuItemName: updated.saleUnit.menuItem.name,
+      saleUnitName: updated.saleUnit.name,
+      tableCodes,
+      status: updated.status,
+      qtyPrepared: updated.qtyPrepared,
+      qtyOrdered: updated.qtyOrdered,
+      qtyCancelled: updated.qtyCancelled,
+      readyAt: updated.readyAt?.toISOString() ?? null,
+    };
+
+    this.realtime.notifyStation(station, 'line.status_changed', statusPayload);
+    // BR-B12: cập nhật trang QR theo dõi tại bàn (chỉ thông tin món và trạng thái, không có PII).
+    this.realtime.notifyQr(updated.order.session.qrToken, 'line.status_changed', {
+      lineId: updated.id,
+      menuItemName: updated.saleUnit.menuItem.name,
+      saleUnitName: updated.saleUnit.name,
+      status: updated.status,
+      qtyPrepared: updated.qtyPrepared,
+      qtyOrdered: updated.qtyOrdered,
+      qtyCancelled: updated.qtyCancelled,
+    });
+
+    if (action === 'READY') {
+      // BR-B09, NV12: thông báo tới nhân viên phục vụ phụ trách phiên và khu vực của bàn.
+      const waiterRooms = [
+        `user:${updated.order.session.assignedStaffId}`,
+        ...areaIds.map((a) => `area:${a}`),
+      ];
+      this.realtime.emitToRooms(waiterRooms, 'line.ready', statusPayload);
+    }
+
+    return statusPayload;
+  }
+
+  // UC-B01 A8 / BR-B06: in lại phiếu bếp/quầy chỉ tăng printCount, không tạo Order mới.
+  async reprintTicket(orderId: number, station: PrepStation, user: AuthUser) {
+    this.assertStationAccess(station, user);
+
+    const ticket = await this.tickets.findByOrderAndStation(orderId, station);
+    if (!ticket) throw new NotFoundException('Không tìm thấy phiếu bếp/quầy của order này');
+
+    const bumped = await this.tickets.incrementPrintCount(ticket.id);
+    return {
+      id: ticket.id,
+      orderId: ticket.orderId,
+      station: ticket.station,
+      printCount: bumped.printCount,
+      reprint: true,
+      sentAt: ticket.order.sentAt,
+      sentByName: ticket.order.sentBy?.fullName ?? null,
+      tableCodes: ticket.order.session.tables.map((t) => t.table.code),
+      lines: ticket.lines.map((l) => ({
+        id: l.id,
+        menuItemName: l.saleUnit.menuItem.name,
+        qtyOrdered: l.qtyOrdered,
+        note: l.note,
+      })),
+    };
+  }
+
+  // UC-B03 (NV22, NV06): báo hết món / có lại món; liệt kê các dòng Đã gửi chưa làm bị ảnh hưởng (BR-B10).
+  async setMenuAvailability(menuItemId: number, soldOut: boolean, user: AuthUser, device?: string) {
+    const existing = await this.catalog.findMenuItem(menuItemId);
+    if (!existing) throw new NotFoundException('Món không tồn tại');
+
+    this.assertStationAccess(existing.station, user);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (this.currentShift) await this.currentShift.require(user.id, tx);
+      const item = await this.catalog.setAvailability(menuItemId, soldOut, tx);
+      await this.audit.record(
+        {
+          action: 'MENU_AVAILABILITY_CHANGED',
+          actorId: user.id,
+          device,
+          target: `menu_item:${menuItemId}`,
+          before: { soldOut: existing.soldOut },
+          after: { soldOut: item.soldOut },
+        },
+        tx,
+      );
+      return item;
+    });
+
+    const now = this.clock.now();
+    // BR-B03: cập nhật thực đơn tức thời tới toàn bộ thiết bị phục vụ.
+    this.realtime.notifyAllStaff('menu.availability_changed', {
+      menuItemId: updated.id,
+      name: updated.name,
+      station: updated.station,
+      soldOut: updated.soldOut,
+    });
+    this.events.publish('menu.availability_changed', {
+      menuItemId: updated.id,
+      station: updated.station,
+      soldOut: updated.soldOut,
+      changedAt: now,
+    });
+
+    if (!soldOut) {
+      return { item: updated, affectedLines: [] };
+    }
+
+    // BR-B10: liệt kê dòng Đã gửi (chưa bắt đầu làm) bị ảnh hưởng để báo phục vụ xử lý theo NV06 / UC-C02.
+    const rawAffected = await this.orderLines.findSentNotStartedByMenuItem(menuItemId);
+    const affectedLines = rawAffected.map((l) => ({
+      lineId: l.id,
+      orderId: l.orderId,
+      sessionId: l.order.sessionId,
+      assignedStaffId: l.order.session.assignedStaffId,
+      areaIds: [...new Set(l.order.session.tables.map((t) => t.table.areaId))],
+      tableCodes: l.order.session.tables.map((t) => t.table.code),
+      qtyEffective: l.qtyOrdered - l.qtyCancelled,
+      saleUnitName: l.saleUnit.name,
+    }));
+
+    for (const line of affectedLines) {
+      const rooms = [`user:${line.assignedStaffId}`, ...line.areaIds.map((a) => `area:${a}`)];
+      this.realtime.emitToRooms(rooms, 'menu.sold_out_impacted', {
+        menuItemId: updated.id,
+        menuItemName: updated.name,
+        ...line,
+      });
+    }
+
+    return { item: updated, affectedLines };
+  }
+
+  // UC-B02 A2 / BR-B09, P06: quét các dòng món chờ quá P06 phút để báo chậm cho Quản ca.
+  async scanOverdueLines(): Promise<number> {
+    const thresholdMinutes = await this.getLateThresholdMinutes();
+    const now = this.clock.now();
+    const cutoff = new Date(now.getTime() - thresholdMinutes * 60_000);
+    const overdue = await this.orderLines.findOverdueLines(cutoff);
+
+    const activeIds = new Set(overdue.map((l) => l.id));
+    for (const id of [...this.alertedOverdueIds]) {
+      if (!activeIds.has(id)) this.alertedOverdueIds.delete(id);
+    }
+
+    let alertedCount = 0;
+    for (const l of overdue) {
+      if (this.alertedOverdueIds.has(l.id)) continue;
+      this.alertedOverdueIds.add(l.id);
+      alertedCount += 1;
+
+      const sentAt = l.order.sentAt ?? l.createdAt;
+      const waitingMinutes = Math.floor((now.getTime() - sentAt.getTime()) / 60_000);
+      this.realtime.notifyRole('QUAN_CA', 'dispatch.overdue', {
+        lineId: l.id,
+        orderId: l.orderId,
+        sessionId: l.order.sessionId,
+        station: l.saleUnit.menuItem.station,
+        menuItemName: l.saleUnit.menuItem.name,
+        tableCodes: l.order.session.tables.map((t) => t.table.code),
+        waitingMinutes,
+        thresholdMinutes,
+      });
+    }
+    return alertedCount;
+  }
+
+  private assertStationAccess(station: PrepStation, user: AuthUser): void {
+    if (user.role === 'QUAN_CA') return;
+    if (station === 'KITCHEN' && user.role === 'BEP') return;
+    if (station === 'BAR' && user.role === 'QUAY_BIA') return;
+    throw new ForbiddenException('Không đúng trạm chế biến được phân quyền (BR-G01)');
+  }
+
+  private async getLateThresholdMinutes(): Promise<number> {
+    try {
+      const p06 = await this.params.get<LateWaitParam>('P06');
+      return typeof p06?.minutes === 'number' && p06.minutes > 0 ? p06.minutes : 15;
+    } catch {
+      return 15;
+    }
+  }
+}
