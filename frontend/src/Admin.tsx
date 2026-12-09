@@ -133,7 +133,7 @@ export function Params() {
   return (
     <section>
       <h2>Tham số</h2>
-      {data?.map((p) => <ParamRow key={`${p.code}${JSON.stringify(p.value)}`} p={p} onSaved={load} />)}
+      {data?.map((p) => <ParamRow key={p.code} p={p} onSaved={load} />)}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
