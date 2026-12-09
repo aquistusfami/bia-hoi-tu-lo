@@ -1,0 +1,126 @@
+import { Injectable } from '@nestjs/common';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import type { Invoice, InvoiceStatus } from '../generated/prisma/client.js';
+import type { BilledLine } from './billing-calculator.js';
+import type { InvoiceLineQty } from './invoice-math.js';
+
+// Bảng invoice, invoice_line thuộc module payment (docs/05-co-so-du-lieu.md mục 3).
+export type InvoiceWithLines = Invoice & { lines: InvoiceLineQty[] };
+
+const withLines = {
+  lines: {
+    select: { orderLineId: true, quantity: true },
+    orderBy: { orderLineId: 'asc' },
+  },
+} as const;
+
+@Injectable()
+export class InvoiceRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findById(id: number, tx: DbTx = this.prisma): Promise<InvoiceWithLines | null> {
+    return tx.invoice.findUnique({ where: { id }, include: withLines });
+  }
+
+  /** Mọi hóa đơn của phiên, cũ trước mới sau. */
+  findBySession(sessionId: number, tx: DbTx): Promise<InvoiceWithLines[]> {
+    return tx.invoice.findMany({
+      where: { sessionId },
+      include: withLines,
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  /** Lập hóa đơn Mở với dòng hóa đơn; basedOnLineVersion = lineVersion đang dùng (BR-E05). */
+  create(
+    data: { code: string; sessionId: number; basedOnLineVersion: number },
+    billed: BilledLine[],
+    tx: DbTx,
+  ): Promise<InvoiceWithLines> {
+    return tx.invoice.create({
+      data: {
+        ...data,
+        lines: {
+          create: billed.map((b) => ({
+            orderLineId: b.orderLineId,
+            quantity: b.quantity,
+          })),
+        },
+      },
+      include: withLines,
+    });
+  }
+
+  /** Lập lại dòng hóa đơn theo số mới (UC-E02 A7, BR-E05); tăng version để màn hình đang mở phải tải lại. */
+  async saveLines(
+    id: number,
+    billed: BilledLine[],
+    lineVersion: number,
+    tx: DbTx,
+  ): Promise<InvoiceWithLines> {
+    await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
+    return tx.invoice.update({
+      where: { id },
+      data: {
+        basedOnLineVersion: lineVersion,
+        version: { increment: 1 },
+        lines: {
+          create: billed.map((b) => ({
+            orderLineId: b.orderLineId,
+            quantity: b.quantity,
+          })),
+        },
+      },
+      include: withLines,
+    });
+  }
+
+  /**
+   * Khóa lạc quan (BR-E12): tăng version khi đúng phiên bản client đang xem và hóa đơn chưa Đã thanh toán.
+   * false: người khác đã ghi trước (409 INVOICE_CHANGED).
+   */
+  async claimVersion(id: number, expected: number, tx: DbTx): Promise<boolean> {
+    const { count } = await tx.invoice.updateMany({
+      where: { id, version: expected, status: { not: 'PAID' } },
+      data: { version: { increment: 1 } },
+    });
+    return count === 1;
+  }
+
+  async bumpVersion(id: number, tx: DbTx): Promise<void> {
+    await tx.invoice.update({
+      where: { id },
+      data: { version: { increment: 1 } },
+    });
+  }
+
+  /** issuedAt chỉ ghi khi sang Đã thanh toán: thời điểm chọn thuế suất (BR-H02). */
+  async setStatus(
+    id: number,
+    status: InvoiceStatus,
+    issuedAt: Date | null,
+    tx: DbTx,
+  ): Promise<void> {
+    await tx.invoice.update({
+      where: { id },
+      data: { status, ...(issuedAt ? { issuedAt } : {}) },
+    });
+  }
+
+  /** BR-E14: mọi hóa đơn của phiên đã thanh toán. */
+  async allPaidForSession(sessionId: number, tx: DbTx): Promise<boolean> {
+    const unpaid = await tx.invoice.count({
+      where: { sessionId, status: { not: 'PAID' } },
+    });
+    return unpaid === 0;
+  }
+
+  /** UC-H01 A4: hóa đơn Đã thanh toán có thời điểm lập trong [start, end). */
+  findPaidIssuedBetween(start: Date, end: Date): Promise<InvoiceWithLines[]> {
+    return this.prisma.invoice.findMany({
+      where: { status: 'PAID', issuedAt: { gte: start, lt: end } },
+      include: withLines,
+      orderBy: { id: 'asc' },
+    });
+  }
+}

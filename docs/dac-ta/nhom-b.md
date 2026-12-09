@@ -1,6 +1,6 @@
 # Đặc tả use case nhóm B – Gọi món và điều phối bếp/quầy
 
-Người phụ trách: TV3 · Việc 5 (issue #5) 
+Người phụ trách: TV3 · Việc 5 (issue #7)
 | Use case | Tên | Tác nhân | NV | Tầng |
 | --- | --- | --- | --- | --- |
 | UC-B01 ★ | Gọi món, gọi thêm, gửi bếp/quầy | Phục vụ (thu ngân, quản ca cùng quyền) | NV03, NV04, NV05, NV09 | Bắt buộc |
