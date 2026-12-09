@@ -18,7 +18,7 @@ export class ShiftPolicy implements PolicyBefore<AuthUser> {
     return !!user;
   }
 
-  // UC-F02 bước 17–20, A5: chỉ quản ca duyệt / từ chối kết thúc ca (qua before).
+  // UC-F02 bước 17: danh sách ca chờ duyệt chỉ quản ca xem (qua before). Duyệt/từ chối: quản ca hoặc PIN quản ca (A6).
   approve() {
     return false;
   }

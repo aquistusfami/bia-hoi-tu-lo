@@ -25,8 +25,8 @@ const isEmpty = (s: HandoverSnapshot) => !s.sessions.length && !s.unpaidInvoices
 const hashOf = (s: HandoverSnapshot) => createHash('sha256').update(JSON.stringify(s)).digest('base64url');
 
 // UC-F02 ★ Bàn giao, kết thúc ca (NV17). Thiết kế: docs/dac-ta/nhom-fg-phan-tich-thiet-ke.md mục 4.
-// shortcut: chưa có thu hộ (phục vụ chưa được thu tiền ở bản Bắt buộc) nên collectedOnBehalf = 0, không có A2;
-// chưa có duyệt bằng PIN quản ca (A6, UC-G04): quản ca duyệt trên máy của mình. Làm khi cài thu hộ / UC-G04.
+// shortcut: chưa có thu hộ (phục vụ chưa được thu tiền ở bản Bắt buộc) nên collectedOnBehalf = 0, không có A2; làm khi cài thu hộ.
+// Duyệt bằng PIN (A6, UC-G04): ShiftController kiểm PIN rồi truyền quản ca duyệt vào approve/reject.
 @Injectable()
 export class HandoverService {
   constructor(

@@ -26,3 +26,14 @@ h2 { margin: 8px 0 0; font-size: 1.1rem; }
 section, section > div { display: grid; gap: 8px; }
 ul { margin: 0; padding-left: 20px; }
 .error { margin: 0; color: var(--error); }
+.card.wide { width: min(100%, 1100px); }
+.card-inner { display: grid; gap: 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row input, .row select { padding: 8px; }
+label.inline { display: inline-flex; align-items: center; gap: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--muted); vertical-align: top; }
+td.actions { display: flex; flex-wrap: wrap; gap: 4px; }
+td.actions button, nav button, .row button { padding: 6px 10px; }
+tr.clickable { cursor: pointer; }
+pre { margin: 0; white-space: pre-wrap; font-size: 0.8rem; }

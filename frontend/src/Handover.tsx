@@ -38,7 +38,7 @@ function SnapshotView({ s }: { s: Snapshot }) {
 }
 
 // Bước 1–11: xem biên bản, chọn người nhận (BR-F04), gửi bàn giao.
-export function EndShift({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+export function EndShift({ onDone, onCancel }: { onDone: (shiftId: number) => void; onCancel: () => void }) {
   const [preview, setPreview] = useState<{ snapshot: Snapshot; previewHash: string; needsReceiver: boolean } | null>(null)
   const [receivers, setReceivers] = useState<(Person & { role: string })[]>([])
   const [receiverId, setReceiverId] = useState('')
@@ -59,8 +59,8 @@ export function EndShift({ onDone, onCancel }: { onDone: () => void; onCancel: (
     setError('')
     try {
       const body = { expectedPreviewHash: preview.previewHash, intendedReceiverId: receiverId ? Number(receiverId) : undefined, note: note || undefined }
-      await api('/shifts/current/handover', { method: 'POST', body: JSON.stringify(body) })
-      onDone()
+      const r = await api<{ shiftId: number }>('/shifts/current/handover', { method: 'POST', body: JSON.stringify(body) })
+      onDone(r.shiftId)
     } catch (err) {
       setError((err as Error).message)
       load() // 409: việc dở vừa đổi, tải lại biên bản
@@ -163,5 +163,48 @@ export function ApproveShifts() {
       ))}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
+  )
+}
+
+// A6 / UC-G04: quản ca chọn tên, nhập PIN trên thiết bị nhân viên để duyệt hoặc từ chối kết thúc ca.
+// Phiên đăng nhập không đổi sang quản ca; PIN chỉ dùng cho một lần duyệt.
+export function PinApproval({ shiftId }: { shiftId: number }) {
+  const [supervisors, setSupervisors] = useState<Person[]>([])
+  const [supervisorId, setSupervisorId] = useState('')
+  const [pin, setPin] = useState('')
+  const [msg, setMsg] = useState('')
+  const [done, setDone] = useState(false)
+
+  useEffect(() => { api<Person[]>('/accounts/supervisors').then(setSupervisors).catch(() => {}) }, [])
+
+  async function act(path: 'approve' | 'reject') {
+    const reason = path === 'reject' ? prompt('Lý do từ chối') : null
+    if (path === 'reject' && !reason) return
+    setMsg('')
+    try {
+      const supervisorPin = { supervisorId: Number(supervisorId), pin }
+      await api(`/shifts/${shiftId}/${path}`, { method: 'POST', body: JSON.stringify({ supervisorPin, ...(reason ? { reason } : {}) }) })
+      setDone(path === 'approve')
+      setMsg(path === 'approve' ? 'Quản ca đã duyệt, ca đã đóng.' : 'Quản ca đã từ chối.')
+    } catch (err) {
+      setMsg((err as Error).message)
+    } finally {
+      setPin('')
+    }
+  }
+
+  if (done) return <p role="status">{msg}</p>
+  return (
+    <form className="card-inner" onSubmit={(e) => { e.preventDefault(); act('approve') }}>
+      <h2>Quản ca duyệt tại chỗ</h2>
+      <select required aria-label="Quản ca" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
+        <option value="">Chọn quản ca</option>
+        {supervisors.map((s) => <option key={s.id} value={s.id}>{s.fullName}</option>)}
+      </select>
+      <input required type="password" inputMode="numeric" autoComplete="off" pattern="\d{4,6}" placeholder="PIN" aria-label="PIN quản ca" value={pin} onChange={(e) => setPin(e.target.value)} />
+      <button>Duyệt</button>
+      <button type="button" className="secondary" disabled={!supervisorId || !pin} onClick={() => act('reject')}>Từ chối</button>
+      {msg && <p role="status">{msg}</p>}
+    </form>
   )
 }
