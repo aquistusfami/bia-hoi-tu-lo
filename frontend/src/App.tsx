@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, getToken, type Role, setToken, type User } from './api'
+import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 
 const roleName: Record<Role, string> = {
   PHUC_VU: 'Phục vụ',
@@ -100,21 +101,34 @@ function ReceiveShift({ user, onReceived }: { user: User; onReceived: (s: Shift)
   )
 }
 
+const wsStatusLabel: Record<RealtimeStatus, string> = {
+  disconnected: 'Chưa kết nối',
+  connecting: 'Đang kết nối…',
+  connected: 'Trực tuyến',
+  reconnecting: 'Đang kết nối lại…',
+}
+
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
+  const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
     api<{ shift: Shift | null }>('/shifts/current').then((r) => setShift(r.shift)).catch(() => setShift(null))
   }, [])
+
+  useEffect(() => {
+    realtimeClient.connectStaff()
+    return () => realtimeClient.disconnect()
+  }, [user.id])
 
   if (shift === undefined) return null
   if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
   return (
     <div className="card">
       <h1>{roleName[user.role]}</h1>
-      <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}.</p>
-      <button onClick={onLogout}>Đăng xuất</button>
+      <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}. ({wsStatusLabel[wsStatus]})</p>
+      <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
     </div>
   )
 }
