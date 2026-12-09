@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CredentialsService } from '../auth/credentials.service.js';
 import { ShiftPolicy } from './shift.policy.js';
+import { CashClosingService } from './cash-closing.service.js';
 import { HandoverService } from './handover.service.js';
 import { ShiftService } from './shift.service.js';
 
@@ -22,6 +23,7 @@ const pinSchema = z.object({ supervisorId: z.number().int().positive(), pin: z.s
 const approveSchema = z.object({ supervisorPin: pinSchema.optional() });
 const reasonSchema = z.object({ reason: z.string().trim().min(1).max(500), supervisorPin: pinSchema.optional() });
 const confirmSchema = z.object({ takeOver: z.boolean().default(false) });
+const cashClosingSchema = z.object({ countedCash: z.number().int().min(0), explanation: z.string().trim().min(1).max(1000).optional() });
 const addendumSchema = z.object({ content: z.string().trim().min(1).max(2000) });
 
 @Controller('shifts')
@@ -30,6 +32,7 @@ export class ShiftController {
     private readonly shifts: ShiftService,
     private readonly handovers: HandoverService,
     private readonly credentials: CredentialsService,
+    private readonly cash: CashClosingService,
   ) {}
 
   // Người duyệt: quản ca đang đăng nhập, hoặc quản ca nhập PIN trên thiết bị này (UC-G04). Kiểm ở backend (BR-G01).
@@ -82,6 +85,32 @@ export class ShiftController {
     @Headers('user-agent') device?: string,
   ) {
     return this.handovers.submit(user, body, device);
+  }
+
+  // UC-F03 bước 2–3: sổ thu và báo cáo chốt ca.
+  @Get('current/cash-closing-preview')
+  @Can(ShiftPolicy, 'closeCash')
+  cashPreview(@CurrentUser() user: AuthUser) {
+    return this.cash.preview(user);
+  }
+
+  // UC-F03 bước 4–6.
+  @Post('current/cash-closing')
+  @HttpCode(200)
+  @Can(ShiftPolicy, 'closeCash')
+  cashSubmit(
+    @CurrentUser() user: AuthUser,
+    @Body({ schema: cashClosingSchema }) body: z.infer<typeof cashClosingSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.cash.submit(user, body.countedCash, body.explanation, device);
+  }
+
+  // UC-F03 bước 7: quản ca xem sổ thu của ca chờ duyệt.
+  @Get(':id/cash-closing')
+  @Can(ShiftPolicy, 'approve')
+  cashDetail(@Param('id', ParseIntPipe) id: number) {
+    return this.cash.detail(id);
   }
 
   // Người có thể nhận bàn giao (BR-F04: người nhận hoặc quản ca).

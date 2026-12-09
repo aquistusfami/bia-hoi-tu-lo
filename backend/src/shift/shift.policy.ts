@@ -18,6 +18,11 @@ export class ShiftPolicy implements PolicyBefore<AuthUser> {
     return !!user;
   }
 
+  // UC-F03: thu ngân chốt ca.
+  closeCash(user: AuthUser | null) {
+    return user?.role === 'THU_NGAN';
+  }
+
   // UC-F02 bước 17: danh sách ca chờ duyệt chỉ quản ca xem (qua before). Duyệt/từ chối: quản ca hoặc PIN quản ca (A6).
   approve() {
     return false;

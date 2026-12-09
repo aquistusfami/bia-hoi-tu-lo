@@ -54,6 +54,8 @@ export class HandoverService {
 
   // Bước 8–11: gửi bàn giao. Ca sang Đã bàn giao; phiên, order, hóa đơn giữ nguyên (BR-F03).
   async submit(user: AuthUser, input: SubmitHandoverInput, device?: string) {
+    // A3: thu ngân kết thúc ca bằng chốt ca (UC-F03).
+    if (user.role === 'THU_NGAN') throw new BadRequestException('Thu ngân kết thúc ca bằng chốt ca, đối soát tiền');
     return this.prisma.$transaction(async (tx) => {
       const shift = await this.shifts.lockOpenByStaff(user.id, tx);
       if (!shift) throw new ForbiddenException('Bạn chưa nhận ca'); // BR-F01
@@ -119,6 +121,7 @@ export class HandoverService {
       const h = shift.handoverFrom;
       if (h && !h.confirmedAt) throw new ConflictException('Biên bản chưa có người nhận; quản ca có thể nhận thay');
       if (h) await this.shifts.approveHandover(h.id, user.id, tx);
+      if (shift.cashClosing) await this.shifts.confirmCashClosing(shiftId, user.id, tx); // UC-F03 bước 7, BR-F07
       await this.shifts.close(shiftId, tx);
       // BR-G04: người duyệt ghi riêng với người thực hiện (nhân viên kết thúc ca).
       await this.audit.record(
@@ -139,6 +142,11 @@ export class HandoverService {
         { action: 'SHIFT_CLOSURE_REJECTED', actorId: shift.staffId, approverId: user.id, device, target: `shift:${shiftId}`, reason },
         tx,
       );
+      // UC-F03 A5: ca thu ngân về Mở để đếm lại. UC-F02 A5: ca giữ Đã bàn giao, nhân viên bổ sung.
+      if (shift.cashClosing) {
+        await this.shifts.reopen(shiftId, tx);
+        return { shiftId, status: 'OPEN' as const };
+      }
       return { shiftId, status: shift.status };
     });
   }

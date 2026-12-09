@@ -44,6 +44,6 @@ import { TaxRateService } from './tax-rate.service.js';
     { provide: SALE_UNIT_CATALOG, useClass: PendingSaleUnitCatalog },
     { provide: ROLE_NOTIFIER, useClass: LogRoleNotifier },
   ],
-  exports: [InvoiceService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02)
+  exports: [InvoiceService, PaymentService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02), sổ thu của ca (UC-F03)
 })
 export class PaymentModule {}
