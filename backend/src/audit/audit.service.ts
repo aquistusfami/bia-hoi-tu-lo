@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import { PrismaService } from '../common/prisma.service.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
 
 export interface AuditEntry {
   action: string;
@@ -18,7 +18,8 @@ export interface AuditEntry {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(entry: AuditEntry): Promise<void> {
-    await this.prisma.auditLog.create({ data: entry });
+  // Truyền tx để nhật ký ghi cùng giao dịch với thao tác nghiệp vụ.
+  async record(entry: AuditEntry, tx: DbTx = this.prisma): Promise<void> {
+    await tx.auditLog.create({ data: entry });
   }
 }

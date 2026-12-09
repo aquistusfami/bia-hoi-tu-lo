@@ -18,6 +18,7 @@ export interface BillableLine {
 /** Thông tin đơn vị bán từ CatalogService.getSaleUnits. */
 export interface SaleUnitInfo {
   id: number;
+  name?: string; // tên hiển thị trên tạm tính, hóa đơn (mục 6.2); không dùng để tính
   taxGroupId: number;
   bottlesPerUnit: number | null; // két: số chai
   refundPerBottle: number | null; // két bán giá riêng: giá hoàn mỗi chai
