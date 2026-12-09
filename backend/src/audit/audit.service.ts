@@ -18,7 +18,8 @@ export interface AuditEntry {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(entry: AuditEntry, tx?: DbTx): Promise<void> {
-    await this.prisma.client(tx).auditLog.create({ data: entry });
+  // Truyền tx để nhật ký ghi cùng giao dịch với thao tác nghiệp vụ.
+  async record(entry: AuditEntry, tx: DbTx = this.prisma): Promise<void> {
+    await tx.auditLog.create({ data: entry });
   }
 }

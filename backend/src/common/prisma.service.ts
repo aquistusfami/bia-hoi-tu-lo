@@ -2,7 +2,7 @@ import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 
-// Ngữ cảnh giao dịch dùng chung giữa các module (CLAUDE.md: hàm ghi nhận tx?: DbTx ở tham số cuối).
+// Giao dịch mở ở ranh giới use case, truyền xuống repository/service khác để ghi chung một giao dịch.
 export type DbTx = Prisma.TransactionClient;
 
 // Một PrismaClient cho cả ứng dụng (mỗi client một pool kết nối).

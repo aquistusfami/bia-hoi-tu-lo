@@ -1,0 +1,109 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  UseFilters,
+} from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
+import { z } from 'zod';
+import type { AuthUser } from '../auth/auth-user.js';
+import { BillingErrorFilter } from './billing-error.filter.js';
+import { InvoiceService } from './invoice.service.js';
+import { PaymentPolicy } from './payment.policy.js';
+import { PaymentService } from './payment.service.js';
+
+const money = z.number().int('Số tiền là số nguyên đồng').positive('Số tiền phải lớn hơn 0');
+const common = {
+  invoiceVersion: z.number().int().min(0),
+  requestKey: z.string().trim().min(8).max(100), // UUID do PaymentPage sinh (BR-E12)
+};
+const reference = z.string().trim().min(1).max(100);
+
+// UC-E02 bước 3–6, A1.1, A2. Không nhận số thẻ, số tài khoản (BR-G08).
+const recordSchema = z.discriminatedUnion('method', [
+  z.object({ method: z.literal('CASH'), tendered: money, ...common }),
+  z.object({ method: z.literal('CARD'), amount: money, reference, ...common }),
+  z.object({
+    method: z.literal('BANK_TRANSFER'),
+    amount: money.optional(),
+    reference: reference.optional(),
+    ...common,
+  }),
+]);
+
+const confirmSchema = z.object({ receivedAmount: money });
+
+// Thanh toán (UC-E02) và tạm tính (UC-E01); mục 6.2 nhom-eh-phan-tich-thiet-ke.md. Kiểm quyền ở backend (BR-G01).
+@Controller()
+@UseFilters(BillingErrorFilter)
+export class PaymentController {
+  constructor(
+    private readonly invoices: InvoiceService,
+    private readonly payments: PaymentService,
+  ) {}
+
+  @Post('sessions/:sessionId/invoice')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'collect')
+  openInvoice(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.invoices.openForSession(user, sessionId, device);
+  }
+
+  @Get('invoices/:id')
+  @Can(PaymentPolicy, 'collect')
+  getInvoice(@Param('id', ParseIntPipe) id: number) {
+    return this.invoices.view(id);
+  }
+
+  @Post('invoices/:id/payments')
+  @Can(PaymentPolicy, 'collect')
+  record(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body({ schema: recordSchema }) body: z.infer<typeof recordSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.payments.record(user, id, body, device);
+  }
+
+  @Post('payments/:id/confirm')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'collect')
+  confirm(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body({ schema: confirmSchema }) body: z.infer<typeof confirmSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.payments.confirmTransfer(user, id, body.receivedAmount, device);
+  }
+
+  @Post('payments/:id/fail')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'collect')
+  fail(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.payments.markFailed(user, id, device);
+  }
+
+  // UC-E01 bước 8–9, A9: chỉ tính, không ghi (BR-E05).
+  @Post('sessions/:sessionId/prebill')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'prebill')
+  prebill(@Param('sessionId', ParseIntPipe) sessionId: number) {
+    return this.invoices.prebill(sessionId);
+  }
+}
