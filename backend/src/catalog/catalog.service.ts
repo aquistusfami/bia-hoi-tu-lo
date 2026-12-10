@@ -209,7 +209,7 @@ export class CatalogService {
       menuItemId: r.menuItemId,
       menuItemName: r.menuItem.name,
       station: r.menuItem.station,
-      name: r.name,
+      name: `${r.menuItem.name} (${r.name})`,
       price: r.price,
       bottlesPerUnit: r.bottlesPerUnit,
       refundPerBottle: r.refundPerBottle,

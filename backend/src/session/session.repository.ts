@@ -62,8 +62,10 @@ export class SessionRepository {
         assignedStaffId: true,
         orders: {
           where: { sentAt: { not: null } },
+          orderBy: { id: 'asc' },
           select: {
             lines: {
+              orderBy: { id: 'asc' },
               select: {
                 id: true,
                 saleUnitId: true,
@@ -82,6 +84,14 @@ export class SessionRepository {
         },
       },
     });
+  }
+
+  async verifyQrToken(qrToken: string, tx?: DbTx): Promise<boolean> {
+    const session = await this.prisma.client(tx).serviceSession.findUnique({
+      where: { qrToken },
+      select: { id: true },
+    });
+    return session != null;
   }
 
   findOpenByStaffAndAreas(staffId: number, areaIds: number[], tx?: DbTx) {
@@ -113,10 +123,10 @@ export class SessionRepository {
     });
   }
 
-  async transferAssignedStaff(areaIds: number[], fromStaffId: number, toStaffId: number, tx: DbTx): Promise<number> {
-    const result = await tx.serviceSession.updateMany({
+  async transferAssignedStaff(areaIds: number[], toStaffId: number, tx?: DbTx): Promise<number> {
+    const client = this.prisma.client(tx);
+    const result = await client.serviceSession.updateMany({
       where: {
-        assignedStaffId: fromStaffId,
         status: { not: 'CLOSED' },
         ...(areaIds.length > 0
           ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }

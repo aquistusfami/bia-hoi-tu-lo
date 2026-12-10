@@ -1,11 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import type { DbTx } from '../common/prisma.service.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { SessionRepository } from './session.repository.js';
 
 // Mặt tiền (Façade) của module Phiên & order cho payment (TV4) và shift (TV1) gọi một chiều.
 @Injectable()
-export class SessionService {
-  constructor(private readonly sessions: SessionRepository) {}
+export class SessionService implements OnModuleInit {
+  constructor(
+    private readonly sessions: SessionRepository,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  onModuleInit(): void {
+    this.realtime.registerQrVerifier((qrToken) => this.sessions.verifyQrToken(qrToken));
+  }
 
   findById(sessionId: number, tx?: DbTx) {
     return this.sessions.findById(sessionId, tx);
@@ -21,7 +29,17 @@ export class SessionService {
       status: snapshot.status,
       lineVersion: snapshot.lineVersion,
       assignedStaffId: snapshot.assignedStaffId,
-      lines: snapshot.orders.flatMap((o) => o.lines),
+      lines: snapshot.orders.flatMap((o) =>
+        o.lines.map((line) => ({
+          orderLineId: line.id,
+          saleUnitId: line.saleUnitId,
+          unitPrice: line.unitPrice,
+          qtyServed: line.qtyServed,
+          qtyReturned: line.qtyReturned,
+          qtyWaived: line.qtyWaived,
+          bottlesReturned: line.bottlesReturned,
+        })),
+      ),
     };
   }
 
@@ -35,7 +53,7 @@ export class SessionService {
     return this.sessions.findOpenByStaffAndAreas(staffId, areaIds, tx);
   }
 
-  transferAssignedStaff(areaIds: number[], fromStaffId: number, toStaffId: number, tx: DbTx): Promise<number> {
-    return this.sessions.transferAssignedStaff(areaIds, fromStaffId, toStaffId, tx);
+  transferAssignedStaff(areaIds: number[], toStaffId: number, tx?: DbTx): Promise<number> {
+    return this.sessions.transferAssignedStaff(areaIds, toStaffId, tx);
   }
 }
