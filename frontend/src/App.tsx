@@ -114,11 +114,16 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
   const [ending, setEnding] = useState(false)
   const [ended, setEnded] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
-    api<{ shift: Shift | null }>('/shifts/current').then((r) => setShift(r.shift)).catch(() => setShift(null))
-  }, [])
+    setLoadError('')
+    api<{ shift: Shift | null }>('/shifts/current')
+      .then((r) => setShift(r.shift))
+      .catch((e: Error) => setLoadError(e.message || 'Không tải được ca hiện tại'))
+  }, [attempt])
 
   useEffect(() => {
     realtimeClient.connectStaff()
@@ -127,6 +132,13 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   const logout = <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
   if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p>{logout}</div>
+  if (loadError)
+    return (
+      <div className="card">
+        <p role="alert">Không tải được ca hiện tại: {loadError}</p>
+        <button onClick={() => setAttempt((n) => n + 1)}>Thử lại</button> {logout}
+      </div>
+    )
   if (shift === undefined) return null
   if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
   if (ending) return <EndShift onDone={() => { setEnding(false); setEnded(true) }} onCancel={() => setEnding(false)} />
