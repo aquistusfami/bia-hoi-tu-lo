@@ -1,0 +1,159 @@
+@startuml class_design_c
+' Lớp thiết kế nhóm C (UC-C01, UC-C02) – issue #21 (TV5). Phân tích: vopc_c01.puml, vopc_c02.puml.
+' Lớp đánh dấu (TV3), (TV1), (TV4) là của module khác hoặc nhánh khác, nhóm C chỉ gọi.
+!include ../mau-dang-nhap/style.iuml
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 40
+
+package "ui (React) – màn hình bàn, màn hình bếp/quầy" as ui {
+  class ServePanel <<boundary>> {
+    - lines : ServeLineView[]
+    + load(sessionId : number) : Promise<void>
+    + serve(lineId : number, quantity : number) : Promise<void>
+  }
+  class CancelItemForm <<boundary>> {
+    - requests : CancelRequestView[]
+    + requestCancel(lineId : number, quantity : number, reason : CancelReason) : Promise<void>
+    + decide(requestId : number, keep : boolean) : Promise<void>
+    + approve(requestId : number, supervisorId : number, pin : string, approved : boolean) : Promise<void>
+    + waive(lineId : number, quantity : number, reason : CancelReason, supervisorId : number, pin : string) : Promise<void>
+  }
+  class StationCancelPanel <<boundary>> {
+    + respond(requestId : number, stoppableQty : number, finished : boolean) : Promise<void>
+  }
+}
+
+package "session (NestJS)" as session {
+  class ServeController <<control>> {
+    + list(sessionId) : ServeLineView[]
+    + serve(user, lineId, body : ServeInput) : ServeLineView
+  }
+  class CancelRequestController <<control>> {
+    + list(sessionId) : CancelRequestView[]
+    + request(user, lineId, body : CancelInput) : CancelRequestView[]
+    + decide(user, id, body : {keep : boolean}) : CancelRequestView
+    + approve(user, id, body : ApprovalInput) : CancelRequestView
+    + waive(user, lineId, body : WaiveInput) : ServeLineView
+  }
+  class SessionPolicy {
+    + before(user) : boolean | undefined
+    + order(user) : boolean
+    + viewReadyLines(user) : boolean
+    + serve(user) : boolean
+    + cancel(user) : boolean
+  }
+  class ServeService <<control>> {
+    + listServable(sessionId : number) : Promise<ServeLineView[]>
+    + serve(user, lineId : number, input : ServeInput) : Promise<ServeLineView>
+  }
+  class CancelRequestService <<control>> {
+    + request(user, lineId : number, input : CancelInput) : Promise<CancelRequestView[]>
+    + respondFromStation(user, id : number, input : StationResponse) : Promise<CancelRequestView>
+    + decide(user, id : number, keep : boolean) : Promise<CancelRequestView>
+    + approve(user, id : number, input : ApprovalInput) : Promise<CancelRequestView>
+    + waive(user, lineId : number, input : WaiveInput) : Promise<ServeLineView>
+    .. export cho dispatch ..
+    + findPendingForStation(station : PrepStation, tx? : DbTx) : Promise<CancelRequestView[]>
+  }
+  class LineQuantities {
+    + servable(line) : number
+    + splitCancel(line, quantity : number) : {toStation, toApproval}
+    + applyServe(line, quantity : number) : LineChange
+    + applyCancel(line, quantity : number) : LineChange
+    + applyWaive(line, quantity : number) : LineChange
+    + nextStatus(line) : OrderLineStatus
+  }
+  class CancelRequestRepository {
+    + create(data, tx : DbTx) : Promise<CancelRequest>
+    + findByIdForUpdate(id : number, tx : DbTx) : Promise<CancelRequest | null>
+    + update(id : number, data, tx : DbTx) : Promise<CancelRequest>
+    + findBySession(sessionId : number) : Promise<CancelRequest[]>
+    + findPendingForStation(station : PrepStation, tx? : DbTx) : Promise<CancelRequest[]>
+  }
+  class ServiceLineRepository {
+    + updateQuantities(lineId : number, expectedVersion : number, data : LineChange, tx : DbTx) : Promise<number>
+  }
+  class OrderRepository <<TV3>> {
+    + findSessionOrders(sessionId : number, tx? : DbTx)
+    + findLineWithOrderForUpdate(lineId : number, tx : DbTx)
+  }
+  class SessionRepository <<TV3>> {
+    + bumpLineVersion(sessionId : number, tx : DbTx)
+  }
+}
+
+package "dispatch (NestJS)" as dispatch {
+  class StationController <<control>> {
+    + listCancelRequests(user, station) : CancelRequestView[]
+    + respondCancel(user, id, body : StationResponse) : CancelRequestView
+  }
+  class CancelRelay {
+    + onCancelRequested(evt) : void
+    + onCancelResolved(evt) : void
+  }
+}
+
+package "common" as common {
+  abstract class CurrentShift <<TV1>> {
+    + {abstract} require(staffId : number, tx? : DbTx) : Promise<OpenShift>
+  }
+  abstract class BilledLineGuard {
+    + {abstract} lockedLineIds(orderLineIds : number[], tx? : DbTx) : Promise<number[]>
+  }
+  class RealtimeGateway <<TV3>> {
+    + notifyStation(station, event, data) : void
+    + notifyUser(userId, event, data) : void
+    + notifyQr(qrToken, event, data) : void
+    + emitToRooms(rooms, event, data) : void
+  }
+  class DomainEventBus <<TV3>> {
+    + publish(name, payload) : void
+    + on(name, handler) : () => void
+  }
+}
+
+package "auth" as auth {
+  class CredentialsService <<TV1>> {
+    + verifySupervisorPin(supervisorId : number, pin : string, action : string, device? : string) : Promise<AuthUser>
+  }
+}
+package "audit" as audit {
+  class AuditService {
+    + record(entry : AuditEntry, tx? : DbTx) : Promise<void>
+  }
+}
+package "payment" as payment {
+  class InvoiceLineGuard <<TV4>> {
+    + lockedLineIds(orderLineIds : number[], tx? : DbTx) : Promise<number[]>
+  }
+}
+
+ServePanel ..> ServeController : HTTP
+CancelItemForm ..> CancelRequestController : HTTP
+StationCancelPanel ..> StationController : HTTP
+ServeController --> ServeService
+ServeController ..> SessionPolicy : @Can
+CancelRequestController --> CancelRequestService
+CancelRequestController ..> SessionPolicy : @Can
+ServeService --> LineQuantities
+ServeService --> OrderRepository
+ServeService --> ServiceLineRepository
+ServeService --> SessionRepository
+ServeService --> CurrentShift
+ServeService --> RealtimeGateway
+CancelRequestService --> LineQuantities
+CancelRequestService --> OrderRepository
+CancelRequestService --> CancelRequestRepository
+CancelRequestService --> ServiceLineRepository
+CancelRequestService --> SessionRepository
+CancelRequestService --> BilledLineGuard
+CancelRequestService --> CredentialsService
+CancelRequestService --> AuditService
+CancelRequestService --> DomainEventBus
+CancelRequestService --> RealtimeGateway
+StationController --> CancelRequestService
+CancelRelay ..> DomainEventBus : on()
+CancelRelay --> RealtimeGateway
+InvoiceLineGuard --|> BilledLineGuard
+@enduml
