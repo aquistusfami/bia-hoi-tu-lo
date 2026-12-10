@@ -1,15 +1,18 @@
 import type { DbTx } from './prisma.service.js';
 
-// Thông tin ca đang mở của nhân viên (BR-F01, BR-F02). Module shift cung cấp bản cài đặt khi hoàn thiện.
 export interface OpenShift {
   id: number;
   staffId: number;
   supervisorId: number;
-  areaIds?: number[];
+  areaIds: number[]; // khu vực được giao trong ca (UC-F01)
 }
 
-// Lớp trừu tượng đặt ở common để session, dispatch, payment kiểm tra ca mở mà không tạo vòng phụ thuộc với shift.
+// BR-F01: module nghiệp vụ lấy ca đang mở qua lớp trừu tượng này, không import ShiftModule,
+// để không có vòng phụ thuộc (vd. shift ..> payment khi bàn giao, payment cần shiftId khi thu tiền).
+// ShiftModule cung cấp bản cài đặt toàn cục.
 export abstract class CurrentShift {
-  abstract findOpen(staffId: number, tx?: DbTx): Promise<OpenShift | null>;
+  // Ca đang mở của nhân viên; chưa nhận ca thì ném ForbiddenException. Truyền tx để đọc trong giao dịch đang mở.
   abstract require(staffId: number, tx?: DbTx): Promise<OpenShift>;
+  // Như require nhưng trả null thay vì ném lỗi (vd. lọc theo khu vực khi có ca, UC-B04).
+  abstract findOpen(staffId: number, tx?: DbTx): Promise<OpenShift | null>;
 }

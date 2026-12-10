@@ -53,7 +53,7 @@ npm run test:e2e                             # e2e, cần CSDL đã seed
 cd ../frontend && npm ci && npm run dev      # giao diện, /api tự chuyển sang cổng 3000
 ```
 
-Quy ước code backend: mỗi module trong `backend/src/<module>/` theo `docs/uml/kien-truc-goi.puml`; mọi route mặc định cần đăng nhập và phải có `@Can(Policy, 'ability')` (mẫu: `auth/role.policy.ts`); thời gian lấy từ `ClockService`, tham số P từ `ParamService`, ghi nhật ký qua `AuditService`. Hàm service có ghi dữ liệu nhận `tx?: Prisma.TransactionClient` làm tham số cuối; có `tx` thì không tự mở `$transaction` (thao tác ghi nhiều module dùng chung một giao dịch).
+Quy ước code backend: mỗi module trong `backend/src/<module>/` theo `docs/uml/kien-truc-goi.puml`; mọi route mặc định cần đăng nhập và phải có `@Can(Policy, 'ability')` (mẫu: `auth/role.policy.ts`); thời gian lấy từ `ClockService`, tham số P từ `ParamService`, ghi nhật ký qua `AuditService`; kiểm nhân viên đang trong ca (BR-F01) và lấy `shiftId` qua `CurrentShift` (`common/current-shift.ts`), không import `ShiftModule`. Hàm service có ghi dữ liệu nhận `tx?: Prisma.TransactionClient` làm tham số cuối; có `tx` thì không tự mở `$transaction` (thao tác ghi nhiều module dùng chung một giao dịch).
 
 ## Quy ước
 

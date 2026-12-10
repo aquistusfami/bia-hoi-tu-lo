@@ -1,59 +1,81 @@
-import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import type { DbTx } from '../common/prisma.service.js';
-import { RealtimeGateway } from '../common/realtime.gateway.js';
-import { SessionRepository } from './session.repository.js';
+import { Injectable } from '@nestjs/common';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
 
-// Mặt tiền (Façade) của module Phiên & order cho payment (TV4) và shift (TV1) gọi một chiều.
+// Việc dở của một phiên cho biên bản bàn giao (BR-F05).
+export interface OpenWorkSession {
+  id: number;
+  status: string;
+  tables: string[];
+  lines: { orderLineId: number; item: string; qty: number; status: string }[]; // order chờ làm, món sẵn sàng chưa mang ra
+  pendingCancelRequests: number; // yêu cầu đổi/hủy chưa xử lý
+}
+
+// Service export cho module khác gọi (kiến trúc gói: shift ..> session).
 @Injectable()
-export class SessionService implements OnModuleInit {
-  constructor(
-    private readonly sessions: SessionRepository,
-    private readonly realtime: RealtimeGateway,
-  ) {}
+export class SessionService {
+  constructor(private readonly prisma: PrismaService) {}
 
-  onModuleInit(): void {
-    this.realtime.registerQrVerifier((qrToken) => this.sessions.verifyQrToken(qrToken));
-  }
-
-  findById(sessionId: number, tx?: DbTx) {
-    return this.sessions.findById(sessionId, tx);
-  }
-
-  // Hợp đồng cho module Thanh toán (nhom-eh-phan-tich-thiet-ke.md 6.2).
-  async getForBilling(sessionId: number, tx: DbTx) {
-    await this.sessions.findByIdForUpdate(sessionId, tx);
-    const snapshot = await this.sessions.findOpenForBilling(sessionId, tx);
-    if (!snapshot) throw new NotFoundException('Phiên phục vụ không tồn tại');
-    return {
-      id: snapshot.id,
-      status: snapshot.status,
-      lineVersion: snapshot.lineVersion,
-      assignedStaffId: snapshot.assignedStaffId,
-      lines: snapshot.orders.flatMap((o) =>
-        o.lines.map((line) => ({
-          orderLineId: line.id,
-          saleUnitId: line.saleUnitId,
-          unitPrice: line.unitPrice,
-          qtyServed: line.qtyServed,
-          qtyReturned: line.qtyReturned,
-          qtyWaived: line.qtyWaived,
-          bottlesReturned: line.bottlesReturned,
+  // BR-F04, BR-F05: phiên chưa đóng do nhân viên phụ trách trong các khu vực của ca (không có khu vực thì mọi phiên do người đó phụ trách).
+  async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {
+    const sessions = await tx.serviceSession.findMany({
+      where: {
+        assignedStaffId: staffId,
+        status: { not: 'CLOSED' },
+        ...(areaIds.length ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        status: true,
+        tables: { where: { detachedAt: null }, select: { table: { select: { code: true } } } },
+        orders: {
+          where: { sentAt: { not: null } },
+          select: {
+            lines: {
+              where: { status: { in: ['SENT', 'IN_PROGRESS', 'READY'] } },
+              orderBy: { id: 'asc' },
+              select: {
+                id: true,
+                status: true,
+                qtyOrdered: true,
+                qtyCancelled: true,
+                qtyServed: true,
+                saleUnit: { select: { name: true, menuItem: { select: { name: true } } } },
+                _count: { select: { cancelRequests: { where: { status: { in: ['PENDING', 'AWAITING_APPROVAL'] } } } } },
+              },
+            },
+          },
+        },
+      },
+    });
+    return sessions.map((s) => {
+      const lines = s.orders.flatMap((o) => o.lines);
+      return {
+        id: s.id,
+        status: s.status,
+        tables: s.tables.map((t) => t.table.code),
+        lines: lines.map((l) => ({
+          orderLineId: l.id,
+          item: `${l.saleUnit.menuItem.name} (${l.saleUnit.name})`,
+          qty: l.qtyOrdered - l.qtyCancelled - l.qtyServed,
+          status: l.status,
         })),
-      ),
-    };
+        pendingCancelRequests: lines.reduce((n, l) => n + l._count.cancelRequests, 0),
+      };
+    });
   }
 
-  // BR-E14: mọi hóa đơn của phiên đã thanh toán → phiên sang PAID, bàn vẫn giữ OCCUPIED tới khi khách rời.
-  markPaid(sessionId: number, tx: DbTx) {
-    return this.sessions.markPaid(sessionId, tx);
-  }
-
-  // Hợp đồng cho module Ca & đối soát (nhom-fg-phan-tich-thiet-ke.md 3.2).
-  getOpenWorkForStaff(staffId: number, areaIds: number[], tx?: DbTx) {
-    return this.sessions.findOpenByStaffAndAreas(staffId, areaIds, tx);
-  }
-
-  transferAssignedStaff(areaIds: number[], toStaffId: number, tx?: DbTx): Promise<number> {
-    return this.sessions.transferAssignedStaff(areaIds, toStaffId, tx);
+  // BR-F02: phiên chưa đóng có bàn (đang gắn) trong các khu vực chuyển phụ trách sang người nhận ca.
+  // BR-F03: chỉ đổi người phụ trách, không đổi trạng thái phiên, order hay hóa đơn.
+  async transferAssignedStaff(areaIds: number[], toStaffId: number, tx: DbTx = this.prisma): Promise<number> {
+    if (!areaIds.length) return 0;
+    const { count } = await tx.serviceSession.updateMany({
+      where: {
+        status: { not: 'CLOSED' },
+        tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } },
+      },
+      data: { assignedStaffId: toStaffId },
+    });
+    return count;
   }
 }

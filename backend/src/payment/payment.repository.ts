@@ -1,0 +1,95 @@
+import { Injectable } from '@nestjs/common';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import type { Payment, PaymentMethod, PaymentStatus } from '../generated/prisma/client.js';
+import type { Allocation } from './billing-calculator.js';
+
+// Bảng payment thuộc module payment. Không lưu số thẻ, số tài khoản (BR-G08): chỉ có reference.
+// Mọi số đã thu chỉ cộng allocatedAmount của giao dịch SUCCEEDED (BR-E09, #53).
+
+export interface NewPayment {
+  invoiceId: number;
+  shiftId: number;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: number;
+  allocatedAmount: number;
+  tenderedAmount?: number | null;
+  changeAmount?: number | null;
+  reference?: string | null;
+  requestKey: string;
+  paidAt: Date;
+}
+
+@Injectable()
+export class PaymentRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findByRequestKey(requestKey: string, tx: DbTx = this.prisma): Promise<Payment | null> {
+    return tx.payment.findUnique({ where: { requestKey } });
+  }
+
+  findByInvoice(invoiceId: number, tx: DbTx = this.prisma): Promise<Payment[]> {
+    return tx.payment.findMany({ where: { invoiceId }, orderBy: { id: 'asc' } });
+  }
+
+  /** UC-F03: mọi giao dịch của ca thu ngân kèm hóa đơn (BR-F06, BR-F08). */
+  findByShift(shiftId: number, tx: DbTx = this.prisma) {
+    return tx.payment.findMany({
+      where: { shiftId },
+      orderBy: { id: 'asc' },
+      include: { invoice: { select: { id: true, code: true, discountAmount: true, discountReason: true } } },
+    });
+  }
+
+  /** Khóa hàng giao dịch trong tx (xác nhận/hủy chuyển khoản đồng thời, UC-E02 A1). */
+  async findByIdForUpdate(id: number, tx: DbTx): Promise<Payment | null> {
+    await tx.$queryRaw`SELECT id FROM payment WHERE id = ${id} FOR UPDATE`;
+    return tx.payment.findUnique({ where: { id } });
+  }
+
+  /** Số đã thu của hóa đơn: tổng phần phân bổ của giao dịch thành công (BR-E08, BR-E09). */
+  async sumAllocated(invoiceId: number, tx: DbTx = this.prisma): Promise<number> {
+    const r = await tx.payment.aggregate({
+      where: { invoiceId, status: 'SUCCEEDED' },
+      _sum: { allocatedAmount: true },
+    });
+    return r._sum.allocatedAmount ?? 0;
+  }
+
+  create(data: NewPayment, tx: DbTx): Promise<Payment> {
+    return tx.payment.create({ data: { ...data, excessAmount: 0 } });
+  }
+
+  /** Chuyển khoản về: số thực nhận, phần phân bổ, phần dư Chờ hoàn (BR-E09). */
+  markSucceeded(
+    id: number,
+    received: number,
+    alloc: Allocation,
+    paidAt: Date,
+    tx: DbTx,
+  ): Promise<Payment> {
+    return tx.payment.update({
+      where: { id },
+      data: {
+        status: 'SUCCEEDED',
+        amount: received,
+        allocatedAmount: alloc.allocated,
+        excessAmount: alloc.excess,
+        excessStatus: alloc.excess > 0 ? 'AWAITING_REFUND' : null,
+        paidAt,
+      },
+    });
+  }
+
+  markFailed(id: number, tx: DbTx): Promise<Payment> {
+    return tx.payment.update({ where: { id }, data: { status: 'FAILED' } });
+  }
+
+  /** Chuyển khoản còn Chờ xác nhận từ trước mốc (quá P08, BR-E11). */
+  findPendingBefore(time: Date): Promise<Payment[]> {
+    return this.prisma.payment.findMany({
+      where: { status: 'PENDING', paidAt: { lt: time } },
+      orderBy: { paidAt: 'asc' },
+    });
+  }
+}
