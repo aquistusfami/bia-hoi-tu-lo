@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CurrentShift } from '../common/current-shift.js';
@@ -68,8 +67,7 @@ export class ServeService {
     private readonly prisma: PrismaService,
     private readonly lines: ServiceLineRepository,
     private readonly gateway: RealtimeGateway,
-    // TODO(#64): bỏ @Optional() khi ShiftModule cung cấp CurrentShift toàn cục; trước đó bỏ qua kiểm ca (cùng cách #77).
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   /** GET /sessions/{id}/serve-lines (bước 3–6): dòng còn qtyServable > 0 (BR-C01). */
@@ -86,7 +84,7 @@ export class ServeService {
   ): Promise<ServeLineView> {
     const { view, sessionId, qrToken } = await this.prisma.$transaction(
       async (tx) => {
-        if (this.currentShift) await this.currentShift.require(user.id, tx); // 12: BR-F01, chưa nhận ca 403
+        await this.currentShift.require(user.id, tx); // 12: BR-F01, chưa nhận ca 403
 
         const line = await this.lines.lockLine(lineId, tx); // 13: FOR UPDATE
         if (!line) throw new NotFoundException('Không tìm thấy dòng món');

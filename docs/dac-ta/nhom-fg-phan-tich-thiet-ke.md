@@ -113,13 +113,13 @@ Chuyển đổi lớp phân tích BCE sang kiến trúc thực tế **React (Vit
 | Module đích | Service / Phương thức gọi từ `shift` | Mục đích | Quy tắc BR |
 | --- | --- | --- | --- |
 | `session` | `SessionService.getOpenWorkForStaff(staffId, areaIds, tx?)` *(dự kiến)* | Đọc lại bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, yêu cầu đổi/hủy chờ xử lý (cả lúc preview lẫn trong `tx` khi POST) | BR-F05 |
-| `session` | `SessionService.transferAssignedStaff(areaIds, fromStaffId, toStaffId, tx?)` *(dự kiến)* | Chuyển phụ trách các phiên đang mở sang người nhận trong cùng `tx` xác nhận bàn giao; không đóng phiên, không sửa order | BR-F02, BR-F03 |
+| `session` | `SessionService.transferAssignedStaff(areaIds, toStaffId, tx?)` *(đã cài, `backend/src/session/session.service.ts`; bỏ `fromStaffId` vì nhận khu vực trống thì không biết người cũ)* | Chuyển phụ trách các phiên đang mở sang người nhận trong cùng `tx` xác nhận bàn giao; không đóng phiên, không sửa order | BR-F02, BR-F03 |
 | `payment` | `PaymentService.getUnpaidInvoicesForSessions(sessionIds, tx?)` *(dự kiến)* | Đọc lại hóa đơn chưa thanh toán trong các phiên bàn giao; không đổi hóa đơn | BR-F03, BR-F05 |
 | `payment` | `PaymentService.getPendingExcess(shiftId, tx?)` *(dự kiến)* | Đọc lại phần chuyển khoản dư còn Chờ hoàn của giao dịch trong ca (UC-E02 A1); không đổi giao dịch | BR-E09, BR-F05 |
 | `payment` | `PaymentService.getCollectedOnBehalf(shiftId, staffId, tx?)` *(dự kiến)* | Đọc lại tổng khoản nhân viên đã thu hộ theo sổ trong ca tại thời điểm POST (A2) | BR-F05 |
 | `catalog` | `CatalogService.findAreasByIds(areaIds)` | Hiển thị tên khu vực trong biên bản và trạng thái khu vực chờ bàn giao | BR-F02 |
 | `auth` | `CredentialsService.verifySupervisorPin(username, pin, device?)` *(dự kiến)* | Xác thực tài khoản `QUAN_CA` đang `ACTIVE` và PIN băm khi duyệt tại chỗ (A6 / UC-G04), áp khóa tạm P11 khi sai; chạy **ngoài** `tx` chốt ca để lần sai PIN vẫn lưu | BR-G01–G04 |
-| `audit` | `AuditService.record(entry: AuditEntry, tx?)` *(mở rộng `tx?` dự kiến)* | Ghi nhật ký chỉ ghi thêm trong cùng `tx` với thao tác nghiệp vụ (gửi bàn giao, xác nhận nhận, chốt ca, từ chối duyệt, bổ sung đính kèm) | BR-G04, BR-G05 |
+| `audit` | `AuditService.record(entry: AuditEntry, tx?)` *(đã cài `tx?`)* | Ghi nhật ký chỉ ghi thêm trong cùng `tx` với thao tác nghiệp vụ (gửi bàn giao, xác nhận nhận, chốt ca, từ chối duyệt, bổ sung đính kèm) | BR-G04, BR-G05 |
 | `common` | `ClockService.now()` | Lấy mốc `endedAt`, `confirmedAt`, `createdAt` theo đồng hồ máy chủ | BR-G10 |
 
 ### 3.3 Cơ chế thiết kế và cài đặt

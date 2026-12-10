@@ -53,7 +53,7 @@ const lockedLine = (
     ...p,
   }) as LockedLine;
 
-function setup(opts: { line?: LockedLine | null; shift?: boolean } = {}) {
+function setup(opts: { line?: LockedLine | null } = {}) {
   const events: string[] = [];
   const prisma = {
     $transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
@@ -81,7 +81,7 @@ function setup(opts: { line?: LockedLine | null; shift?: boolean } = {}) {
     prisma as never,
     lines as unknown as ServiceLineRepository,
     gateway as never,
-    opts.shift === false ? undefined : (shift as unknown as CurrentShift),
+    shift as unknown as CurrentShift,
   );
   return { service, lines, gateway, shift, events };
 }
@@ -207,13 +207,6 @@ describe('ServeService.serve (UC-C01)', () => {
     ).rejects.toThrow(ForbiddenException);
     expect(shift.require).toHaveBeenCalledWith(7, tx);
     expect(lines.lockLine).not.toHaveBeenCalled();
-  });
-
-  it('chưa có module ca (#64): vẫn phục vụ được', async () => {
-    const { service } = setup({ shift: false });
-    await expect(
-      service.serve(user(), 11, { quantity: 1, version: 2 }),
-    ).resolves.toMatchObject({ qtyServed: 1 });
   });
 });
 
