@@ -14,4 +14,14 @@ export class SessionLifecyclePolicy implements PolicyBefore<AuthUser> {
   open(user: AuthUser | null) {
     return hasRole(user, 'PHUC_VU', 'THU_NGAN');
   }
+
+  // "Kết thúc phiên" (UC-F04): phục vụ, thu ngân.
+  close(user: AuthUser | null) {
+    return hasRole(user, 'PHUC_VU', 'THU_NGAN');
+  }
+
+  // "Dọn bàn" (UC-F05): phục vụ, thu ngân.
+  clean(user: AuthUser | null) {
+    return hasRole(user, 'PHUC_VU', 'THU_NGAN');
+  }
 }
