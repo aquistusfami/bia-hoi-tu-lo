@@ -5,6 +5,7 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { SessionModule } from '../session/session.module.js';
 import { SessionService } from '../session/session.service.js';
 import { BillingCalculator } from './billing-calculator.js';
+import { CheckoutService } from './checkout.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
 import { PaymentController } from './payment.controller.js';
@@ -31,6 +32,7 @@ import { TaxRateService } from './tax-rate.service.js';
   controllers: [TaxRateController, ReportController, PaymentController],
   providers: [
     BillingCalculator,
+    CheckoutService,
     PaymentPolicy,
     TaxRateRepository,
     TaxRateService,

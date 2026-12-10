@@ -1,0 +1,91 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service.js';
+import type { AuthUser } from '../auth/auth-user.js';
+import { CurrentShift } from '../common/current-shift.js';
+import { ParamService } from '../common/param.service.js';
+import { PrismaService } from '../common/prisma.service.js';
+import { conflict } from './invoice.service.js';
+import {
+  type CheckoutSession,
+  ROLE_NOTIFIER,
+  type RoleNotifier,
+  SESSION_BILLING,
+  type SessionBilling,
+  type UnservedLine,
+} from './ports.js';
+
+/** P19 trong bảng param (prisma/seed.ts). */
+export interface SellerParam {
+  name: string;
+  address: string;
+  taxCode: string;
+}
+
+export interface CheckoutRequest {
+  sessionId: number;
+  unserved: UnservedLine[]; // còn dòng nào thì chưa lập được tạm tính (UC-E01 A1)
+}
+
+// UC-E01 bước 1–3: yêu cầu thanh toán; danh sách phiên và thông tin người bán cho màn hình thu ngân.
+@Injectable()
+export class CheckoutService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly params: ParamService,
+    private readonly currentShift: CurrentShift,
+    @Inject(SESSION_BILLING) private readonly session: SessionBilling,
+    @Inject(ROLE_NOTIFIER) private readonly notifier: RoleNotifier,
+  ) {}
+
+  listSessions(): Promise<CheckoutSession[]> {
+    return this.session.listForCheckout();
+  }
+
+  /** P19: in trên phiếu tạm tính, hóa đơn (UC-E02 bước 9). */
+  seller(): Promise<SellerParam> {
+    return this.params.get<SellerParam>('P19');
+  }
+
+  /** Phiên Đang phục vụ sang Chờ thanh toán và báo thu ngân (BR-E01). Gọi lại khi đã Chờ thanh toán: chỉ kiểm món. */
+  async requestPayment(
+    user: AuthUser,
+    sessionId: number,
+    device?: string,
+  ): Promise<CheckoutRequest> {
+    const { moved, unserved } = await this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
+      const { status } = await this.session.getForBilling(sessionId, tx);
+      if (status !== 'SERVING' && status !== 'AWAITING_PAYMENT')
+        throw conflict(
+          'SESSION_NOT_BILLABLE',
+          'Phiên đã thanh toán hoặc đã đóng',
+        );
+      const moved = status === 'SERVING';
+      if (moved) {
+        await this.session.markAwaitingPayment(sessionId, tx);
+        await this.audit.record(
+          {
+            action: 'PAYMENT_REQUESTED',
+            actorId: user.id,
+            device,
+            target: `session:${sessionId}`,
+            before: { status },
+            after: { status: 'AWAITING_PAYMENT' },
+          },
+          tx,
+        );
+      }
+      return {
+        moved,
+        unserved: await this.session.getUnservedLines(sessionId, tx),
+      };
+    });
+    if (moved)
+      this.notifier.notifyRole('THU_NGAN', {
+        type: 'session.awaiting_payment',
+        sessionId,
+      });
+    return { sessionId, unserved };
+  }
+}
