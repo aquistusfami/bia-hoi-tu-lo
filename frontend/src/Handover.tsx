@@ -38,7 +38,7 @@ function SnapshotView({ s }: { s: Snapshot }) {
 }
 
 // Bước 1–11: xem biên bản, chọn người nhận (BR-F04), gửi bàn giao.
-export function EndShift({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+export function EndShift({ onDone, onCancel }: { onDone: (shiftId: number) => void; onCancel: () => void }) {
   const [preview, setPreview] = useState<{ snapshot: Snapshot; previewHash: string; needsReceiver: boolean } | null>(null)
   const [receivers, setReceivers] = useState<(Person & { role: string })[]>([])
   const [receiverId, setReceiverId] = useState('')
@@ -59,8 +59,8 @@ export function EndShift({ onDone, onCancel }: { onDone: () => void; onCancel: (
     setError('')
     try {
       const body = { expectedPreviewHash: preview.previewHash, intendedReceiverId: receiverId ? Number(receiverId) : undefined, note: note || undefined }
-      await api('/shifts/current/handover', { method: 'POST', body: JSON.stringify(body) })
-      onDone()
+      const r = await api<{ shiftId: number }>('/shifts/current/handover', { method: 'POST', body: JSON.stringify(body) })
+      onDone(r.shiftId)
     } catch (err) {
       setError((err as Error).message)
       load() // 409: việc dở vừa đổi, tải lại biên bản
@@ -129,7 +129,7 @@ export function PendingHandovers({ user }: { user: User }) {
 
 // Bước 17–20, A5: quản ca duyệt hoặc từ chối kết thúc ca.
 export function ApproveShifts() {
-  const [list, setList] = useState<{ id: number; staff: Person; handoverFrom: Handover | null }[]>([])
+  const [list, setList] = useState<{ id: number; staff: Person; handoverFrom: Handover | null; cashClosing: { countedCash: number; explanation: string | null } | null }[]>([])
   const [error, setError] = useState('')
   const load = useCallback(() => api<typeof list>('/shifts/handed-over').then(setList).catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
@@ -154,8 +154,9 @@ export function ApproveShifts() {
         <div key={s.id}>
           <p>
             {s.staff.fullName}:{' '}
-            {!s.handoverFrom ? 'không còn việc dở' : s.handoverFrom.confirmedAt ? 'người nhận đã xác nhận' : `chờ ${s.handoverFrom.intendedReceiver?.fullName ?? ''} nhận`}
+            {s.cashClosing ? 'chốt ca thu ngân' : !s.handoverFrom ? 'không còn việc dở' : s.handoverFrom.confirmedAt ? 'người nhận đã xác nhận' : `chờ ${s.handoverFrom.intendedReceiver?.fullName ?? ''} nhận`}
           </p>
+          {s.cashClosing && <CashClosingDetail shiftId={s.id} counted={s.cashClosing.countedCash} explanation={s.cashClosing.explanation} />}
           {s.handoverFrom?.addenda.map((a, i) => <p key={i}>Bổ sung ({a.author.fullName}): {a.content}</p>)}
           <button onClick={() => act(s.id, 'approve')}>Duyệt</button>
           <button className="secondary" onClick={() => act(s.id, 'reject')}>Từ chối</button>
@@ -163,5 +164,137 @@ export function ApproveShifts() {
       ))}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
+  )
+}
+
+// A6 / UC-G04: quản ca chọn tên, nhập PIN trên thiết bị nhân viên để duyệt hoặc từ chối kết thúc ca.
+// Phiên đăng nhập không đổi sang quản ca; PIN chỉ dùng cho một lần duyệt.
+export function PinApproval({ shiftId }: { shiftId: number }) {
+  const [supervisors, setSupervisors] = useState<Person[]>([])
+  const [supervisorId, setSupervisorId] = useState('')
+  const [pin, setPin] = useState('')
+  const [msg, setMsg] = useState('')
+  const [done, setDone] = useState(false)
+
+  useEffect(() => { api<Person[]>('/accounts/supervisors').then(setSupervisors).catch(() => {}) }, [])
+
+  async function act(path: 'approve' | 'reject') {
+    const reason = path === 'reject' ? prompt('Lý do từ chối') : null
+    if (path === 'reject' && !reason) return
+    setMsg('')
+    try {
+      const supervisorPin = { supervisorId: Number(supervisorId), pin }
+      await api(`/shifts/${shiftId}/${path}`, { method: 'POST', body: JSON.stringify({ supervisorPin, ...(reason ? { reason } : {}) }) })
+      setDone(path === 'approve')
+      setMsg(path === 'approve' ? 'Quản ca đã duyệt, ca đã đóng.' : 'Quản ca đã từ chối.')
+    } catch (err) {
+      setMsg((err as Error).message)
+    } finally {
+      setPin('')
+    }
+  }
+
+  if (done) return <p role="status">{msg}</p>
+  return (
+    <form className="card-inner" onSubmit={(e) => { e.preventDefault(); act('approve') }}>
+      <h2>Quản ca duyệt tại chỗ</h2>
+      <select required aria-label="Quản ca" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
+        <option value="">Chọn quản ca</option>
+        {supervisors.map((s) => <option key={s.id} value={s.id}>{s.fullName}</option>)}
+      </select>
+      <input required type="password" inputMode="numeric" autoComplete="off" pattern="\d{4,6}" placeholder="PIN" aria-label="PIN quản ca" value={pin} onChange={(e) => setPin(e.target.value)} />
+      <button>Duyệt</button>
+      <button type="button" className="secondary" disabled={!supervisorId || !pin} onClick={() => act('reject')}>Từ chối</button>
+      {msg && <p role="status">{msg}</p>}
+    </form>
+  )
+}
+
+interface Ledger {
+  byMethod: { CASH: number; BANK_TRANSFER: number; CARD: number }
+  pendingTransfers: { paymentId: number; invoiceCode: string; amount: number }[]
+  excess: { paymentId: number; invoiceCode: string; amount: number; status: string; refundRef: string | null }[]
+  discounts: { invoiceCode: string; amount: number; reason: string | null }[]
+  diffThreshold: number
+}
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
+
+// Báo cáo chốt ca (BR-F06, BR-F08).
+function LedgerView({ l }: { l: Ledger }) {
+  return (
+    <ul>
+      <li>Tiền mặt theo sổ: {vnd(l.byMethod.CASH)}</li>
+      <li>Chuyển khoản: {vnd(l.byMethod.BANK_TRANSFER)}</li>
+      <li>Thẻ: {vnd(l.byMethod.CARD)}</li>
+      {l.pendingTransfers.map((p) => <li key={`t${p.paymentId}`}><strong>Chuyển khoản chờ xác nhận</strong>: {p.invoiceCode}, {vnd(p.amount)}</li>)}
+      {l.excess.map((p) => <li key={`e${p.paymentId}`}>Chuyển khoản dư {vnd(p.amount)} ({p.invoiceCode}): {p.status === 'REFUNDED' ? `đã hoàn, mã ${p.refundRef ?? ''}` : 'chờ hoàn'}</li>)}
+      {l.discounts.map((d) => <li key={d.invoiceCode}>Giảm giá {d.invoiceCode}: {vnd(d.amount)}{d.reason && ` (${d.reason})`}</li>)}
+    </ul>
+  )
+}
+
+// UC-F03 Chốt ca thu ngân, đối soát tiền (NV30).
+export function CashClosing({ onDone, onCancel }: { onDone: (shiftId: number) => void; onCancel: () => void }) {
+  const [ledger, setLedger] = useState<Ledger | null>(null)
+  const [counted, setCounted] = useState('')
+  const [explanation, setExplanation] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { api<Ledger>('/shifts/current/cash-closing-preview').then(setLedger).catch((e) => setError(e.message)) }, [])
+
+  const difference = ledger && counted !== '' ? Number(counted) - ledger.byMethod.CASH : null
+  const over = difference !== null && ledger !== null && Math.abs(difference) > ledger.diffThreshold
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const r = await api<{ shiftId: number }>('/shifts/current/cash-closing', {
+        method: 'POST',
+        body: JSON.stringify({ countedCash: Number(counted), explanation: explanation || undefined }),
+      })
+      onDone(r.shiftId)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!ledger) return <div className="card">{error ? <p className="error" role="alert">{error}</p> : 'Đang tính sổ thu…'}</div>
+  return (
+    <form className="card" onSubmit={submit}>
+      <h1>Chốt ca, đối soát tiền</h1>
+      <LedgerView l={ledger} />
+      {ledger.pendingTransfers.length > 0 && <p className="error">Còn chuyển khoản chờ xác nhận: xác nhận hoặc từ chối trước khi chốt nếu tiền đã về.</p>}
+      <label>
+        Tiền mặt thực đếm
+        <input required type="number" min={0} step={1000} inputMode="numeric" value={counted} onChange={(e) => setCounted(e.target.value)} />
+      </label>
+      {difference !== null && <p>Chênh lệch: {vnd(difference)}{over && ` (vượt ${vnd(ledger.diffThreshold)}, phải giải trình)`}</p>}
+      <label>
+        Giải trình{over ? '' : ' (nếu có)'}
+        <textarea required={over} rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi chốt ca'}</button>
+      <button type="button" className="secondary" onClick={onCancel}>Hủy</button>
+    </form>
+  )
+}
+
+// Quản ca xem bản chốt ca khi duyệt (UC-F03 bước 7).
+function CashClosingDetail({ shiftId, counted, explanation }: { shiftId: number; counted: number; explanation: string | null }) {
+  const [l, setL] = useState<Ledger | null>(null)
+  useEffect(() => { api<Ledger>(`/shifts/${shiftId}/cash-closing`).then(setL).catch(() => {}) }, [shiftId])
+  if (!l) return null
+  const diff = counted - l.byMethod.CASH
+  return (
+    <>
+      <p>Thực đếm {vnd(counted)}, chênh lệch {vnd(diff)}{Math.abs(diff) > l.diffThreshold && ' (vượt P09)'}{explanation && `. Giải trình: ${explanation}`}</p>
+      <LedgerView l={l} />
+    </>
   )
 }

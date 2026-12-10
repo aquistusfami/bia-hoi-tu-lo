@@ -32,6 +32,15 @@ export class PaymentRepository {
     return tx.payment.findMany({ where: { invoiceId }, orderBy: { id: 'asc' } });
   }
 
+  /** UC-F03: mọi giao dịch của ca thu ngân kèm hóa đơn (BR-F06, BR-F08). */
+  findByShift(shiftId: number, tx: DbTx = this.prisma) {
+    return tx.payment.findMany({
+      where: { shiftId },
+      orderBy: { id: 'asc' },
+      include: { invoice: { select: { id: true, code: true, discountAmount: true, discountReason: true } } },
+    });
+  }
+
   /** Khóa hàng giao dịch trong tx (xác nhận/hủy chuyển khoản đồng thời, UC-E02 A1). */
   async findByIdForUpdate(id: number, tx: DbTx): Promise<Payment | null> {
     await tx.$queryRaw`SELECT id FROM payment WHERE id = ${id} FOR UPDATE`;

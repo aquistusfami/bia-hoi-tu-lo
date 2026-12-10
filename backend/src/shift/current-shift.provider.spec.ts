@@ -1,4 +1,5 @@
 import { Injectable, Module } from '@nestjs/common';
+import { AuthenticationModule } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import { CommonModule } from '../common/common.module.js';
 import { CurrentShift } from '../common/current-shift.js';
@@ -22,7 +23,7 @@ describe('CurrentShift (BR-F01)', () => {
     @Module({ providers: [FakePaymentService] })
     class FakePaymentModule {}
 
-    const app = await Test.createTestingModule({ imports: [CommonModule, ShiftModule, FakePaymentModule] }).compile();
+    const app = await Test.createTestingModule({ imports: [AuthenticationModule.forRoot({ accessToken: { key: 'k'.repeat(32) }, refreshToken: false }), CommonModule, ShiftModule, FakePaymentModule] }).compile();
     expect(app.get(FakePaymentService).shifts).toBeInstanceOf(CurrentShiftProvider);
   });
 });

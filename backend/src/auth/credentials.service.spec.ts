@@ -9,6 +9,7 @@ describe('CredentialsService (UC-G01)', () => {
   let account: Account;
   let audit: { record: ReturnType<typeof vi.fn> };
   let service: CredentialsService;
+  let inShift = true;
 
   beforeEach(async () => {
     now = new Date('2026-12-02T12:00:00Z');
@@ -19,6 +20,7 @@ describe('CredentialsService (UC-G01)', () => {
     // Repository giả giữ một tài khoản trong bộ nhớ.
     const accounts = {
       findByUsername: vi.fn(async (u: string) => (u === account.username ? { ...account } : null)),
+      findById: vi.fn(async (id: number) => (id === account.id ? { ...account } : null)),
       incrementFailures: vi.fn(async () => (account = { ...account, failedAttempts: account.failedAttempts + 1 })),
       lock: vi.fn(async (_id: number, until: Date) => (account = { ...account, failedAttempts: 0, lockedUntil: until })),
       resetFailures: vi.fn(async () => (account = { ...account, failedAttempts: 0, lockedUntil: null })),
@@ -27,6 +29,7 @@ describe('CredentialsService (UC-G01)', () => {
     service = new CredentialsService(
       accounts as never, hasher, { now: () => now } as never,
       { get: async () => ({ maxAttempts: 5, lockMinutes: 15 }) } as never, audit as never,
+      { findOpen: async () => (inShift ? { id: 9 } : null) } as never,
     );
   });
 
@@ -59,5 +62,30 @@ describe('CredentialsService (UC-G01)', () => {
   it('A4: tài khoản vô hiệu hóa bị từ chối dù đúng mật khẩu', async () => {
     account.status = 'DISABLED';
     expect(await service.login('phucvu01', 'Bia@2026')).toEqual({ outcome: 'DISABLED' });
+  });
+
+  describe('verifySupervisorPin (UC-G04)', () => {
+    beforeEach(async () => {
+      inShift = true;
+      Object.assign(account, { role: 'QUAN_CA', pinHash: await hasher.hash('2468') });
+    });
+
+    it('luồng chính: đúng PIN, quản ca đang trong ca', async () => {
+      expect(await service.verifySupervisorPin(1, '2468', 'shift:2')).toMatchObject({ id: 1, role: 'QUAN_CA' });
+    });
+
+    it('A1: sai PIN đủ P11 lần thì khóa tạm, ghi nhật ký (BR-G03)', async () => {
+      for (let i = 0; i < 4; i++) await expect(service.verifySupervisorPin(1, '0000', 'shift:2')).rejects.toThrow('PIN không đúng');
+      await expect(service.verifySupervisorPin(1, '0000', 'shift:2')).rejects.toThrow('khóa tạm');
+      await expect(service.verifySupervisorPin(1, '2468', 'shift:2')).rejects.toThrow('đang bị khóa');
+      expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'SUPERVISOR_PIN_FAILED', reason: 'WRONG_PIN' }));
+    });
+
+    it('không phải quản ca hoặc quản ca chưa nhận ca thì từ chối', async () => {
+      inShift = false;
+      await expect(service.verifySupervisorPin(1, '2468', 'x')).rejects.toThrow('chưa nhận ca');
+      account.role = 'PHUC_VU';
+      await expect(service.verifySupervisorPin(1, '2468', 'x')).rejects.toThrow('Không phải tài khoản quản ca');
+    });
   });
 });

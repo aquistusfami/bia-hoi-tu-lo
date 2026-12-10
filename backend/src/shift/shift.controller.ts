@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
+import { CredentialsService } from '../auth/credentials.service.js';
 import { ShiftPolicy } from './shift.policy.js';
+import { CashClosingService } from './cash-closing.service.js';
 import { HandoverService } from './handover.service.js';
 import { ShiftService } from './shift.service.js';
 
@@ -16,8 +18,12 @@ const submitSchema = z.object({
   intendedReceiverId: z.number().int().positive().optional(),
   note: z.string().trim().max(1000).optional(),
 });
-const reasonSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+// A6 / UC-G04: duyệt trên thiết bị nhân viên thì kèm quản ca và PIN.
+const pinSchema = z.object({ supervisorId: z.number().int().positive(), pin: z.string().regex(/^\d{4,6}$/) });
+const approveSchema = z.object({ supervisorPin: pinSchema.optional() });
+const reasonSchema = z.object({ reason: z.string().trim().min(1).max(500), supervisorPin: pinSchema.optional() });
 const confirmSchema = z.object({ takeOver: z.boolean().default(false) });
+const cashClosingSchema = z.object({ countedCash: z.number().int().min(0), explanation: z.string().trim().min(1).max(1000).optional() });
 const addendumSchema = z.object({ content: z.string().trim().min(1).max(2000) });
 
 @Controller('shifts')
@@ -25,7 +31,16 @@ export class ShiftController {
   constructor(
     private readonly shifts: ShiftService,
     private readonly handovers: HandoverService,
+    private readonly credentials: CredentialsService,
+    private readonly cash: CashClosingService,
   ) {}
+
+  // Người duyệt: quản ca đang đăng nhập, hoặc quản ca nhập PIN trên thiết bị này (UC-G04). Kiểm ở backend (BR-G01).
+  private async approver(user: AuthUser, shiftId: number, pin: z.infer<typeof pinSchema> | undefined, device?: string) {
+    if (pin) return this.credentials.verifySupervisorPin(pin.supervisorId, pin.pin, `shift:${shiftId}`, device);
+    if (user.role === 'QUAN_CA') return user;
+    throw new ForbiddenException('Cần quản ca duyệt');
+  }
 
   // UC-F01 bước 3: khu vực kèm tình trạng trống / chờ bàn giao / đang có người phụ trách.
   @Get('areas')
@@ -72,6 +87,32 @@ export class ShiftController {
     return this.handovers.submit(user, body, device);
   }
 
+  // UC-F03 bước 2–3: sổ thu và báo cáo chốt ca.
+  @Get('current/cash-closing-preview')
+  @Can(ShiftPolicy, 'closeCash')
+  cashPreview(@CurrentUser() user: AuthUser) {
+    return this.cash.preview(user);
+  }
+
+  // UC-F03 bước 4–6.
+  @Post('current/cash-closing')
+  @HttpCode(200)
+  @Can(ShiftPolicy, 'closeCash')
+  cashSubmit(
+    @CurrentUser() user: AuthUser,
+    @Body({ schema: cashClosingSchema }) body: z.infer<typeof cashClosingSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.cash.submit(user, body.countedCash, body.explanation, device);
+  }
+
+  // UC-F03 bước 7: quản ca xem sổ thu của ca chờ duyệt.
+  @Get(':id/cash-closing')
+  @Can(ShiftPolicy, 'approve')
+  cashDetail(@Param('id', ParseIntPipe) id: number) {
+    return this.cash.detail(id);
+  }
+
   // Người có thể nhận bàn giao (BR-F04: người nhận hoặc quản ca).
   @Get('receivers')
   @Can(ShiftPolicy, 'handover')
@@ -88,22 +129,27 @@ export class ShiftController {
 
   @Post(':id/approve')
   @HttpCode(200)
-  @Can(ShiftPolicy, 'approve')
-  approve(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Headers('user-agent') device?: string) {
-    return this.handovers.approve(user, id, device);
+  @Can(ShiftPolicy, 'handover')
+  async approve(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body({ schema: approveSchema }) body: z.infer<typeof approveSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.handovers.approve(await this.approver(user, id, body.supervisorPin, device), id, device);
   }
 
   // A5: từ chối kèm lý do.
   @Post(':id/reject')
   @HttpCode(200)
-  @Can(ShiftPolicy, 'approve')
-  reject(
+  @Can(ShiftPolicy, 'handover')
+  async reject(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body({ schema: reasonSchema }) body: z.infer<typeof reasonSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.handovers.reject(user, id, body.reason, device);
+    return this.handovers.reject(await this.approver(user, id, body.supervisorPin, device), id, body.reason, device);
   }
 }
 

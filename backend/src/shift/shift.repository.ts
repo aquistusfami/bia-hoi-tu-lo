@@ -106,7 +106,7 @@ export class ShiftRepository {
   // UC-F02: khóa hàng ca theo thứ tự shift → handover để tránh deadlock (thiết kế 3.3).
   async lockShift(shiftId: number, tx: DbTx) {
     await tx.$queryRaw`SELECT id FROM shift WHERE id = ${shiftId} FOR UPDATE`;
-    return tx.shift.findUnique({ where: { id: shiftId }, include: { areas: true, handoverFrom: true } });
+    return tx.shift.findUnique({ where: { id: shiftId }, include: { areas: true, handoverFrom: true, cashClosing: true } });
   }
 
   async lockOpenByStaff(staffId: number, tx: DbTx) {
@@ -163,6 +163,7 @@ export class ShiftRepository {
         endedAt: true,
         staff: { select: { id: true, fullName: true, role: true } },
         handoverFrom: { include: this.handoverView },
+        cashClosing: true,
       },
     });
   }
@@ -183,6 +184,21 @@ export class ShiftRepository {
       orderBy: { fullName: 'asc' },
       select: { id: true, fullName: true, role: true },
     });
+  }
+
+  // UC-F03 bước 6: lưu bản chốt ca; gửi lại sau khi bị từ chối (A5) thì ghi đè số đếm lại, lần trước còn trong nhật ký.
+  saveCashClosing(data: { shiftId: number; countedCash: number; explanation: string | null; createdAt: Date }, tx: DbTx) {
+    const { shiftId, ...rest } = data;
+    return tx.cashClosing.upsert({ where: { shiftId }, create: data, update: { ...rest, confirmedById: null } });
+  }
+
+  confirmCashClosing(shiftId: number, confirmedById: number, tx: DbTx) {
+    return tx.cashClosing.update({ where: { shiftId }, data: { confirmedById } });
+  }
+
+  // UC-F03 A5: quản ca từ chối thì ca thu ngân về Mở để đếm lại.
+  reopen(shiftId: number, tx: DbTx) {
+    return tx.shift.update({ where: { id: shiftId }, data: { status: 'OPEN', endedAt: null } });
   }
 
   async isReceiver(id: number, exceptId: number, tx: DbTx): Promise<boolean> {

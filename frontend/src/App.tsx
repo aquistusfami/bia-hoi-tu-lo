@@ -1,15 +1,9 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { api, getToken, type Role, setToken, type User } from './api'
-import { ApproveShifts, EndShift, PendingHandovers } from './Handover'
+import { api, getToken, roleName, setToken, type User } from './api'
+import { Accounts, AuditLog, Params } from './Admin'
+import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 
-const roleName: Record<Role, string> = {
-  PHUC_VU: 'Phục vụ',
-  BEP: 'Bếp',
-  QUAY_BIA: 'Quầy bia',
-  THU_NGAN: 'Thu ngân',
-  QUAN_CA: 'Quản ca',
-}
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
 function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
@@ -113,7 +107,8 @@ const wsStatusLabel: Record<RealtimeStatus, string> = {
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
   const [ending, setEnding] = useState(false)
-  const [ended, setEnded] = useState(false)
+  const [ended, setEnded] = useState<number | null>(null)
+  const [view, setView] = useState<'home' | 'accounts' | 'params' | 'audit'>('home')
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const wsStatus = useRealtimeStatus()
@@ -131,7 +126,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [user.id])
 
   const logout = <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
-  if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p>{logout}</div>
+  if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p><PinApproval shiftId={ended} />{logout}</div>
   if (loadError)
     return (
       <div className="card">
@@ -141,14 +136,29 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
     )
   if (shift === undefined) return null
   if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
-  if (ending) return <EndShift onDone={() => { setEnding(false); setEnded(true) }} onCancel={() => setEnding(false)} />
+  const done = (id: number) => { setEnding(false); setEnded(id) }
+  // UC-F02 A3: thu ngân kết thúc ca bằng chốt ca (UC-F03).
+  if (ending && user.role === 'THU_NGAN') return <CashClosing onDone={done} onCancel={() => setEnding(false)} />
+  if (ending) return <EndShift onDone={done} onCancel={() => setEnding(false)} />
   return (
-    <div className="card">
+    <div className={view === 'home' ? 'card' : 'card wide'}>
       <h1>{roleName[user.role]}</h1>
       <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}. ({wsStatusLabel[wsStatus]})</p>
-      <PendingHandovers user={user} />
-      {user.role === 'QUAN_CA' && <ApproveShifts />}
-      <button className="secondary" onClick={() => setEnding(true)}>Kết thúc ca</button>
+      {user.role === 'QUAN_CA' && (
+        <nav className="row">
+          {(['home', 'accounts', 'params', 'audit'] as const).map((v) => (
+            <button key={v} className={view === v ? '' : 'secondary'} onClick={() => setView(v)}>
+              {{ home: 'Ca', accounts: 'Tài khoản', params: 'Tham số', audit: 'Nhật ký' }[v]}
+            </button>
+          ))}
+        </nav>
+      )}
+      {view === 'accounts' && <Accounts />}
+      {view === 'params' && <Params />}
+      {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+      {view === 'home' && <PendingHandovers user={user} />}
+      {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
+      <button className="secondary" onClick={() => setEnding(true)}>{user.role === 'THU_NGAN' ? 'Chốt ca' : 'Kết thúc ca'}</button>
       {logout}
     </div>
   )

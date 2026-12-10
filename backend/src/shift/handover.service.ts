@@ -25,8 +25,8 @@ const isEmpty = (s: HandoverSnapshot) => !s.sessions.length && !s.unpaidInvoices
 const hashOf = (s: HandoverSnapshot) => createHash('sha256').update(JSON.stringify(s)).digest('base64url');
 
 // UC-F02 ★ Bàn giao, kết thúc ca (NV17). Thiết kế: docs/dac-ta/nhom-fg-phan-tich-thiet-ke.md mục 4.
-// shortcut: chưa có thu hộ (phục vụ chưa được thu tiền ở bản Bắt buộc) nên collectedOnBehalf = 0, không có A2;
-// chưa có duyệt bằng PIN quản ca (A6, UC-G04): quản ca duyệt trên máy của mình. Làm khi cài thu hộ / UC-G04.
+// shortcut: chưa có thu hộ (phục vụ chưa được thu tiền ở bản Bắt buộc) nên collectedOnBehalf = 0, không có A2; làm khi cài thu hộ.
+// Duyệt bằng PIN (A6, UC-G04): ShiftController kiểm PIN rồi truyền quản ca duyệt vào approve/reject.
 @Injectable()
 export class HandoverService {
   constructor(
@@ -54,6 +54,8 @@ export class HandoverService {
 
   // Bước 8–11: gửi bàn giao. Ca sang Đã bàn giao; phiên, order, hóa đơn giữ nguyên (BR-F03).
   async submit(user: AuthUser, input: SubmitHandoverInput, device?: string) {
+    // A3: thu ngân kết thúc ca bằng chốt ca (UC-F03).
+    if (user.role === 'THU_NGAN') throw new BadRequestException('Thu ngân kết thúc ca bằng chốt ca, đối soát tiền');
     return this.prisma.$transaction(async (tx) => {
       const shift = await this.shifts.lockOpenByStaff(user.id, tx);
       if (!shift) throw new ForbiddenException('Bạn chưa nhận ca'); // BR-F01
@@ -121,6 +123,7 @@ export class HandoverService {
       const h = shift.handoverFrom;
       if (h && !h.confirmedAt) throw new ConflictException('Biên bản chưa có người nhận; quản ca có thể nhận thay');
       if (h) await this.shifts.approveHandover(h.id, user.id, tx);
+      if (shift.cashClosing) await this.shifts.confirmCashClosing(shiftId, user.id, tx); // UC-F03 bước 7, BR-F07
       await this.shifts.close(shiftId, tx);
       // BR-G04: người duyệt ghi riêng với người thực hiện (nhân viên kết thúc ca).
       await this.audit.record(
@@ -137,10 +140,18 @@ export class HandoverService {
       const shift = await this.shifts.lockShift(shiftId, tx);
       if (!shift) throw new NotFoundException('Không có ca');
       if (shift.status !== 'HANDED_OVER') throw new ConflictException('Ca chưa bàn giao hoặc đã đóng');
+      // Chờ duyệt mà thu ngân đã nhận ca mới thì không mở lại được ca cũ (shift_open_staff_key).
+      if (shift.cashClosing && (await this.shifts.lockOpenByStaff(shift.staffId, tx)))
+        throw new ConflictException('Thu ngân đã nhận ca mới, không mở lại ca cũ để đếm lại được. Duyệt ca này, chênh lệch ghi vào ca hiện tại (BR-F09)');
       await this.audit.record(
         { action: 'SHIFT_CLOSURE_REJECTED', actorId: shift.staffId, approverId: user.id, device, target: `shift:${shiftId}`, reason },
         tx,
       );
+      // UC-F03 A5: ca thu ngân về Mở để đếm lại. UC-F02 A5: ca giữ Đã bàn giao, nhân viên bổ sung.
+      if (shift.cashClosing) {
+        await this.shifts.reopen(shiftId, tx);
+        return { shiftId, status: 'OPEN' as const };
+      }
       return { shiftId, status: shift.status };
     });
   }

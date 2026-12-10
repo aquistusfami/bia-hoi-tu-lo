@@ -26,6 +26,7 @@ describe('HandoverService (UC-F02)', () => {
       attachAreas: vi.fn(),
       lockShift: vi.fn(async () => ({ id: 11, staffId: 1, status: 'HANDED_OVER', handoverFrom: { id: 5, confirmedAt: null } })),
       approveHandover: vi.fn(),
+      reopen: vi.fn(),
       close: vi.fn(),
     };
     sessions = { getOpenWorkForStaff: vi.fn(async () => openWork), transferAssignedStaff: vi.fn(async () => 1) };
@@ -69,5 +70,15 @@ describe('HandoverService (UC-F02)', () => {
     repo.lockShift.mockResolvedValue({ id: 11, staffId: 1, status: 'HANDED_OVER', handoverFrom: { id: 5, confirmedAt: now } });
     expect(await service.approve(manager, 11)).toEqual({ shiftId: 11, status: 'CLOSED' });
     expect(repo.approveHandover).toHaveBeenCalledWith(5, 6, {});
+  });
+
+  it('UC-F03 A5: từ chối chốt ca thì ca về Mở; thu ngân đã nhận ca mới thì 409', async () => {
+    repo.lockShift.mockResolvedValue({ id: 11, staffId: 5, status: 'HANDED_OVER', cashClosing: { shiftId: 11 } });
+    repo.lockOpenByStaff.mockResolvedValueOnce({ id: 20, staffId: 5, areas: [] });
+    await expect(service.reject(manager, 11, 'đếm lại')).rejects.toThrow('đã nhận ca mới');
+    expect(repo.reopen).not.toHaveBeenCalled();
+    repo.lockOpenByStaff.mockResolvedValueOnce(null);
+    expect(await service.reject(manager, 11, 'đếm lại')).toEqual({ shiftId: 11, status: 'OPEN' });
+    expect(repo.reopen).toHaveBeenCalledWith(11, {});
   });
 });

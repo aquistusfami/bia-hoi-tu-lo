@@ -1,5 +1,12 @@
 // Gọi API backend. Token đăng nhập giữ trong sessionStorage: đóng tab là phải đăng nhập lại.
 export type Role = 'PHUC_VU' | 'BEP' | 'QUAY_BIA' | 'THU_NGAN' | 'QUAN_CA'
+export const roleName: Record<Role, string> = {
+  PHUC_VU: 'Phục vụ',
+  BEP: 'Bếp',
+  QUAY_BIA: 'Quầy bia',
+  THU_NGAN: 'Thu ngân',
+  QUAN_CA: 'Quản ca',
+}
 export interface User { id: number; username: string; fullName: string; role: Role }
 
 const TOKEN = 'token'
