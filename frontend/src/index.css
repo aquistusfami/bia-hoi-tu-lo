@@ -37,3 +37,5 @@ td.actions { display: flex; flex-wrap: wrap; gap: 4px; }
 td.actions button, nav button, .row button { padding: 6px 10px; }
 tr.clickable { cursor: pointer; }
 pre { margin: 0; white-space: pre-wrap; font-size: 0.8rem; }
+.menu-item { min-width: 180px; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--muted); border-radius: 8px; }
+.ticket { border: 1px solid var(--muted); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }

@@ -33,6 +33,12 @@ export class OrderController {
     private readonly orderLines: OrderLineService,
   ) {}
 
+  @Get('sessions/open')
+  @Can(SessionPolicy, 'viewOpenSessions')
+  getOpenSessions(@CurrentUser() user: AuthUser) {
+    return this.orderService.getOpenSessionsForStaff(user);
+  }
+
   @Get('sessions/:sessionId/orders')
   @Can(SessionPolicy, 'order')
   getSessionOrders(@Param('sessionId', ParseIntPipe) sessionId: number) {

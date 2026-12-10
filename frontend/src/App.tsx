@@ -3,6 +3,7 @@ import { api, getToken, roleName, setToken, type User } from './api'
 import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
 
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
@@ -141,7 +142,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   if (ending && user.role === 'THU_NGAN') return <CashClosing onDone={done} onCancel={() => setEnding(false)} />
   if (ending) return <EndShift onDone={done} onCancel={() => setEnding(false)} />
   return (
-    <div className={view === 'home' ? 'card' : 'card wide'}>
+    <div className="card wide">
       <h1>{roleName[user.role]}</h1>
       <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}. ({wsStatusLabel[wsStatus]})</p>
       {user.role === 'QUAN_CA' && (
@@ -156,6 +157,15 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'accounts' && <Accounts />}
       {view === 'params' && <Params />}
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+      {view === 'home' && user.role === 'PHUC_VU' && (
+        <>
+          <WaiterOrder />
+          <ReadyLines />
+        </>
+      )}
+      {view === 'home' && user.role === 'BEP' && <StationTickets station="KITCHEN" />}
+      {view === 'home' && user.role === 'QUAY_BIA' && <StationTickets station="BAR" />}
+      {view === 'home' && user.role === 'QUAN_CA' && <MenuAdmin />}
       {view === 'home' && <PendingHandovers user={user} />}
       {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
       <button className="secondary" onClick={() => setEnding(true)}>{user.role === 'THU_NGAN' ? 'Chốt ca' : 'Kết thúc ca'}</button>
