@@ -33,9 +33,11 @@ class ServiceSession {
   openedAt
   closedAt [0..1]
   status : SessionStatus
-  closeReason [0..1]
+  closeReason : SessionCloseReason [0..1]
+  writtenOffAmount [0..1]
   qrToken
   assignedStaff : Account
+  lineVersion
 }
 class SessionTable {
   attachedAt
@@ -109,6 +111,7 @@ class Invoice {
   discountAmount
   discountReason [0..1]
   discountApprovedBy : Account [0..1]
+  basedOnLineVersion
   /amountDue
   /amountPaid
 }
@@ -250,6 +253,10 @@ enum SessionStatus {
   PAID
   CLOSED
 }
+enum SessionCloseReason {
+  MERGED
+  WRITTEN_OFF
+}
 enum OrderLineStatus {
   NOT_SENT
   SENT
@@ -271,6 +278,7 @@ enum InvoiceStatus {
   OPEN
   PARTIALLY_PAID
   PAID
+  WRITTEN_OFF
 }
 enum SplitMode {
   NONE
@@ -305,7 +313,8 @@ Role -[hidden]right- AccountStatus
 AccountStatus -[hidden]right- TableStatus
 TableStatus -[hidden]right- ReservationStatus
 ReservationStatus -[hidden]right- SessionStatus
-SessionStatus -[hidden]right- OrderLineStatus
+SessionStatus -[hidden]right- SessionCloseReason
+SessionCloseReason -[hidden]right- OrderLineStatus
 Role -[hidden]down- CancelRequestStatus
 CancelRequestStatus -[hidden]right- InvoiceStatus
 InvoiceStatus -[hidden]right- SplitMode

@@ -115,7 +115,8 @@ package "Phiên & order (session)" as pkg_session {
     * opened_at : TIMESTAMPTZ
       closed_at : TIMESTAMPTZ
     * status : SessionStatus
-      close_reason : TEXT
+      close_reason : SessionCloseReason
+      written_off_amount : INT
     * qr_token : TEXT <<UQ>>
     * assigned_staff_id : INT <<FK → account>>
       reservation_id : INT <<FK, UQ>>
