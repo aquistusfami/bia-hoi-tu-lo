@@ -102,4 +102,94 @@ export class ShiftRepository {
     });
     return count;
   }
+
+  // UC-F02: khóa hàng ca theo thứ tự shift → handover để tránh deadlock (thiết kế 3.3).
+  async lockShift(shiftId: number, tx: DbTx) {
+    await tx.$queryRaw`SELECT id FROM shift WHERE id = ${shiftId} FOR UPDATE`;
+    return tx.shift.findUnique({ where: { id: shiftId }, include: { areas: true, handoverFrom: true } });
+  }
+
+  async lockOpenByStaff(staffId: number, tx: DbTx) {
+    const shift = await this.findOpenByStaff(staffId, tx);
+    return shift && this.lockShift(shift.id, tx);
+  }
+
+  markHandedOver(shiftId: number, endedAt: Date, tx: DbTx) {
+    return tx.shift.update({ where: { id: shiftId }, data: { status: 'HANDED_OVER', endedAt } });
+  }
+
+  close(shiftId: number, tx: DbTx) {
+    return tx.shift.update({ where: { id: shiftId }, data: { status: 'CLOSED' } });
+  }
+
+  createHandover(
+    data: { fromShiftId: number; intendedReceiverId: number; createdAt: Date; note?: string; snapshot: Prisma.InputJsonValue },
+    tx: DbTx,
+  ) {
+    return tx.handover.create({ data });
+  }
+
+  findHandover(id: number, db: DbTx = this.prisma) {
+    return db.handover.findUnique({ where: { id }, include: { fromShift: { include: { areas: true } } } });
+  }
+
+  approveHandover(id: number, approvedById: number, tx: DbTx) {
+    return tx.handover.update({ where: { id }, data: { approvedById } });
+  }
+
+  addAddendum(data: { handoverId: number; authorId: number; content: string; createdAt: Date }, tx: DbTx) {
+    return tx.handoverAddendum.create({ data });
+  }
+
+  // A8, A4: ca nhận thêm khu vực của biên bản (bỏ qua khu vực đã có).
+  async attachAreas(shiftId: number, areaIds: number[], assignedAt: Date, tx: DbTx) {
+    await tx.shiftArea.createMany({ data: areaIds.map((areaId) => ({ shiftId, areaId, assignedAt })), skipDuplicates: true });
+  }
+
+  // Biên bản kèm người lập, người nhận dự kiến, phần bổ sung (màn hình quản ca và người nhận).
+  private readonly handoverView = {
+    fromShift: { select: { id: true, status: true, endedAt: true, staff: { select: { id: true, fullName: true } } } },
+    intendedReceiver: { select: { id: true, fullName: true } },
+    addenda: { orderBy: { id: 'asc' }, select: { content: true, createdAt: true, author: { select: { fullName: true } } } },
+  } satisfies Prisma.HandoverInclude;
+
+  // Quản ca: các ca Đã bàn giao chờ duyệt kết thúc (UC-F02 bước 17), kể cả ca không có biên bản (A1).
+  listHandedOver() {
+    return this.prisma.shift.findMany({
+      where: { status: 'HANDED_OVER' },
+      orderBy: { endedAt: 'asc' },
+      select: {
+        id: true,
+        endedAt: true,
+        staff: { select: { id: true, fullName: true, role: true } },
+        handoverFrom: { include: this.handoverView },
+      },
+    });
+  }
+
+  // Biên bản chờ người này nhận (A8), quản ca thấy mọi biên bản chờ nhận (A4).
+  listPendingHandovers(receiverId?: number) {
+    return this.prisma.handover.findMany({
+      where: { confirmedAt: null, ...(receiverId ? { intendedReceiverId: receiverId } : {}) },
+      orderBy: { id: 'asc' },
+      include: this.handoverView,
+    });
+  }
+
+  // shortcut: đọc bảng account qua Prisma, chỉ đọc; chuyển sang AccountService khi module auth export.
+  listReceivers(exceptId: number) {
+    return this.prisma.account.findMany({
+      where: receiverWhere(exceptId),
+      orderBy: { fullName: 'asc' },
+      select: { id: true, fullName: true, role: true },
+    });
+  }
+
+  async isReceiver(id: number, exceptId: number, tx: DbTx): Promise<boolean> {
+    return (await tx.account.count({ where: { AND: [receiverWhere(exceptId), { id }] } })) > 0;
+  }
 }
+
+// Người nhận bàn giao được: tài khoản hoạt động, phục vụ hoặc quản ca, khác người gửi (UC-F01 A1).
+const receiverWhere = (exceptId: number): Prisma.AccountWhereInput =>
+  ({ status: 'ACTIVE', role: { in: ['PHUC_VU', 'QUAN_CA'] }, id: { not: exceptId } });

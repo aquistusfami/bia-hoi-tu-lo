@@ -135,6 +135,16 @@ export class InvoiceService {
     @Inject(SALE_UNIT_CATALOG) private readonly catalog: SaleUnitCatalog,
   ) {}
 
+  /** Cho module shift (UC-F02, BR-F05): hóa đơn chưa trả và phần chuyển khoản dư Chờ hoàn của các phiên; chỉ đọc. */
+  async getUnsettledForSessions(sessionIds: number[], tx?: DbTx) {
+    if (!sessionIds.length) return { unpaidInvoices: [], pendingExcess: [] };
+    const rows = await this.invoices.findUnsettledBySessions(sessionIds, tx);
+    return {
+      unpaidInvoices: rows.filter((i) => i.status !== 'PAID').map(({ id, code, sessionId, status }) => ({ id, code, sessionId, status })),
+      pendingExcess: rows.flatMap((i) => i.payments.map((p) => ({ paymentId: p.id, invoiceId: i.id, amount: p.excessAmount }))),
+    };
+  }
+
   /** UC-E02 bước 2: lập hoặc mở hóa đơn của phiên Chờ thanh toán. */
   async openForSession(
     user: AuthUser,

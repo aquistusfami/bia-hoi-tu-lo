@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, getToken, type Role, setToken, type User } from './api'
+import { ApproveShifts, EndShift, PendingHandovers } from './Handover'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 
 const roleName: Record<Role, string> = {
@@ -111,6 +112,8 @@ const wsStatusLabel: Record<RealtimeStatus, string> = {
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
+  const [ending, setEnding] = useState(false)
+  const [ended, setEnded] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const wsStatus = useRealtimeStatus()
@@ -127,20 +130,26 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
     return () => realtimeClient.disconnect()
   }, [user.id])
 
+  const logout = <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
+  if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p>{logout}</div>
   if (loadError)
     return (
       <div className="card">
         <p role="alert">Không tải được ca hiện tại: {loadError}</p>
-        <button onClick={() => setAttempt((n) => n + 1)}>Thử lại</button> <button onClick={onLogout}>Đăng xuất</button>
+        <button onClick={() => setAttempt((n) => n + 1)}>Thử lại</button> {logout}
       </div>
     )
   if (shift === undefined) return null
   if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
+  if (ending) return <EndShift onDone={() => { setEnding(false); setEnded(true) }} onCancel={() => setEnding(false)} />
   return (
     <div className="card">
       <h1>{roleName[user.role]}</h1>
       <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}. ({wsStatusLabel[wsStatus]})</p>
-      <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
+      <PendingHandovers user={user} />
+      {user.role === 'QUAN_CA' && <ApproveShifts />}
+      <button className="secondary" onClick={() => setEnding(true)}>Kết thúc ca</button>
+      {logout}
     </div>
   )
 }

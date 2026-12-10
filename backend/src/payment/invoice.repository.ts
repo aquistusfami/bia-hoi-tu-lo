@@ -31,6 +31,24 @@ export class InvoiceRepository {
     });
   }
 
+  /** BR-F05: hóa đơn chưa trả xong và giao dịch có phần chuyển khoản dư Chờ hoàn (BR-E09) của các phiên. */
+  findUnsettledBySessions(sessionIds: number[], tx: DbTx = this.prisma) {
+    return tx.invoice.findMany({
+      where: {
+        sessionId: { in: sessionIds },
+        OR: [{ status: { not: 'PAID' } }, { payments: { some: { excessStatus: 'AWAITING_REFUND' } } }],
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        code: true,
+        sessionId: true,
+        status: true,
+        payments: { where: { excessStatus: 'AWAITING_REFUND' }, select: { id: true, excessAmount: true } },
+      },
+    });
+  }
+
   /** Lập hóa đơn Mở với dòng hóa đơn; basedOnLineVersion = lineVersion đang dùng (BR-E05). */
   create(
     data: { code: string; sessionId: number; basedOnLineVersion: number },
