@@ -17,27 +17,27 @@ export class TableService {
     return this.tables.listAreasWithTables();
   }
 
-  /** Bàn sang Có khách: mở phiên, bàn đích khi chuyển hoặc ghép (BR-A10, BR-D01, BR-D03). */
-  occupy(tableIds: number[], tx?: DbTx): Promise<void> {
+  /** Bàn sang Có khách: mở phiên, bàn đích khi chuyển hoặc ghép (BR-A10, BR-D01, BR-D03). Trả mã các bàn theo thứ tự id. */
+  occupy(tableIds: number[], tx?: DbTx): Promise<string[]> {
     return this.transition(tableIds, 'OCCUPIED', tx);
   }
 
-  /** Bàn sang Chờ dọn: kết thúc phiên, bàn nguồn khi chuyển (BR-D01, BR-E14). */
-  release(tableIds: number[], tx?: DbTx): Promise<void> {
+  /** Bàn sang Chờ dọn: kết thúc phiên, bàn nguồn khi chuyển (BR-D01, BR-E14). Trả mã các bàn theo thứ tự id. */
+  release(tableIds: number[], tx?: DbTx): Promise<string[]> {
     return this.transition(tableIds, 'NEEDS_CLEANING', tx);
   }
 
-  /** Bàn về Trống sau khi nhân viên xác nhận đã dọn (BR-F10). */
-  markCleaned(tableIds: number[], tx?: DbTx): Promise<void> {
+  /** Bàn về Trống sau khi nhân viên xác nhận đã dọn (BR-F10). Trả mã các bàn theo thứ tự id. */
+  markCleaned(tableIds: number[], tx?: DbTx): Promise<string[]> {
     return this.transition(tableIds, 'AVAILABLE', tx);
   }
 
   // Khóa hàng, kiểm vòng đời rồi ghi trạng thái mới; hoặc đổi hết hoặc không đổi bàn nào.
   // Có tx thì dùng giao dịch của nơi gọi, không tự mở giao dịch mới.
-  private async transition(tableIds: number[], to: TableStatus, tx?: DbTx): Promise<void> {
+  private async transition(tableIds: number[], to: TableStatus, tx?: DbTx): Promise<string[]> {
     if (!tx) return this.prisma.$transaction((t) => this.transition(tableIds, to, t));
     const ids = [...new Set(tableIds)];
-    if (ids.length === 0) return;
+    if (ids.length === 0) return [];
 
     const rows = await this.tables.lockByIds(ids, tx);
     if (rows.length !== ids.length) throw new NotFoundException('Có bàn không tồn tại');
@@ -49,5 +49,6 @@ export class TableService {
       }
     }
     await this.tables.setStatus(ids, to, tx);
+    return rows.map((t) => t.code);
   }
 }
