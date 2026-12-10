@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { TableStatus } from '../generated/prisma/client.js';
+import { Prisma, type TableStatus } from '../generated/prisma/client.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 
 export interface FloorPlanTable {
@@ -13,6 +13,12 @@ export interface FloorPlanArea {
   id: number;
   name: string;
   tables: FloorPlanTable[];
+}
+
+export interface LockedTable {
+  id: number;
+  code: string;
+  status: TableStatus;
 }
 
 // Bảng area, dining_table thuộc module catalog (docs/05-co-so-du-lieu.md).
@@ -33,5 +39,19 @@ export class TableRepository {
         },
       },
     });
+  }
+
+  /** Khóa hàng các bàn (FOR UPDATE) theo thứ tự id để hai giao dịch không khóa chéo nhau (BR-D09). */
+  lockByIds(ids: number[], tx: DbTx): Promise<LockedTable[]> {
+    return tx.$queryRaw<LockedTable[]>`
+      SELECT id, code, status::text AS status
+      FROM dining_table
+      WHERE id IN (${Prisma.join(ids)})
+      ORDER BY id
+      FOR UPDATE`;
+  }
+
+  async setStatus(ids: number[], status: TableStatus, tx: DbTx): Promise<void> {
+    await tx.table.updateMany({ where: { id: { in: ids } }, data: { status } });
   }
 }
