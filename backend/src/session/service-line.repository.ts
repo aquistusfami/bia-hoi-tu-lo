@@ -15,13 +15,17 @@ export type ServeLine = OrderLine & {
   saleUnit: { name: string; menuItem: { name: string } };
 };
 
-/** Dòng món đã khóa, kèm order và phiên (UC-C01 bước 13). */
-export type LockedLine = OrderLine & {
+/** Dòng món đã khóa, kèm order, phiên và tên món (UC-C01 bước 13). */
+export type LockedLine = ServeLine & {
   order: Order & {
     session: { id: number; status: SessionStatus; qrToken: string };
   };
   sessionId: number;
 };
+
+const saleUnitNames = {
+  select: { name: true, menuItem: { select: { name: true } } },
+} as const;
 
 @Injectable()
 export class ServiceLineRepository {
@@ -37,16 +41,14 @@ export class ServiceLineRepository {
         order: { sessionId },
         status: { in: ['SENT', 'IN_PROGRESS', 'READY'] },
       },
-      include: {
-        saleUnit: { select: { name: true, menuItem: { select: { name: true } } } },
-      },
+      include: { saleUnit: saleUnitNames },
       orderBy: [{ orderId: 'asc' }, { id: 'asc' }],
     });
     return lines.filter((l) => qtyServable(l) > 0);
   }
 
   /**
-   * Khóa hàng order_line (SELECT ... FOR UPDATE) đến hết giao dịch, trả về dòng kèm order và phiên.
+   * Khóa hàng order_line (SELECT ... FOR UPDATE) đến hết giao dịch, trả về dòng kèm order, phiên và tên món, đơn vị bán.
    * null: không có dòng.
    * Hàm tạm, sẽ thay bằng OrderRepository.findLineWithOrderForUpdate khi PR nhóm B của TV3 merge.
    */
@@ -55,6 +57,7 @@ export class ServiceLineRepository {
     const line = await tx.orderLine.findUnique({
       where: { id: lineId },
       include: {
+        saleUnit: saleUnitNames,
         order: {
           include: {
             session: { select: { id: true, status: true, qrToken: true } },

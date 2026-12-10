@@ -36,12 +36,11 @@ package "session (NestJS)" as session {
     + approve(user, id, body : ApprovalInput) : CancelRequestView
     + waive(user, lineId, body : WaiveInput) : ServeLineView
   }
-  class SessionPolicy {
+  class ServiceLinePolicy {
     + before(user) : boolean | undefined
-    + order(user) : boolean
-    + viewReadyLines(user) : boolean
     + serve(user) : boolean
     + cancel(user) : boolean
+    + approveCancel(user) : boolean
   }
   class ServeService <<control>> {
     + listServable(sessionId : number) : Promise<ServeLineView[]>
@@ -57,7 +56,7 @@ package "session (NestJS)" as session {
     + findPendingForStation(station : PrepStation, tx? : DbTx) : Promise<CancelRequestView[]>
   }
   class LineQuantities {
-    + servable(line) : number
+    + qtyServable(line) : number
     + splitCancel(line, quantity : number) : {toStation, toApproval}
     + applyServe(line, quantity : number) : LineChange
     + applyCancel(line, quantity : number) : LineChange
@@ -133,9 +132,9 @@ ServePanel ..> ServeController : HTTP
 CancelItemForm ..> CancelRequestController : HTTP
 StationCancelPanel ..> StationController : HTTP
 ServeController --> ServeService
-ServeController ..> SessionPolicy : @Can
+ServeController ..> ServiceLinePolicy : @Can
 CancelRequestController --> CancelRequestService
-CancelRequestController ..> SessionPolicy : @Can
+CancelRequestController ..> ServiceLinePolicy : @Can
 ServeService --> LineQuantities
 ServeService --> OrderRepository
 ServeService --> ServiceLineRepository
