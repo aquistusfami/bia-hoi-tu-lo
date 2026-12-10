@@ -1,0 +1,28 @@
+@startuml seq_analysis_a04
+' UC-A04 Đón khách, mở phiên – tuần tự luồng chính (khách vãng lai), mức phân tích (docs/dac-ta/nhom-adf-phan-tich-thiet-ke.md mục 2.2).
+' Issue #11 (TV2). Đặc tả: docs/dac-ta/nhom-adf.md mục 4.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":ReceiveGuestForm" as F
+control ":ReceiveGuestController" as C
+entity ":Table" as T
+entity ":Reservation" as R
+entity ":ServiceSession" as S
+entity ":SessionTable" as ST
+boundary ":RealtimeGateway" as G
+NV -> F : 1: // chọn "Đón khách" trên sơ đồ bàn
+F -> C : 2: // lấy sơ đồ bàn()
+C -> T : 3: // liệt kê bàn theo khu vực kèm trạng thái và sức chứa
+C -> R : 4: // lấy các bàn đang giữ cho lượt đặt sắp tới (BR-A04)
+C --> F : 5: // sơ đồ bàn, bàn Trống đủ sức chứa và không bị giữ
+F --> NV : 6: // hiển thị các bàn theo khu vực
+NV -> F : 7: // nhập số khách, chọn bàn, xác nhận mở phiên
+F -> C : 8: // mở phiên(số khách, bàn)
+C -> T : 9: // kiểm tra mọi bàn đang Trống và không bị giữ (BR-A10, BR-A04)
+C -> S : 10: // tạo phiên Đang phục vụ: số khách ≥ 1, nhân viên phụ trách, giờ mở, mã QR (BR-A10, BR-B12)
+C -> ST : 11: // gắn các bàn vào phiên, mỗi bàn tối đa một phiên mở (BR-D09)
+C -> T : 12: // chuyển các bàn sang Có khách
+C -> G : 13: // phát cập nhật sơ đồ bàn tới các thiết bị
+C --> F : 14: // phiên mới
+F --> NV : 15: // mở màn hình bàn của phiên (UC-B01)
+@enduml
