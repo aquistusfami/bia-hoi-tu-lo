@@ -171,7 +171,7 @@ Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src
 | Tính tiền, thuế | Hàm thuần `BillingCalculator`, số nguyên đồng; thuế suất lấy theo `issuedAt` | Unit test Vitest theo V1–V8 (`billing-calculator.spec.ts`); `rate` kiểu `Decimal` đổi sang phép nhân số nguyên, làm tròn một lần |
 | Security (BR-G01, BR-G08) | Policy theo vai trò ở backend; không lưu số thẻ, số tài khoản | `@Can(PaymentPolicy, 'collect')`; `Payment` chỉ có `reference` |
 | Thời gian (BR-G10) | Giờ máy chủ được tiêm | `ClockService.now()` cho `paidAt`, `issuedAt`, mốc P08 |
-| Thời gian thực | Cảnh báo quản ca | Kiểm P08 mỗi phút bằng `@Interval(60_000)` (`@nestjs/schedule`, chưa có trong `package.json`, cần thêm); đẩy qua `RealtimeGateway` |
+| Thời gian thực | Cảnh báo quản ca | Kiểm P08 mỗi phút bằng `@Interval(60_000)` của `@nestjs/schedule` (`OverdueTransferJob`); đẩy qua `RealtimeGateway` |
 
 Mẫu thiết kế áp dụng: Façade (mỗi module chỉ lộ service export), Repository, tách Controller – Service theo MVC, Strategy nhẹ theo phương thức thanh toán (tiền mặt/thẻ thành công ngay, chuyển khoản qua Chờ xác nhận) trong `PaymentService.record`.
 

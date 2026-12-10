@@ -71,7 +71,7 @@ export class PaymentService {
     @Inject(ROLE_NOTIFIER) private readonly notifier: RoleNotifier,
     // ShiftModule cung cấp toàn cục sau khi #64 merge; trước đó thu tiền trả 503.
     @Optional() private readonly currentShift?: CurrentShift,
-  ) {}
+  ) { }
 
   /** POST /invoices/{id}/payments: tiền mặt, thẻ (Thành công ngay), chuyển khoản (Chờ xác nhận). */
   async record(
@@ -196,7 +196,7 @@ export class PaymentService {
 
   /**
    * BR-E11: chuyển khoản Chờ xác nhận quá P08 thì báo quản ca. Gọi định kỳ mỗi phút
-   * (cần @nestjs/schedule, mục 6.3; chưa có trong package.json). Trả số giao dịch đã báo.
+   * (OverdueTransferJob). Trả số giao dịch đã báo.
    */
   async flagOverdueTransfers(): Promise<number> {
     const { minutes } = await this.params.get<TransferWaitParam>('P08');
