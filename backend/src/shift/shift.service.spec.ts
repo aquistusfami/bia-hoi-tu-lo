@@ -23,7 +23,7 @@ describe('ShiftService.receive (UC-F01)', () => {
       findOpenByStaff: vi.fn(async () => null),
       findOpenSupervisorShift: vi.fn(async () => ({ id: 10, staffId: manager.id })),
       lockAreas: vi.fn(async (ids: number[]) => areas.filter((a) => ids.includes(a.id)).length),
-      listAreas: vi.fn(async (ids: number[]) => areas.filter((a) => ids.includes(a.id))),
+      listAreas: vi.fn(async (ids?: number[]) => (ids ? areas.filter((a) => ids.includes(a.id)) : areas)),
       create: vi.fn(async (d: { staffId: number; supervisorId: number }) => ({ id: 11, ...d })),
       confirmHandovers: vi.fn(async (ids: number[]) => ids.length),
     };
@@ -68,6 +68,14 @@ describe('ShiftService.receive (UC-F01)', () => {
   it('biên bản chờ bàn giao cho người khác thì chặn', async () => {
     areas[1].holder!.intendedReceiverId = 99;
     await expect(service.receive(waiter, [2])).rejects.toThrow('chờ bàn giao cho người khác');
+  });
+
+  it('A4: nhận biên bản thì phải nhận đủ khu vực của biên bản', async () => {
+    areas[0].holder = { status: 'HANDED_OVER', staffName: 'Phục vụ 02', handoverId: 7, intendedReceiverId: null };
+    await expect(service.receive(waiter, [2])).rejects.toThrow('còn thiếu: Tầng 1');
+    expect(repo.create).not.toHaveBeenCalled();
+    await service.receive(waiter, [1, 2]);
+    expect(repo.confirmHandovers).toHaveBeenCalledWith([7], 11, now, {});
   });
 
   it('A5: đã có ca mở thì trả ca đó, không tạo mới', async () => {

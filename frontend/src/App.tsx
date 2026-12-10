@@ -111,17 +111,29 @@ const wsStatusLabel: Record<RealtimeStatus, string> = {
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
-    api<{ shift: Shift | null }>('/shifts/current').then((r) => setShift(r.shift)).catch(() => setShift(null))
-  }, [])
+    setLoadError('')
+    api<{ shift: Shift | null }>('/shifts/current')
+      .then((r) => setShift(r.shift))
+      .catch((e: Error) => setLoadError(e.message || 'Không tải được ca hiện tại'))
+  }, [attempt])
 
   useEffect(() => {
     realtimeClient.connectStaff()
     return () => realtimeClient.disconnect()
   }, [user.id])
 
+  if (loadError)
+    return (
+      <div className="card">
+        <p role="alert">Không tải được ca hiện tại: {loadError}</p>
+        <button onClick={() => setAttempt((n) => n + 1)}>Thử lại</button> <button onClick={onLogout}>Đăng xuất</button>
+      </div>
+    )
   if (shift === undefined) return null
   if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
   return (

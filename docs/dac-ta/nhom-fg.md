@@ -37,7 +37,7 @@ Phần đăng nhập bằng mật khẩu giữ nguyên mẫu ([`04-mau-use-case-
 | Hậu điều kiện (thành công) | Phiên đăng nhập gắn với tài khoản và vai trò; số lần sai về 0; mở giao diện theo vai trò; nếu chưa trong ca thì chuyển tới UC-F01 |
 | Hậu điều kiện (thất bại) | Không tạo phiên; nhật ký ghi lần sai (BR-G05) |
 
-**Luồng sự kiện chính** (đăng nhập bằng mật khẩu): như mẫu, bước 1–8. Bổ sung sau bước 8: nếu vai trò không phải quản ca và nhân viên chưa có ca đang mở, hệ thống mở màn hình Nhận ca (UC-F01).
+**Luồng sự kiện chính** (đăng nhập bằng mật khẩu): như mẫu, bước 1–8. Bổ sung sau bước 8: nếu nhân viên chưa có ca đang mở, hệ thống mở màn hình Nhận ca (UC-F01). Quản ca cũng phải nhận ca, vì UC-F01 A3 và UC-G04 cần một quản ca đang trong ca.
 
 **Luồng thay thế**
 
@@ -90,7 +90,7 @@ Biểu đồ hoạt động: [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-n
 - **A1 – Vai trò không phải phục vụ** (bước 3): bếp, quầy bia, thu ngân không nhận khu vực. Hệ thống bỏ qua bước 3–4, bản tin đầu ca chỉ có món đã hết (bếp, quầy) hoặc giao dịch chuyển khoản còn chờ (thu ngân).
 - **A2 – Quản ca nhận ca** (bước 2): ca của quản ca có `supervisor` là chính mình. Quản ca có thể nhận thêm khu vực như phục vụ.
 - **A3 – Chưa có quản ca trong ca** (bước 2): hệ thống báo "Chưa có quản ca nhận ca", kết thúc use case.
-- **A4 – Khu vực đang có người phụ trách, chưa lập bàn giao** (bước 4): hệ thống không cho chọn, báo tên người đang phụ trách. Muốn nhận thì người đó phải bàn giao trước (UC-F02).
+- **A4 – Khu vực đang có người phụ trách, chưa lập bàn giao** (bước 4): hệ thống không cho chọn, báo tên người đang phụ trách. Muốn nhận thì người đó phải bàn giao trước (UC-F02). Khu vực đang chờ bàn giao thì phải nhận đủ mọi khu vực của biên bản đó, nếu không hệ thống báo các khu vực còn thiếu.
 - **A5 – Nhân viên đang có ca mở** (bước 1): hệ thống mở thẳng màn hình làm việc của ca hiện tại, không tạo ca mới. Biên bản bàn giao gửi cho nhân viên này được xác nhận theo UC-F02 A8.
 - **A6 – Quản ca đổi khu vực trong ca**: quản ca chọn một ca đang mở, bỏ hoặc thêm khu vực (khu vực thêm phải trống). Phiên đang mở của khu vực chuyển sang người nhận như bước 9; hệ thống ghi nhật ký.
 
