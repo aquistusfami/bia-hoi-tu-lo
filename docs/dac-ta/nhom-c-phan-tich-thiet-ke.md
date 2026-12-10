@@ -118,8 +118,8 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 | `CancelItemForm` | Khối `CancelItemForm` trên màn hình bàn (hủy, đổi, hộp PIN quản ca của UC-G04) | ui (React) |
 | `PrepCancelScreen` | Khối `StationCancelPanel` trên màn hình bếp/quầy (UC-B02) | ui (React) |
 | `RealtimeGateway` | `RealtimeGateway` (#71): `notifyStation`, `notifyUser`, `notifyQr`, `emitToRooms` | common |
-| `ServeController` | `ServeController` (REST) + `ServeService` + `SessionPolicy.serve` | session |
-| `CancelItemController` | `CancelRequestController` (REST) + `CancelRequestService` + `SessionPolicy.cancel`; phía bếp/quầy: route trong `StationController` gọi `CancelRequestService` | session, dispatch |
+| `ServeController` | `ServeController` (REST) + `ServeService` + `ServiceLinePolicy.serve` | session |
+| `CancelItemController` | `CancelRequestController` (REST) + `CancelRequestService` + `ServiceLinePolicy.cancel`; phía bếp/quầy: route trong `StationController` gọi `CancelRequestService` | session, dispatch |
 | (kiểm tra số lượng, chuyển trạng thái của `OrderLine`) | `LineQuantities`: hàm thuần, không đọc CSDL, test bằng Vitest | session |
 | `OrderLine` | Model Prisma `OrderLine`; đọc, khóa hàng qua `OrderRepository.findLineWithOrderForUpdate` (TV3); ghi số lượng qua `ServiceLineRepository.updateQuantities` (khóa lạc quan theo `version`) | session |
 | `CancelRequest` | Model Prisma `CancelRequest` + `CancelRequestRepository` | session |
@@ -135,9 +135,9 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 
 | Route | Use case | Quyền |
 | --- | --- | --- |
-| `GET /api/sessions/{id}/serve-lines` | C01 bước 2–3 | `SessionPolicy.serve`: phục vụ |
+| `GET /api/sessions/{id}/serve-lines` | C01 bước 2–3 | `ServiceLinePolicy.serve`: phục vụ |
 | `POST /api/order-lines/{id}/serve` `{quantity, version}` | C01 bước 4–7, A1, A2, A5 | `serve` |
-| `GET /api/sessions/{id}/cancel-requests` | C02: xem yêu cầu của phiên | `SessionPolicy.cancel`: phục vụ, thu ngân |
+| `GET /api/sessions/{id}/cancel-requests` | C02: xem yêu cầu của phiên | `ServiceLinePolicy.cancel`: phục vụ, thu ngân |
 | `POST /api/order-lines/{id}/cancel-requests` `{quantity, reason, note?, version}` | C02 bước 1–4, A4, A6 | `cancel` |
 | `POST /api/cancel-requests/{id}/decision` `{keep}` | C02 A3.1, A3.2 | `cancel` |
 | `POST /api/cancel-requests/{id}/approval` `{supervisorId, pin, approved}` | C02 A3.2, A4, A5 + UC-G04 | `cancel` (PIN quản ca kiểm trong yêu cầu) |
@@ -169,7 +169,7 @@ Theo ma trận phân quyền (`docs/02` mục G): "Phục vụ món" – phục 
 | Ràng buộc số lượng (BR-C01, BR-C07, BR-E03) | Kiểm trong `LineQuantities` trước khi ghi; CSDL chặn lần cuối | CHECK `order_line_qty_check`, `qty_cancelled ≤ qty_ordered`, `qty_returned + qty_waived ≤ qty_served` (`docs/05` mục 4) |
 | Tạm tính hết hiệu lực (BR-E05) | Mọi thao tác đổi số lượng của dòng tăng `lineVersion` của phiên trong cùng giao dịch | `SessionRepository.bumpLineVersion(sessionId, tx)` |
 | Phê duyệt (UC-G04, BR-G04) | PIN quản ca kiểm trong cùng yêu cầu, ngoài giao dịch của thao tác gốc để lần sai vẫn được lưu | `verifySupervisorPin` (#74); nhật ký ghi `actorId` (người đề nghị) và `approverId` riêng |
-| Security (BR-G01) | Policy theo vai trò ở backend; bếp/quầy chỉ trả lời yêu cầu của trạm mình | `@Can(SessionPolicy, 'serve' / 'cancel')`, `@Can(DispatchPolicy, 'operateStation')` |
+| Security (BR-G01) | Policy theo vai trò ở backend; bếp/quầy chỉ trả lời yêu cầu của trạm mình | `@Can(ServiceLinePolicy, 'serve' / 'cancel')`, `@Can(DispatchPolicy, 'operateStation')` |
 | Thời gian (BR-G10) | Giờ máy chủ | `ClockService.now()` cho `resolvedAt`, nhật ký |
 | Thời gian thực (NFR02) | Sự kiện miền sau commit; dispatch đẩy tới trạm, session đẩy tới người yêu cầu và trang QR | `DomainEventBus` + `RealtimeGateway`; `CancelRelay` trong dispatch đăng ký `on('cancel.requested')`, `on('cancel.resolved')` |
 

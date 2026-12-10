@@ -20,7 +20,7 @@ C -> S : 3: listServable(sessionId)
 S -> OR : 4: findSessionOrders(sessionId)
 OR --> S : Order[] kèm OrderLine[]
 loop mỗi dòng đã gửi
-  S -> LQ : 5: servable(line)
+  S -> LQ : 5: qtyServable(line)
   LQ --> S : min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed
 end
 S --> C : 6: ServeLineView[] (lineId, tên món, đơn vị, qtyServable, version), chỉ dòng có qtyServable > 0
