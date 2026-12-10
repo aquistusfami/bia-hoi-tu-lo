@@ -115,6 +115,12 @@ enum SessionStatus {
   CLOSED // Đã đóng
 }
 
+// Lý do đóng phiên khác luồng thường; null là đóng bình thường khi khách rời (UC-F04).
+enum SessionCloseReason {
+  MERGED // Đã gộp vào phiên khác (BR-D05)
+  WRITTEN_OFF // Thất thu: khách bỏ về, quản ca duyệt bằng PIN (BR-E16)
+}
+
 enum OrderLineStatus {
   NOT_SENT // Chưa gửi
   SENT // Đã gửi
@@ -143,6 +149,7 @@ enum InvoiceStatus {
   OPEN
   PARTIALLY_PAID
   PAID
+  WRITTEN_OFF // Thất thu: phiên đóng khi khách bỏ về; trạng thái cuối, không nhận giao dịch mới (BR-E16)
 }
 
 enum SplitMode {
@@ -282,16 +289,17 @@ model ReservationTable {
 // ---- session: Phiên & order ----
 
 model ServiceSession {
-  id              Int           @id @default(autoincrement())
-  guestCount      Int           @map("guest_count") // ≥ 1 (BR-A10)
-  openedAt        DateTime      @default(now()) @map("opened_at") @db.Timestamptz
-  closedAt        DateTime?     @map("closed_at") @db.Timestamptz
-  status          SessionStatus @default(SERVING)
-  closeReason     String?       @map("close_reason") // "đã gộp" (BR-D05), thất thu (BR-E16)
-  qrToken         String        @unique @map("qr_token") // mã ngẫu nhiên (BR-B12)
-  assignedStaffId Int           @map("assigned_staff_id") // BR-A10, BR-F02
-  reservationId   Int?          @unique @map("reservation_id") // khách đã đặt (BR-A09)
-  lineVersion     Int           @default(0) @map("line_version") // tăng mỗi lần dòng món của phiên đổi (gửi, hủy/đổi, trả); tạm tính so với số này (BR-E05, #52)
+  id               Int                 @id @default(autoincrement())
+  guestCount       Int                 @map("guest_count") // ≥ 1 (BR-A10)
+  openedAt         DateTime            @default(now()) @map("opened_at") @db.Timestamptz
+  closedAt         DateTime?           @map("closed_at") @db.Timestamptz
+  status           SessionStatus       @default(SERVING)
+  closeReason      SessionCloseReason? @map("close_reason") // chỉ khi status = CLOSED; null là đóng bình thường
+  writtenOffAmount Int?                @map("written_off_amount") // số còn phải trả lúc đóng thất thu, > 0; chỉ khi closeReason = WRITTEN_OFF (BR-E16)
+  qrToken          String              @unique @map("qr_token") // mã ngẫu nhiên (BR-B12)
+  assignedStaffId  Int                 @map("assigned_staff_id") // BR-A10, BR-F02
+  reservationId    Int?                @unique @map("reservation_id") // khách đã đặt (BR-A09)
+  lineVersion      Int                 @default(0) @map("line_version") // tăng mỗi lần dòng món của phiên đổi (gửi, hủy/đổi, trả); tạm tính so với số này (BR-E05, #52)
 
   assignedStaff Account        @relation("SessionAssignedStaff", fields: [assignedStaffId], references: [id])
   reservation   Reservation?   @relation(fields: [reservationId], references: [id])
@@ -429,7 +437,7 @@ model Invoice {
   status               InvoiceStatus @default(OPEN)
   splitMode            SplitMode     @default(NONE) @map("split_mode")
   assignedAmount       Int?          @map("assigned_amount") // EQUAL, BY_AMOUNT (BR-E07)
-  issuedAt             DateTime?     @map("issued_at") @db.Timestamptz // thời điểm lập, chọn thuế suất (BR-H02)
+  issuedAt             DateTime?     @map("issued_at") @db.Timestamptz // thời điểm sang Đã thanh toán, chọn thuế suất (BR-H02); null khi chưa trả đủ
   discountAmount       Int           @default(0) @map("discount_amount")
   discountReason       String?       @map("discount_reason") // BR-E13
   discountApprovedById Int?          @map("discount_approved_by_id") // vượt P05 (BR-E13)
