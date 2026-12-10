@@ -109,11 +109,16 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [ending, setEnding] = useState(false)
   const [ended, setEnded] = useState<number | null>(null)
   const [view, setView] = useState<'home' | 'accounts' | 'params' | 'audit'>('home')
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
-    api<{ shift: Shift | null }>('/shifts/current').then((r) => setShift(r.shift)).catch(() => setShift(null))
-  }, [])
+    setLoadError('')
+    api<{ shift: Shift | null }>('/shifts/current')
+      .then((r) => setShift(r.shift))
+      .catch((e: Error) => setLoadError(e.message || 'Không tải được ca hiện tại'))
+  }, [attempt])
 
   useEffect(() => {
     realtimeClient.connectStaff()
@@ -122,6 +127,13 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   const logout = <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
   if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p><PinApproval shiftId={ended} />{logout}</div>
+  if (loadError)
+    return (
+      <div className="card">
+        <p role="alert">Không tải được ca hiện tại: {loadError}</p>
+        <button onClick={() => setAttempt((n) => n + 1)}>Thử lại</button> {logout}
+      </div>
+    )
   if (shift === undefined) return null
   if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
   const done = (id: number) => { setEnding(false); setEnded(id) }

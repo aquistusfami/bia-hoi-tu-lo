@@ -69,6 +69,8 @@ export class HandoverService {
         // BR-F04: còn việc dở thì phải bàn giao cho người nhận hoặc quản ca.
         if (!input.intendedReceiverId) throw new BadRequestException('Còn việc dở, chọn người nhận bàn giao (BR-F04)');
         if (input.intendedReceiverId === user.id) throw new BadRequestException('Không bàn giao cho chính mình');
+        if (!(await this.shifts.isReceiver(input.intendedReceiverId, user.id, tx)))
+          throw new BadRequestException('Người nhận phải là phục vụ hoặc quản ca đang hoạt động'); // UC-F01 A1
         const h = await this.shifts.createHandover(
           { fromShiftId: shift.id, intendedReceiverId: input.intendedReceiverId, createdAt: now, note: input.note, snapshot: snapshot as never },
           tx,

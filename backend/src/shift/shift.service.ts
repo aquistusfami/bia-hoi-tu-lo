@@ -54,6 +54,12 @@ export class ShiftService {
             throw new ConflictException(`Khu vực ${area.name} đang chờ bàn giao cho người khác`);
           handoverIds.push(h.handoverId!);
         }
+        // A4: nhận biên bản thì nhận đủ khu vực của nó, nếu không khu vực bỏ sót thành trống mà phiên vẫn ở người đã hết ca.
+        const picked = new Set(handoverIds);
+        const left = picked.size
+          ? (await this.shifts.listAreas(undefined, tx)).filter((a) => picked.has(a.holder?.handoverId ?? 0) && !ids.includes(a.id))
+          : [];
+        if (left.length) throw new BadRequestException(`Phải nhận đủ khu vực của biên bản bàn giao, còn thiếu: ${left.map((a) => a.name).join(', ')}`);
 
         const now = this.clock.now(); // BR-G10
         const shift = await this.shifts.create({ staffId: user.id, supervisorId, startedAt: now, areaIds: ids }, tx);
