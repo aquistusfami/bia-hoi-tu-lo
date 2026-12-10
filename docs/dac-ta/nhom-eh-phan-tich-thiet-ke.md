@@ -156,7 +156,7 @@ Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src
 | catalog | `getSaleUnits(ids)` *(dự kiến)* → `SaleUnitInfo(name, bottlesPerUnit, refundPerBottle, taxGroupId)` | Quy cách két, giá hoàn mỗi chai, nhóm thuế | BR-E04, BR-H01 |
 | common (`ShiftModule` cài đặt) | `CurrentShift.require(staffId, tx?)` → `OpenShift` (#64); inject thẳng, không import `ShiftModule` | Kiểm đang trong ca (chưa nhận ca: 403), lấy `shiftId` | BR-F01, BR-F06 |
 | audit | `record(entry, tx)` | Nhật ký mở hóa đơn, ghi, xác nhận, hủy giao dịch | BR-G05 |
-| common | `RealtimeGateway.notifyRole(role, event)` *(dự kiến, TV3)* | Báo quản ca: chuyển khoản quá P08, tiền chuyển dư | BR-E09, BR-E11 |
+| common | `RealtimeGateway.notifyRole(role, event, data)` | Báo quản ca: chuyển khoản quá P08, tiền chuyển dư | BR-E09, BR-E11 |
 
 **Service `payment` export cho module khác:** `PaymentService.getUnpaidInvoicesForSessions`, `getPendingExcess`, `getCollectedOnBehalf` theo hợp đồng nhóm F+G đã ghi (`nhom-fg-phan-tich-thiet-ke.md` mục 3.2).
 

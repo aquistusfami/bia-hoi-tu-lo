@@ -8,9 +8,9 @@ import { PaymentPolicy } from './payment.policy.js';
 import { PaymentRepository } from './payment.repository.js';
 import { PaymentService } from './payment.service.js';
 import {
-  LogRoleNotifier,
   PendingSaleUnitCatalog,
   PendingSessionBilling,
+  RealtimeRoleNotifier,
   ROLE_NOTIFIER,
   SALE_UNIT_CATALOG,
   SESSION_BILLING,
@@ -38,11 +38,10 @@ import { TaxRateService } from './tax-rate.service.js';
     PaymentService,
     RevenueReportService,
     // Chờ ghép (mục 6.2, mục 9 điểm 3). Khi có service thật thì import module đó và đổi thành
-    // { provide: SESSION_BILLING, useExisting: SessionService }, { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
-    // { provide: ROLE_NOTIFIER, useExisting: RealtimeGateway }.
+    // { provide: SESSION_BILLING, useExisting: SessionService }, { provide: SALE_UNIT_CATALOG, useExisting: CatalogService }.
     { provide: SESSION_BILLING, useClass: PendingSessionBilling },
     { provide: SALE_UNIT_CATALOG, useClass: PendingSaleUnitCatalog },
-    { provide: ROLE_NOTIFIER, useClass: LogRoleNotifier },
+    { provide: ROLE_NOTIFIER, useClass: RealtimeRoleNotifier },
   ],
 })
-export class PaymentModule {}
+export class PaymentModule { }
