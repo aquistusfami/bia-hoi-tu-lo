@@ -20,6 +20,7 @@ describe('HandoverService (UC-F02)', () => {
       lockOpenByStaff: vi.fn(async (id: number) => ({ id: 10 + id, staffId: id, areas: [{ areaId: 1 }] })),
       createHandover: vi.fn(async () => ({ id: 5 })),
       markHandedOver: vi.fn(),
+      isReceiver: vi.fn(async (id: number) => id === 2),
       findHandover: vi.fn(async () => ({ id: 5, intendedReceiverId: 2, confirmedAt: null, toShiftId: null, fromShift: { areas: [{ areaId: 1 }] } })),
       confirmHandovers: vi.fn(async () => 1),
       attachAreas: vi.fn(),
@@ -39,6 +40,12 @@ describe('HandoverService (UC-F02)', () => {
     await expect(service.submit(waiter, { expectedPreviewHash: 'cu', intendedReceiverId: 2 })).rejects.toThrow('Việc dở đã thay đổi');
     expect(await service.submit(waiter, { expectedPreviewHash: previewHash, intendedReceiverId: 2 })).toEqual({ shiftId: 11, handoverId: 5 });
     expect(repo.markHandedOver).toHaveBeenCalledWith(11, now, {});
+  });
+
+  it('người nhận không phải phục vụ/quản ca đang hoạt động thì 400 (UC-F01 A1)', async () => {
+    const { previewHash } = await service.preview(waiter);
+    await expect(service.submit(waiter, { expectedPreviewHash: previewHash, intendedReceiverId: 4 })).rejects.toThrow('Người nhận phải là');
+    expect(repo.createHandover).not.toHaveBeenCalled();
   });
 
   it('A1: không còn việc dở thì không lập biên bản', async () => {
