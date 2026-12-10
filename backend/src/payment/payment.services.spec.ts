@@ -167,9 +167,13 @@ function setup() {
   const catalog = { getSaleUnits: async (ids: number[]) => units.filter((u) => ids.includes(u.id)) };
   const notifier = { notifyRole: (role: Role, event: RealtimeEvent) => void db.notified.push({ role, event }) };
   const currentShift = {
+    async findOpen(staffId: number) {
+      return db.shiftOpen ? { id: 7, staffId, supervisorId: 9, areaIds: [] } : null;
+    },
     async require(staffId: number) {
-      if (!db.shiftOpen) throw new ForbiddenException('Bạn chưa nhận ca');
-      return { id: 7, staffId, supervisorId: 9 };
+      const shift = await this.findOpen(staffId);
+      if (!shift) throw new ForbiddenException('Bạn chưa nhận ca');
+      return shift;
     },
   };
   const params = { get: async () => ({ minutes: 5 }) };

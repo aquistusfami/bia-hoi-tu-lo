@@ -368,6 +368,30 @@ export class PaymentService {
     };
   }
 
+  /**
+   * Cho module shift (UC-F03): số thu theo sổ từng phương thức của ca (BR-F06) và các mục báo cáo chốt ca (BR-F08):
+   * chuyển khoản còn Chờ xác nhận, phần dư Chờ hoàn / Đã hoàn, hóa đơn có giảm giá thu trong ca. Chỉ đọc.
+   */
+  async getShiftLedger(shiftId: number, tx?: DbTx) {
+    const rows = await this.payments.findByShift(shiftId, tx);
+    const byMethod = { CASH: 0, BANK_TRANSFER: 0, CARD: 0 };
+    for (const p of rows) if (p.status === 'SUCCEEDED') byMethod[p.method] += p.amount;
+    const discounts = new Map<number, { invoiceCode: string; amount: number; reason: string | null }>();
+    for (const p of rows)
+      if (p.invoice.discountAmount > 0)
+        discounts.set(p.invoice.id, { invoiceCode: p.invoice.code, amount: p.invoice.discountAmount, reason: p.invoice.discountReason });
+    return {
+      byMethod,
+      pendingTransfers: rows
+        .filter((p) => p.status === 'PENDING')
+        .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.amount, paidAt: p.paidAt })),
+      excess: rows
+        .filter((p) => p.excessStatus)
+        .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.excessAmount, status: p.excessStatus!, refundRef: p.excessRefundRef })),
+      discounts: [...discounts.values()],
+    };
+  }
+
   private async replay(p: Payment, invoiceId?: number): Promise<PaymentResult> {
     if (invoiceId != null && p.invoiceId !== invoiceId)
       throw conflict('REQUEST_KEY_REUSED', 'Mã chống trùng đã dùng cho hóa đơn khác');

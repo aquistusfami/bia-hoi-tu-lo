@@ -49,7 +49,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-B01 | Chỉ gọi món cho phiên chưa đóng (Đang phục vụ, Chờ thanh toán, Đã thanh toán). Gọi món khi phiên Chờ thanh toán thì phiên quay về Đang phục vụ và phiếu tạm tính cũ hết hiệu lực. Gọi món khi phiên Đã thanh toán (khách chưa rời) thì phiên quay về Đang phục vụ, các dòng món mới thuộc một hóa đơn mới; hóa đơn đã thanh toán giữ nguyên (BR-E15). | NV04, NV09, NV14 | Ràng buộc |
+| BR-B01 | Chỉ gọi món cho phiên chưa đóng (Đang phục vụ, Chờ thanh toán, Đã thanh toán). Gọi món khi phiên Chờ thanh toán thì phiên quay về Đang phục vụ và phiếu tạm tính cũ hết hiệu lực. Gọi món khi phiên Đã thanh toán (khách chưa rời) thì phiên quay về Đang phục vụ, các dòng món mới thuộc một hóa đơn mới; hóa đơn đã thanh toán giữ nguyên (BR-E15). Hóa đơn đang Trả một phần cũng giữ nguyên dòng món: gọi món khi đó thì các dòng mới thuộc một hóa đơn mới, hóa đơn cũ thu tiếp số còn phải trả (BR-E08). | NV04, NV09, NV14 | Ràng buộc |
 | BR-B02 | Mỗi dòng món phải có món, đơn vị bán, số lượng > 0; giá lấy theo đơn vị bán tại thời điểm gọi và không đổi khi bảng giá thay đổi sau đó. | NV04 | Ràng buộc |
 | BR-B03 | Không cho gọi món đang bị đánh dấu hết, hoặc gọi vượt số suất còn lại nếu món có giới hạn. | NV03, NV04 | Ràng buộc |
 | BR-B04 | Order chỉ được gửi sau khi nhân viên xác nhận đã đọc lại cho khách; trước khi gửi dòng món ở trạng thái Chưa gửi và sửa/xóa tự do. | NV04 | Ràng buộc |
