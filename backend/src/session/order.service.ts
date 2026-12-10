@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { ClockService } from '../common/clock.service.js';
@@ -33,7 +33,7 @@ export class OrderService {
     private readonly clock: ClockService,
     private readonly events: DomainEventBus,
     private readonly realtime: RealtimeGateway,
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   // Bước 1–2 (UC-B01): chỉ đọc thông tin phiên và lịch sử order, không đổi trạng thái phiên hay tạm tính.
@@ -54,7 +54,7 @@ export class OrderService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      if (this.currentShift) await this.currentShift.require(user.id, tx);
+      await this.currentShift.require(user.id, tx);
 
       const session = await this.sessions.findByIdForUpdate(sessionId, tx);
       if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
@@ -92,7 +92,7 @@ export class OrderService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      if (this.currentShift) await this.currentShift.require(user.id, tx);
+      await this.currentShift.require(user.id, tx);
 
       const line = await this.orders.findLineWithOrderForUpdate(lineId, tx);
       if (!line) throw new NotFoundException('Dòng món không tồn tại');
@@ -117,7 +117,7 @@ export class OrderService {
   // Bước 6: xóa tự do dòng đang ở trạng thái Chưa gửi (BR-B04, BR-C07).
   async deleteDraftLine(lineId: number, user: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
-      if (this.currentShift) await this.currentShift.require(user.id, tx);
+      await this.currentShift.require(user.id, tx);
 
       const line = await this.orders.findLineWithOrderForUpdate(lineId, tx);
       if (!line) throw new NotFoundException('Dòng món không tồn tại');
@@ -156,7 +156,7 @@ export class OrderService {
 
     try {
       committed = await this.prisma.$transaction(async (tx) => {
-        if (this.currentShift) await this.currentShift.require(user.id, tx);
+        await this.currentShift.require(user.id, tx);
 
         const session = await this.sessions.findByIdForUpdate(sessionId, tx);
         if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');

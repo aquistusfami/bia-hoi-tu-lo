@@ -84,6 +84,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
       { now: () => now } as never,
       events as never,
       realtime as never,
+      { require: vi.fn().mockResolvedValue({}) } as never,
     );
   });
 

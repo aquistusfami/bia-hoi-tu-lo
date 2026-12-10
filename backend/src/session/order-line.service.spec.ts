@@ -17,7 +17,13 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
       findReadyLines: vi.fn().mockResolvedValue([]),
     };
     const prisma = { $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})) };
-    service = new OrderLineService(prisma as never, orders as never, {} as never, { now: () => now } as never);
+    service = new OrderLineService(
+      prisma as never,
+      orders as never,
+      {} as never,
+      { now: () => now } as never,
+      { findOpen: vi.fn().mockResolvedValue(null), require: vi.fn().mockResolvedValue({}) } as never,
+    );
   });
 
   it('chuyển Đã gửi → Đang làm và chặn nhảy lùi khi đã Sẵn sàng/Đã phục vụ (BR-B08)', async () => {

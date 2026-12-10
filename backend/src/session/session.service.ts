@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import { SessionRepository } from './session.repository.js';
 
 // Việc dở của một phiên cho biên bản bàn giao (BR-F05).
 export interface OpenWorkSession {
@@ -12,8 +14,41 @@ export interface OpenWorkSession {
 
 // Service export cho module khác gọi (kiến trúc gói: shift ..> session).
 @Injectable()
-export class SessionService {
-  constructor(private readonly prisma: PrismaService) {}
+export class SessionService implements OnModuleInit {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: SessionRepository,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  onModuleInit(): void {
+    this.realtime.registerQrVerifier((qrToken) => this.sessions.verifyQrToken(qrToken));
+  }
+
+  async getForBilling(sessionId: number, tx: DbTx) {
+    await this.sessions.findByIdForUpdate(sessionId, tx);
+    const snapshot = await this.sessions.findOpenForBilling(sessionId, tx);
+    if (!snapshot) throw new NotFoundException('Phiên phục vụ không tồn tại');
+    return {
+      status: snapshot.status,
+      lineVersion: snapshot.lineVersion,
+      lines: snapshot.orders.flatMap((order) =>
+        order.lines.map((line) => ({
+          orderLineId: line.id,
+          saleUnitId: line.saleUnitId,
+          unitPrice: line.unitPrice,
+          qtyServed: line.qtyServed,
+          qtyReturned: line.qtyReturned,
+          qtyWaived: line.qtyWaived,
+          bottlesReturned: line.bottlesReturned,
+        })),
+      ),
+    };
+  }
+
+  markPaid(sessionId: number, tx: DbTx): Promise<void> {
+    return this.sessions.markPaid(sessionId, tx).then(() => undefined);
+  }
 
   // BR-F04, BR-F05: phiên chưa đóng do nhân viên phụ trách trong các khu vực của ca (không có khu vực thì mọi phiên do người đó phụ trách).
   async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {

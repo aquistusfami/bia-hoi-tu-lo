@@ -5,7 +5,6 @@ import {
   NotFoundException,
   type OnModuleDestroy,
   type OnModuleInit,
-  Optional,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -44,7 +43,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     private readonly params: ParamService,
     private readonly events: DomainEventBus,
     private readonly realtime: RealtimeGateway,
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   onModuleInit(): void {
@@ -175,7 +174,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
     const station = existing.saleUnit.menuItem.station;
     this.assertStationAccess(station, user);
-    if (this.currentShift) await this.currentShift.require(user.id);
+    await this.currentShift.require(user.id);
 
     const updated = await this.orderLines.applyStationStatus(lineId, action, qty);
     const areaIds = [...new Set(updated.order.session.tables.map((t) => t.table.areaId))];
@@ -254,7 +253,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     this.assertStationAccess(existing.station, user);
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (this.currentShift) await this.currentShift.require(user.id, tx);
+      await this.currentShift.require(user.id, tx);
       const item = await this.catalog.setAvailability(menuItemId, soldOut, tx);
       await this.audit.record(
         {

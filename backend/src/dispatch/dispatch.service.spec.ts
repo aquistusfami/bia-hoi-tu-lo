@@ -74,6 +74,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
       params as never,
       bus,
       realtime as never,
+      { require: vi.fn().mockResolvedValue({}) } as never,
     );
   });
 

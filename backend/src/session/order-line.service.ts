@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
@@ -17,7 +17,7 @@ export class OrderLineService {
     private readonly orders: OrderRepository,
     private readonly sessions: SessionRepository,
     private readonly clock: ClockService,
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   findByIds(lineIds: number[], tx?: DbTx) {
@@ -97,7 +97,7 @@ export class OrderLineService {
     let areaIds: number[] | undefined;
     if (areaId !== undefined) {
       areaIds = [areaId];
-    } else if (user.role !== 'QUAN_CA' && this.currentShift) {
+    } else if (user.role !== 'QUAN_CA') {
       const shift = await this.currentShift.findOpen(user.id);
       if (shift?.areaIds && shift.areaIds.length > 0) {
         areaIds = shift.areaIds;
