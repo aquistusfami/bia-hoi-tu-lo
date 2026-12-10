@@ -1,5 +1,6 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { DbTx } from '../common/prisma.service.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
 import type { Role, SessionStatus } from '../generated/prisma/client.js';
 import type { BillableLine, SaleUnitInfo } from './billing-calculator.js';
 
@@ -62,11 +63,13 @@ export class PendingSaleUnitCatalog implements SaleUnitCatalog {
   }
 }
 
-/** Chưa có WebSocket: ghi log để không mất cảnh báo khi demo. */
+/** Đẩy cảnh báo qua WebSocket dùng chung (BR-E09, BR-E11): type thành tên sự kiện, phần còn lại thành data. */
 @Injectable()
-export class LogRoleNotifier implements RoleNotifier {
-  private readonly log = new Logger('RoleNotifier');
+export class RealtimeRoleNotifier implements RoleNotifier {
+  constructor(private readonly gateway: RealtimeGateway) { }
+
   notifyRole(role: Role, event: RealtimeEvent): void {
-    this.log.warn(`[${role}] ${JSON.stringify(event)}`);
+    const { type, ...data } = event;
+    this.gateway.notifyRole(role, type, data);
   }
 }

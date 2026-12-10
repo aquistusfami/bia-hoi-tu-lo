@@ -12,7 +12,7 @@ import { PaymentPolicy } from './payment.policy.js';
 import { PaymentRepository } from './payment.repository.js';
 import { PaymentService } from './payment.service.js';
 import {
-  LogRoleNotifier,
+  RealtimeRoleNotifier,
   ROLE_NOTIFIER,
   SALE_UNIT_CATALOG,
   SESSION_BILLING,
@@ -41,8 +41,8 @@ import { TaxRateService } from './tax-rate.service.js';
     RevenueReportService,
     { provide: SESSION_BILLING, useExisting: SessionService },
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
-    { provide: ROLE_NOTIFIER, useClass: LogRoleNotifier },
+    { provide: ROLE_NOTIFIER, useClass: RealtimeRoleNotifier },
   ],
   exports: [InvoiceService, PaymentService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02), sổ thu của ca (UC-F03)
 })
-export class PaymentModule {}
+export class PaymentModule { }
