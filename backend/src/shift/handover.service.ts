@@ -140,6 +140,9 @@ export class HandoverService {
       const shift = await this.shifts.lockShift(shiftId, tx);
       if (!shift) throw new NotFoundException('Không có ca');
       if (shift.status !== 'HANDED_OVER') throw new ConflictException('Ca chưa bàn giao hoặc đã đóng');
+      // Chờ duyệt mà thu ngân đã nhận ca mới thì không mở lại được ca cũ (shift_open_staff_key).
+      if (shift.cashClosing && (await this.shifts.lockOpenByStaff(shift.staffId, tx)))
+        throw new ConflictException('Thu ngân đã nhận ca mới, không mở lại ca cũ để đếm lại được. Duyệt ca này, chênh lệch ghi vào ca hiện tại (BR-F09)');
       await this.audit.record(
         { action: 'SHIFT_CLOSURE_REJECTED', actorId: shift.staffId, approverId: user.id, device, target: `shift:${shiftId}`, reason },
         tx,

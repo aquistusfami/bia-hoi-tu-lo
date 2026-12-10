@@ -8,7 +8,7 @@ import { PaymentService } from '../payment/payment.service.js';
 import { ShiftRepository } from './shift.repository.js';
 
 // UC-F03 Chốt ca thu ngân, đối soát tiền (NV30). Duyệt / từ chối dùng chung HandoverService.approve/reject.
-// shortcut: báo cáo chưa có hủy món, miễn tiền (BR-F08) vì module session chưa ghi các thao tác này; thêm khi TV3/TV4 cài.
+// shortcut: báo cáo chưa có hủy món, miễn tiền (BR-F08) vì module session chưa ghi; khi nhóm C cài thì đọc nhật ký mã CANCEL_CONFIRMED, CANCEL_APPROVED, ITEM_WAIVED trong khoảng thời gian ca (đặc tả nhóm C mục 5.4).
 @Injectable()
 export class CashClosingService {
   constructor(
