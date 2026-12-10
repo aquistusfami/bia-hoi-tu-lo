@@ -1,0 +1,152 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { AuthUser } from '../auth/auth-user.js';
+import { ClockService } from '../common/clock.service.js';
+import { CurrentShift } from '../common/current-shift.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import type { OrderLineStatus, PrepStation } from '../generated/prisma/client.js';
+import { OrderRepository } from './order.repository.js';
+import { SessionRepository } from './session.repository.js';
+
+export type StationLineAction = 'START' | 'READY';
+
+// Dịch vụ dòng món thuộc module session: cung cấp đọc/cập nhật cho dispatch, payment và màn hình UC-B04.
+@Injectable()
+export class OrderLineService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrderRepository,
+    private readonly sessions: SessionRepository,
+    private readonly clock: ClockService,
+    private readonly currentShift: CurrentShift,
+  ) {}
+
+  findByIds(lineIds: number[], tx?: DbTx) {
+    return this.orders.findLinesByIds(lineIds, tx);
+  }
+
+  findByStation(station: PrepStation, statuses: OrderLineStatus[] = ['SENT', 'IN_PROGRESS'], tx?: DbTx) {
+    return this.orders.findByStation(station, statuses, tx);
+  }
+
+  // UC-B02 / BR-B08, BR-C01: chuyển trạng thái một chiều Đã gửi → Đang làm → Sẵn sàng (hỗ trợ từng phần).
+  async applyStationStatus(lineId: number, action: StationLineAction, qtyPreparedDelta?: number, tx?: DbTx) {
+    const run = async (db: DbTx) => {
+      const line = await this.orders.findLineWithOrderForUpdate(lineId, db);
+      if (!line) throw new NotFoundException('Dòng món không tồn tại');
+
+      if (line.order.session.status === 'CLOSED') {
+        throw new BadRequestException('Phiên phục vụ đã đóng');
+      }
+
+      if (line.status === 'NOT_SENT') {
+        throw new BadRequestException('Dòng món chưa được gửi bếp/quầy');
+      }
+      if (line.status === 'READY' || line.status === 'SERVED' || line.status === 'CANCELLED' || line.status === 'RETURNED') {
+        throw new ConflictException(`Không thể chuyển trạng thái từ ${line.status} (BR-B08)`);
+      }
+
+      const effectiveQty = line.qtyOrdered - line.qtyCancelled;
+      if (effectiveQty <= 0) {
+        throw new ConflictException('Dòng món đã bị hủy toàn bộ');
+      }
+
+      if (action === 'START') {
+        if (line.status !== 'SENT') {
+          throw new ConflictException('Dòng món đã ở trạng thái Đang làm');
+        }
+        return this.orders.updateStationStatus(
+          lineId,
+          { status: 'IN_PROGRESS', qtyPrepared: line.qtyPrepared },
+          db,
+        );
+      }
+
+      // action === 'READY': cho phép từ SENT (A3 làm nhanh) hoặc IN_PROGRESS (luồng chính / A1 từng phần).
+      const remaining = effectiveQty - line.qtyPrepared;
+      if (remaining <= 0) {
+        throw new BadRequestException('Dòng món đã chuẩn bị đủ số lượng');
+      }
+      const delta = qtyPreparedDelta ?? remaining;
+      if (!Number.isInteger(delta) || delta <= 0 || delta > remaining) {
+        throw new BadRequestException(`Số lượng hoàn thành phải trong khoảng 1..${remaining}`);
+      }
+
+      const nextPrepared = line.qtyPrepared + delta;
+      const nextStatus: OrderLineStatus = nextPrepared >= effectiveQty ? 'READY' : 'IN_PROGRESS';
+
+      return this.orders.updateStationStatus(
+        lineId,
+        {
+          status: nextStatus,
+          qtyPrepared: nextPrepared,
+          readyAt: this.clock.now(),
+        },
+        db,
+      );
+    };
+
+    return tx ? run(tx) : this.prisma.$transaction(run);
+  }
+
+  findOverdueLines(cutoffDate: Date, tx?: DbTx) {
+    return this.orders.findOverdueLines(cutoffDate, tx);
+  }
+
+  // UC-B04 (NV12): danh sách dòng món sẵn sàng chờ mang ra theo khu vực phụ trách của nhân viên.
+  async findReadyLines(user: AuthUser, areaId?: number) {
+    let areaIds: number[] | undefined;
+    if (areaId !== undefined) {
+      areaIds = [areaId];
+    } else if (user.role !== 'QUAN_CA') {
+      const shift = await this.currentShift.findOpen(user.id);
+      if (shift?.areaIds && shift.areaIds.length > 0) {
+        areaIds = shift.areaIds;
+      }
+    }
+
+    const lines = await this.orders.findReadyLines(areaIds);
+    return lines
+      .filter((l) => {
+        const effectiveQty = l.qtyOrdered - l.qtyCancelled;
+        return l.qtyPrepared > l.qtyServed && l.qtyServed < effectiveQty;
+      })
+      .map((l) => ({
+        id: l.id,
+        orderId: l.orderId,
+        sessionId: l.order.sessionId,
+        assignedStaffId: l.order.session.assignedStaffId,
+        tables: l.order.session.tables.map((t) => ({ id: t.table.id, code: t.table.code, areaId: t.table.areaId })),
+        menuItemName: l.saleUnit.menuItem.name,
+        saleUnitName: l.saleUnit.name,
+        station: l.saleUnit.menuItem.station,
+        qtyOrdered: l.qtyOrdered,
+        qtyCancelled: l.qtyCancelled,
+        qtyPrepared: l.qtyPrepared,
+        qtyServed: l.qtyServed,
+        qtyReadyToServe: l.qtyPrepared - l.qtyServed,
+        status: l.status,
+        readyAt: l.readyAt,
+        note: l.note,
+      }));
+  }
+
+  // UC-B03 / BR-B10: các dòng đã gửi chưa bắt đầu làm của một món vừa báo hết.
+  findSentNotStartedByMenuItem(menuItemId: number, tx?: DbTx) {
+    return this.orders.findSentNotStartedByMenuItem(menuItemId, tx);
+  }
+
+  attachPrepTicket(lineIds: number[], prepTicketId: number, tx: DbTx) {
+    return this.orders.attachPrepTicket(lineIds, prepTicketId, tx);
+  }
+
+  // Hợp đồng cho module Thanh toán (BR-E01, BR-E05).
+  findSentNotServed(sessionId: number, tx?: DbTx) {
+    return this.orders.findSentNotServed(sessionId, tx);
+  }
+
+  async getLineVersion(sessionId: number, tx?: DbTx): Promise<number> {
+    const session = await this.sessions.findById(sessionId, tx);
+    if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
+    return session.lineVersion;
+  }
+}

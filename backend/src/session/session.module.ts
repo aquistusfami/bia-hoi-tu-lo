@@ -1,6 +1,13 @@
 import { Module } from '@nestjs/common';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { OrderController } from './order.controller.js';
+import { OrderLineService } from './order-line.service.js';
+import { OrderRepository } from './order.repository.js';
+import { OrderService } from './order.service.js';
 import { ServeController } from './serve.controller.js';
 import { ServeService } from './serve.service.js';
+import { SessionPolicy } from './session.policy.js';
+import { SessionRepository } from './session.repository.js';
 import { ServiceLinePolicy } from './service-line.policy.js';
 import { ServiceLineRepository } from './service-line.repository.js';
 import { SessionService } from './session.service.js';
@@ -9,8 +16,19 @@ import { SessionService } from './session.service.js';
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  controllers: [ServeController],
-  providers: [ServiceLinePolicy, ServiceLineRepository, ServeService, SessionService],
-  exports: [SessionService],
+  imports: [CatalogModule],
+  controllers: [OrderController, ServeController],
+  providers: [
+    OrderLineService,
+    OrderRepository,
+    OrderService,
+    SessionPolicy,
+    SessionRepository,
+    SessionService,
+    ServiceLinePolicy,
+    ServiceLineRepository,
+    ServeService,
+  ],
+  exports: [OrderLineService, SessionService],
 })
 export class SessionModule {}
