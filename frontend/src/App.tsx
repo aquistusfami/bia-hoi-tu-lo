@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, getToken, roleName, setToken, type User } from './api'
 import { Accounts, AuditLog, Params } from './Admin'
+import { FloorPlan } from './Floor'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
@@ -116,6 +117,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [view, setView] = useState<'home' | 'payment' | 'accounts' | 'params' | 'audit'>('home')
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [floorRev, setFloorRev] = useState(0)
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
@@ -162,9 +164,10 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'params' && <Params />}
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
       {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <ServeScreen areaIds={shift.areas.map((a) => a.areaId)} />}
+      {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <FloorPlan onChange={() => setFloorRev((n) => n + 1)} />}
       {view === 'home' && user.role === 'PHUC_VU' && (
         <>
-          <WaiterOrder />
+          <WaiterOrder key={floorRev} />
           <ReadyLines />
         </>
       )}
