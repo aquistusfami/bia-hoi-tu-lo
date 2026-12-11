@@ -11,7 +11,7 @@ control ":CancelRequestService" as S
 participant ":CredentialsService" as CR <<auth>>
 participant ":OrderRepository" as OR <<session>>
 participant ":BilledLineGuard" as BG <<common>>
-participant ":LineQuantities" as LQ
+participant ":CancelQuantities" as LQ
 participant ":CancelRequestRepository" as RR
 participant ":ServiceLineRepository" as LR
 participant ":SessionRepository" as SR <<session>>
@@ -21,41 +21,42 @@ participant ":DomainEventBus" as EB <<common>>
 == Duyệt hủy món đã làm (A3.2, A4, A5) ==
 QC -> F : 1: chọn tên quản ca, nhập PIN, "Duyệt" / "Không duyệt"
 F -> C : 2: POST /api/cancel-requests/{id}/approval {supervisorId, pin, approved}
-C -> S : 3: approve(user, id, input)
-S -> CR : 4: verifySupervisorPin(supervisorId, pin, "CANCEL_APPROVAL", device)
+C -> S : 3: approve(user, id, input, device)
+note right of S : yêu cầu chưa ở AWAITING_APPROVAL → 409 ngay, chưa kiểm PIN
+S -> CR : 4: verifySupervisorPin(supervisorId, pin, "cancel_request:{id}", device)
 CR --> S : AuthUser (quản ca)
 note right of CR : ngoài giao dịch để lần sai PIN vẫn được lưu;\nsai PIN → 401, khóa/không phải quản ca/chưa nhận ca → 403\n(UC-G04, BR-G03, P11)
 group tx = prisma.$transaction
-  S -> RR : 5: findByIdForUpdate(id, tx)
-  note right of RR : status ≠ AWAITING_APPROVAL → 409
-  S -> OR : 6: findLineWithOrderForUpdate(orderLineId, tx)
+  S -> OR : 5: findLineWithOrderForUpdate(orderLineId, tx)
+  S -> RR : 6: findByIdForUpdate(id, tx)
+  note right of RR : khóa theo thứ tự dòng món → yêu cầu\nstatus ≠ AWAITING_APPROVAL → 409 CANCEL_STATE_CHANGED
   S -> BG : 7: lockedLineIds([orderLineId], tx)
   note right of BG : đã thu tiền dòng này → 409 LINE_BILLED (BR-E08)
   alt approved
     S -> LQ : 8: applyCancel(line, quantity − (stoppableQty ?? 0))
     LQ --> S : {qtyCancelled, status}
-    note right of LQ : qtyPrepared giữ nguyên: số bếp/quầy thực làm (BR-C01 bản chốt #55)
-    S -> LR : 9: updateQuantities(lineId, line.version, {qtyCancelled, status}, tx)
+    note right of LQ : qtyPrepared giữ nguyên: số bếp/quầy thực làm (BR-C01 bản chốt #55)\nmón đã được phục vụ trong lúc chờ duyệt → 409 CANCEL_QTY_CHANGED
+    S -> LR : 9: updateCounts(lineId, line.version, {qtyCancelled, status}, tx)
     S -> SR : 10: bumpLineVersion(sessionId, tx) (BR-E05)
-    S -> RR : 11: update(id, {status: APPROVED, approvedById, resolvedAt}, tx)
+    S -> RR : 11: updateIfStatus(id, AWAITING_APPROVAL, {status: APPROVED, approvedById, resolvedAt}, tx)
     S -> AU : 12: record({action: "CANCEL_APPROVED", actorId: user.id,\napproverId, before, after, reason}, tx)
   else không duyệt
-    S -> RR : 11': update(id, {status: DENIED, approvedById, resolvedAt}, tx)
+    S -> RR : 11': updateIfStatus(id, AWAITING_APPROVAL, {status: DENIED, approvedById, resolvedAt}, tx)
     S -> AU : 12': record({action: "CANCEL_DENIED", actorId: user.id, approverId, ...}, tx)
     note right of AU : món tiếp tục làm, phục vụ và tính tiền
   end
 end
-S -> EB : 13: publish("cancel.resolved", {cancelRequestId, status, ...})
+S -> EB : 13: publish("cancel.resolved", {cancelRequestId, status, ...});\nRealtimeGateway: "cancel.updated" (phòng phiên, trạm), "cancel.resolved" (người gửi)
 S --> C : 14: CancelRequestView
 C --> F : 15: 200
-F --> NV : 16: hiện kết quả; đổi món thì thêm dòng mới có replacesId (BR-C05)
+F --> NV : 16: hiện kết quả; đổi món thì thêm dòng mới ở order nháp\n(replacesId chưa làm: thuộc file của TV3, ghi trong báo cáo)
 
 == Miễn tiền món lỗi hoặc mang nhầm đã dùng (A7, A8) ==
 NV -> F : 17: chọn dòng đã phục vụ, sự cố "lỗi chất lượng" / "phục vụ nhầm", số lượng
 QC -> F : 18: chọn tên, nhập PIN
 F -> C : 19: POST /api/order-lines/{lineId}/waive\n{quantity, reason, supervisorId, pin, version}
-C -> S : 20: waive(user, lineId, input)
-S -> CR : 21: verifySupervisorPin(supervisorId, pin, "ITEM_WAIVE", device)
+C -> S : 20: waive(user, lineId, input, device)
+S -> CR : 21: verifySupervisorPin(supervisorId, pin, "order_line:{lineId}", device)
 CR --> S : AuthUser (quản ca)
 group tx = prisma.$transaction
   S -> OR : 22: findLineWithOrderForUpdate(lineId, tx)
@@ -64,14 +65,14 @@ group tx = prisma.$transaction
   S -> LQ : 24: applyWaive(line, quantity)
   LQ --> S : {qtyWaived}
   note right of LQ : quantity > qtyServed − qtyReturned − qtyWaived → 400\n(CHECK qty_returned + qty_waived ≤ qty_served, BR-E03)
-  S -> LR : 25: updateQuantities(lineId, version, {qtyWaived}, tx)
+  S -> LR : 25: updateCounts(lineId, version, {qtyWaived}, tx)
   S -> SR : 26: bumpLineVersion(sessionId, tx) (BR-E05)
   S -> AU : 27: record({action: "ITEM_WAIVED", actorId: user.id, approverId,\nbefore, after, reason}, tx)
   note right of AU : ghi riêng người thực hiện và người duyệt (BR-G04, BR-G05)
 end
-S --> C : 28: ServeLineView
+S --> C : 28: WaiveResult {lineId, sessionId, qtyWaived, version}
 C --> F : 29: 200
 opt làm lại (A7) hoặc làm lại cho phiên đúng (A8)
-  F -> F : 30: mở order nháp, thêm dòng cùng món có replacesId = lineId\n(POST /api/sessions/{id}/draft-lines, UC-B01, BR-C05)
+  F -> F : 30: mở order nháp, thêm dòng cùng món\n(POST /api/sessions/{id}/draft-lines, UC-B01; replacesId chưa làm, BR-C05)
 end
 @enduml

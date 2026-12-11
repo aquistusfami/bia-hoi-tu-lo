@@ -1,5 +1,15 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit/audit.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import {
+  BilledLineGuard,
+  NoBilledLineGuard,
+} from '../common/billed-line.guard.js';
+import { DispatchPolicy } from '../dispatch/dispatch.policy.js';
+import { CancelRequestController } from './cancel-request.controller.js';
+import { CancelRequestRepository } from './cancel-request.repository.js';
+import { CancelRequestService } from './cancel-request.service.js';
 import { OrderController } from './order.controller.js';
 import { OrderLineService } from './order-line.service.js';
 import { OrderRepository } from './order.repository.js';
@@ -17,9 +27,19 @@ import { SessionService } from './session.service.js';
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  imports: [CatalogModule],
-  controllers: [OrderController, QrTrackingController, ServeController],
+  imports: [AuditModule, AuthModule, CatalogModule],
+  controllers: [
+    CancelRequestController,
+    OrderController,
+    QrTrackingController,
+    ServeController,
+  ],
   providers: [
+    // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
+    { provide: BilledLineGuard, useClass: NoBilledLineGuard },
+    CancelRequestRepository,
+    CancelRequestService,
+    DispatchPolicy, // route bếp/quầy trả lời yêu cầu hủy (CancelRequestController)
     OrderLineService,
     OrderRepository,
     OrderService,
@@ -30,6 +50,7 @@ import { SessionService } from './session.service.js';
     ServiceLineRepository,
     ServeService,
   ],
-  exports: [OrderLineService, SessionService],
+  // CancelRequestService.findPendingForStation: dispatch đọc yêu cầu hủy chờ trạm (mục 3.2).
+  exports: [CancelRequestService, OrderLineService, SessionService],
 })
 export class SessionModule {}
