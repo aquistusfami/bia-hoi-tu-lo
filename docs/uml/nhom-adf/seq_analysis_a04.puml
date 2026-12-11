@@ -18,11 +18,12 @@ C --> F : 5: // sơ đồ bàn, bàn Trống đủ sức chứa và không bị 
 F --> NV : 6: // hiển thị các bàn theo khu vực
 NV -> F : 7: // nhập số khách, chọn bàn, xác nhận mở phiên
 F -> C : 8: // mở phiên(số khách, bàn)
-C -> T : 9: // kiểm tra mọi bàn đang Trống và không bị giữ (BR-A10, BR-A04)
-C -> S : 10: // tạo phiên Đang phục vụ: số khách ≥ 1, nhân viên phụ trách, giờ mở, mã QR (BR-A10, BR-B12)
-C -> ST : 11: // gắn các bàn vào phiên, mỗi bàn tối đa một phiên mở (BR-D09)
-C -> T : 12: // chuyển các bàn sang Có khách
-C -> G : 13: // phát cập nhật sơ đồ bàn tới các thiết bị
-C --> F : 14: // phiên mới
-F --> NV : 15: // mở màn hình bàn của phiên (UC-B01)
+C -> T : 9: // kiểm tra mọi bàn đang Trống (BR-A10)
+C -> R : 10: // kiểm tra các bàn không bị giữ cho lượt đặt sắp tới (BR-A04)
+C -> S : 11: // tạo phiên Đang phục vụ: số khách ≥ 1, nhân viên phụ trách, giờ mở, mã QR (BR-A10, BR-B12)
+C -> ST : 12: // gắn các bàn vào phiên, mỗi bàn tối đa một phiên mở (BR-D09)
+C -> T : 13: // chuyển các bàn sang Có khách
+C -> G : 14: // phát cập nhật sơ đồ bàn tới các thiết bị
+C --> F : 15: // phiên mới
+F --> NV : 16: // mở màn hình bàn của phiên (UC-B01)
 @enduml
