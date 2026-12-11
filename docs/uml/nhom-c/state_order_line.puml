@@ -1,0 +1,54 @@
+@startuml state_order_line
+' Biểu đồ trạng thái Dòng món (OrderLine, OrderLineStatus) – việc dùng chung của TV5 (docs/03-phan-cong.md).
+' Vòng đời: docs/01-tong-quan-nghiep-vu.md mục 6. Cài đặt: UC-B01, UC-B02 (TV3), UC-C01, UC-C02 (TV5), UC-E01 (TV4).
+!include ../mau-dang-nhap/style.iuml
+state "Chưa gửi (NOT_SENT)" as NotSent
+state "Đã gửi (SENT)" as Sent
+state "Đang làm (IN_PROGRESS)" as InProgress
+state "Sẵn sàng (READY)" as Ready
+state "Đã phục vụ (SERVED)" as Served
+state "Đã hủy (CANCELLED)" as Cancelled
+state "Đã trả (RETURNED)" as Returned
+
+[*] --> NotSent : addDraftLine() / giá chốt lúc gọi (BR-B02)
+NotSent --> NotSent : updateDraftLine() (BR-B04)
+NotSent --> [*] : deleteDraftLine() / xóa tự do (BR-B04, BR-C04)
+NotSent --> Sent : submitOrder() / qtySent = qtyOrdered (UC-B01, BR-B05)
+Sent --> InProgress : bếp/quầy START (UC-B02)
+Sent --> Ready : bếp/quầy READY [qtyPrepared ≥ còn hiệu lực]\n(làm nhanh, UC-B02 A3)
+InProgress --> InProgress : READY một phần [qtyPrepared < còn hiệu lực]\n/ qtyPrepared += n
+InProgress --> Ready : READY [qtyPrepared ≥ còn hiệu lực]
+InProgress --> InProgress : serve(n) [phần đã làm]\n/ qtyServed += n (UC-C01)
+Ready --> Ready : serve(n) [qtyServed < còn hiệu lực]\n/ qtyServed += n (UC-C01 A1)
+Ready --> Served : serve(n) [qtyServed = còn hiệu lực]\n/ (BR-C02)
+Sent --> Cancelled : hủy [còn hiệu lực = 0]
+InProgress --> Cancelled : hủy [còn hiệu lực = 0]
+Ready --> Cancelled : hủy, quản ca duyệt [còn hiệu lực = 0]
+InProgress --> Ready : hủy [qtyPrepared ≥ còn hiệu lực]
+InProgress --> Served : hủy [qtyServed = còn hiệu lực > 0]
+Ready --> Served : hủy, quản ca duyệt [qtyServed = còn hiệu lực > 0]
+Served --> Served : waive(n) / qtyWaived += n, quản ca duyệt\n(UC-C02 A7, A8; BR-C10)
+Served --> Returned : trả đồ [qtyReturned = qtyServed]\n(UC-E01, BR-C08)
+Served --> [*] : phiên đóng
+Returned --> [*] : phiên đóng
+Cancelled --> [*] : phiên đóng
+
+note right of Sent
+  còn hiệu lực = qtyOrdered − qtyCancelled
+  Bất biến (BR-C01, CHECK order_line_qty_check):
+  qtyServed ≤ qtyPrepared ≤ qtyOrdered;
+  qtyServed + qtyCancelled ≤ qtyOrdered;
+  qtyReturned + qtyWaived ≤ qtyServed (BR-E03).
+  Dòng đã gửi không bị xóa (BR-C07).
+end note
+note left of Cancelled
+  "hủy" = cộng qtyCancelled khi yêu cầu hủy được
+  bếp/quầy chấp nhận hoặc quản ca duyệt (UC-C02).
+  Sau khi cộng, LineQuantities.nextStatus():
+  còn hiệu lực = 0 → Đã hủy;
+  qtyServed = còn hiệu lực → Đã phục vụ;
+  qtyPrepared ≥ còn hiệu lực → Sẵn sàng;
+  còn lại giữ trạng thái.
+  Bếp/quầy chỉ chuyển một chiều (BR-B08).
+end note
+@enduml
