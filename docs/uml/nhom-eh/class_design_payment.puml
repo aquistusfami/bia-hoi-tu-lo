@@ -174,7 +174,7 @@ package "module khác (gọi qua service export)" as other {
     + get<T>(code : string) : Promise<T>
   }
   class RealtimeGateway <<common>> {
-    + notifyRole(role : Role, event) : void
+    + notifyRole(role : Role, event : string, data) : void
   }
 }
 

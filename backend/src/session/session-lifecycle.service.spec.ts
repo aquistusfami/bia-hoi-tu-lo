@@ -10,7 +10,7 @@ import { SessionLifecycleService } from './session-lifecycle.service.js';
 const user: AuthUser = { id: 7, username: 'pv01', fullName: 'Phục vụ 01', role: 'PHUC_VU' };
 const tx = {};
 
-function setup(withShift = true) {
+function setup() {
   const prisma = { $transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)) };
   const tables = { occupy: vi.fn().mockResolvedValue(undefined) };
   const sessions = {
@@ -21,7 +21,7 @@ function setup(withShift = true) {
     prisma as unknown as PrismaService,
     sessions as unknown as SessionLifecycleRepository,
     tables as unknown as TableService,
-    withShift ? (shift as unknown as CurrentShift) : undefined,
+    shift as unknown as CurrentShift,
   );
   return { service, tables, sessions, shift };
 }
@@ -64,11 +64,6 @@ describe('SessionLifecycleService.open (UC-A04)', () => {
     shift.require.mockRejectedValue(new Error('Chưa nhận ca'));
     await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).rejects.toThrow('Chưa nhận ca');
     expect(tables.occupy).not.toHaveBeenCalled();
-  });
-
-  it('chưa có module ca: vẫn mở được', async () => {
-    const { service } = setup(false);
-    await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).resolves.toMatchObject({ id: 1 });
   });
 
   it('hai nhân viên mở trùng một bàn: chỉ mục duy nhất báo lỗi, trả 409 (BR-D09)', async () => {

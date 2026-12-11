@@ -1,0 +1,432 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { AuthUser } from '../auth/auth-user.js';
+import { AuditService } from '../audit/audit.service.js';
+import { ClockService } from '../common/clock.service.js';
+import { CurrentShift } from '../common/current-shift.js';
+import {
+  type DbTx,
+  isUniqueViolation,
+  PrismaService,
+} from '../common/prisma.service.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
+import type { SessionStatus } from '../generated/prisma/client.js';
+import {
+  applyReturn,
+  isReturnable,
+  LineQuantityError,
+  maxReturn,
+  returnsByBottle,
+} from './line-quantities.js';
+import { OrderRepository } from './order.repository.js';
+import type {
+  ConfirmReturnInput,
+  ReturnRequestInput,
+} from './return-request.schemas.js';
+import { ReturnRequestRepository } from './return-request.repository.js';
+import { SessionRepository } from './session.repository.js';
+
+/** Dòng kiểm đồ (UC-E01 bước 4): đồ chai/lon/két đã phục vụ, kèm yêu cầu đang chờ. */
+export interface ReturnableLineView {
+  lineId: number;
+  menuItemName: string;
+  saleUnitName: string;
+  byBottle: boolean; // dòng két: nhập số chai (BR-E04)
+  bottlesPerUnit: number | null;
+  qtyServed: number;
+  qtyWaived: number;
+  qtyReturned: number;
+  bottlesReturned: number;
+  maxReturn: number; // trừ cả số đang chờ quầy xác nhận
+  version: number;
+  pending: {
+    id: number;
+    quantity: number;
+    requestedBy: string;
+    createdAt: Date;
+  } | null;
+}
+
+/** Yêu cầu chờ trên màn quầy bia. */
+export interface PendingReturnView {
+  id: number;
+  sessionId: number;
+  tables: string[];
+  lineId: number;
+  menuItemName: string;
+  saleUnitName: string;
+  byBottle: boolean;
+  quantity: number;
+  requestedBy: string;
+  createdAt: Date;
+}
+
+/** Phiên còn ghi đồ trả được: Đang phục vụ, Chờ thanh toán (UC-E01 tiền điều kiện). */
+const OPEN_SESSION: SessionStatus[] = ['SERVING', 'AWAITING_PAYMENT'];
+
+const conflict = (code: string, message: string) =>
+  new ConflictException({ code, message });
+const badRequest = (code: string, message: string) =>
+  new BadRequestException({ code, message });
+
+type LockedLine = NonNullable<
+  Awaited<ReturnType<OrderRepository['findLineWithOrderForUpdate']>>
+>;
+
+const unitOf = (line: LockedLine) => line.saleUnit;
+const lineName = (line: {
+  saleUnit: { name: string; menuItem: { name: string } };
+}) => `${line.saleUnit.menuItem.name} (${line.saleUnit.name})`;
+const qtySnapshot = (l: {
+  qtyServed: number;
+  qtyReturned: number;
+  qtyWaived: number;
+  bottlesReturned: number;
+  status: string;
+}) => ({
+  qtyServed: l.qtyServed,
+  qtyReturned: l.qtyReturned,
+  qtyWaived: l.qtyWaived,
+  bottlesReturned: l.bottlesReturned,
+  status: l.status,
+});
+
+// UC-E01 bước 4–7 (nhập đồ trả, quầy bia xác nhận): docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 6.
+// Một giao dịch mỗi thao tác; sự kiện realtime chỉ phát sau commit (cùng mẫu ServeService).
+@Injectable()
+export class ReturnRequestService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly returns: ReturnRequestRepository,
+    private readonly orders: OrderRepository,
+    private readonly sessions: SessionRepository,
+    private readonly audit: AuditService,
+    private readonly gateway: RealtimeGateway,
+    private readonly currentShift: CurrentShift,
+    private readonly clock: ClockService,
+  ) {}
+
+  /** GET /sessions/{id}/returnable-lines (bước 4). Không có dòng nào: A2, bỏ qua kiểm đồ. */
+  async listReturnable(sessionId: number): Promise<ReturnableLineView[]> {
+    if (!(await this.sessions.findById(sessionId)))
+      throw new NotFoundException('Phiên phục vụ không tồn tại');
+    const lines = await this.returns.findServedLines(sessionId);
+    return lines
+      .filter((l) => isReturnable(l.saleUnit))
+      .map((l) => {
+        const pending = l.returnRequests[0] ?? null;
+        return {
+          lineId: l.id,
+          menuItemName: l.saleUnit.menuItem.name,
+          saleUnitName: l.saleUnit.name,
+          byBottle: returnsByBottle(l.saleUnit),
+          bottlesPerUnit: l.saleUnit.bottlesPerUnit,
+          qtyServed: l.qtyServed,
+          qtyWaived: l.qtyWaived,
+          qtyReturned: l.qtyReturned,
+          bottlesReturned: l.bottlesReturned,
+          maxReturn: Math.max(
+            0,
+            maxReturn(l, l.saleUnit) - (pending?.quantity ?? 0),
+          ),
+          version: l.version,
+          pending: pending && {
+            id: pending.id,
+            quantity: pending.quantity,
+            requestedBy: pending.requestedBy.fullName,
+            createdAt: pending.createdAt,
+          },
+        };
+      })
+      .filter((l) => l.maxReturn > 0 || l.pending);
+  }
+
+  /** Cho payment (UC-E01 A5): còn yêu cầu chờ quầy bia thì chưa lập tạm tính. */
+  async hasPending(sessionId: number, tx?: DbTx): Promise<boolean> {
+    return (await this.returns.countPendingForSession(sessionId, tx)) > 0;
+  }
+
+  /** GET /return-requests/pending: màn quầy bia. */
+  async listPending(): Promise<PendingReturnView[]> {
+    const rows = await this.returns.findPending();
+    return rows.map((r) => ({
+      id: r.id,
+      sessionId: r.orderLine.order.sessionId,
+      tables: r.orderLine.order.session.tables.map((t) => t.table.code),
+      lineId: r.orderLine.id,
+      menuItemName: r.orderLine.saleUnit.menuItem.name,
+      saleUnitName: r.orderLine.saleUnit.name,
+      byBottle: returnsByBottle(r.orderLine.saleUnit),
+      quantity: r.quantity,
+      requestedBy: r.requestedBy.fullName,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  /** POST /sessions/{id}/return-requests (bước 5–6, A3): ghi số trả, gửi quầy bia. Chưa đổi số tính tiền. */
+  async request(
+    user: AuthUser,
+    sessionId: number,
+    input: ReturnRequestInput,
+    device?: string,
+  ) {
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
+      const out: { id: number; lineId: number; quantity: number }[] = [];
+      // Khóa theo id tăng dần để hai yêu cầu cùng phiên không khóa chéo.
+      for (const item of [...input.lines].sort(
+        (a, b) => a.orderLineId - b.orderLineId,
+      )) {
+        const line = await this.lockLine(item.orderLineId, tx);
+        if (line.order.sessionId !== sessionId)
+          throw badRequest(
+            'LINE_NOT_IN_SESSION',
+            `Dòng món ${item.orderLineId} không thuộc phiên ${sessionId}`,
+          );
+        this.assertOpen(line);
+        if (line.version !== item.version)
+          throw conflict(
+            'LINE_CHANGED',
+            'Dòng món vừa thay đổi, tải lại danh sách',
+          );
+        if (!isReturnable(unitOf(line)))
+          throw badRequest(
+            'RETURN_NOT_ALLOWED',
+            `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, P07)`,
+          );
+        if (await this.returns.findPendingForLine(line.id, tx))
+          throw conflict(
+            'RETURN_PENDING',
+            `${lineName(line)} đang có yêu cầu trả chờ quầy bia xác nhận`,
+          );
+        const max = maxReturn(line, unitOf(line));
+        if (item.quantity > max)
+          throw badRequest(
+            'INVALID_RETURN_QUANTITY',
+            `${lineName(line)}: số trả ${item.quantity} vượt số còn trả được ${max}${returnsByBottle(unitOf(line)) ? ' chai' : ''}`,
+          ); // A3
+
+        let row;
+        try {
+          row = await this.returns.create(
+            {
+              orderLineId: line.id,
+              quantity: item.quantity,
+              requestedById: user.id,
+            },
+            tx,
+          );
+        } catch (e) {
+          if (isUniqueViolation(e))
+            throw conflict(
+              'RETURN_PENDING',
+              `${lineName(line)} đang có yêu cầu trả chờ quầy bia xác nhận`,
+            );
+          throw e;
+        }
+        await this.audit.record(
+          {
+            action: 'RETURN_REQUESTED',
+            actorId: user.id,
+            device,
+            target: `order_line:${line.id}`,
+            before: qtySnapshot(line),
+            after: {
+              returnRequestId: row.id,
+              quantity: item.quantity,
+              byBottle: returnsByBottle(unitOf(line)),
+            },
+          },
+          tx,
+        ); // BR-G05
+        out.push({ id: row.id, lineId: line.id, quantity: item.quantity });
+      }
+      return out;
+    });
+
+    // Sau commit: báo quầy bia (bước 6) và các máy đang mở phiên.
+    const payload = { sessionId, requests: created };
+    this.gateway.notifyStation('BAR', 'return.requested', payload);
+    this.gateway.emitToRoom(`session:${sessionId}`, 'return.changed', payload);
+    return created;
+  }
+
+  /** POST /return-requests/{id}/withdraw (A5): khách giữ lại đồ. */
+  async withdraw(user: AuthUser, id: number, device?: string) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
+      const { line, request } = await this.lockRequest(id, tx);
+      const resolvedAt = this.clock.now(); // BR-G10
+      if (
+        (await this.returns.resolve(
+          id,
+          { status: 'WITHDRAWN', resolvedAt },
+          tx,
+        )) === 0
+      )
+        throw conflict('RETURN_NOT_PENDING', 'Yêu cầu trả đã được xử lý');
+      await this.audit.record(
+        {
+          action: 'RETURN_WITHDRAWN',
+          actorId: user.id,
+          device,
+          target: `order_line:${line.id}`,
+          before: { returnRequestId: id, quantity: request.quantity },
+        },
+        tx,
+      );
+      return {
+        id,
+        status: 'WITHDRAWN' as const,
+        sessionId: line.order.sessionId,
+        lineId: line.id,
+      };
+    });
+
+    this.gateway.notifyStation('BAR', 'return.resolved', result);
+    this.gateway.emitToRoom(
+      `session:${result.sessionId}`,
+      'return.changed',
+      result,
+    );
+    return result;
+  }
+
+  /**
+   * POST /return-requests/{id}/confirm (bước 7, A4): quầy bia ghi số thực nhận ≤ số đã ghi.
+   * Cộng vào qtyReturned (đơn vị thường) hoặc bottlesReturned (két), version + 1, lineVersion + 1 (BR-E05).
+   */
+  async confirm(
+    user: AuthUser,
+    id: number,
+    input: ConfirmReturnInput,
+    device?: string,
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
+      const { line, request } = await this.lockRequest(id, tx);
+      this.assertOpen(line);
+      if (input.confirmedQty > request.quantity)
+        throw badRequest(
+          'INVALID_RETURN_QUANTITY',
+          `Số nhận ${input.confirmedQty} vượt số đã ghi ${request.quantity}`,
+        ); // A4: chỉ nhận ít hơn hoặc bằng
+
+      let change;
+      try {
+        change = applyReturn(line, unitOf(line), input.confirmedQty); // BR-C08, BR-E03, BR-E04
+      } catch (e) {
+        if (e instanceof LineQuantityError)
+          throw badRequest('INVALID_RETURN_QUANTITY', e.message);
+        throw e;
+      }
+
+      if (input.confirmedQty > 0) {
+        if (
+          (await this.returns.updateLineReturned(
+            line.id,
+            line.version,
+            change,
+            tx,
+          )) === 0
+        )
+          throw conflict(
+            'LINE_CHANGED',
+            'Dòng món vừa thay đổi, tải lại danh sách',
+          );
+        await this.sessions.bumpLineVersion(line.order.sessionId, tx); // BR-E05: tạm tính cũ hết hiệu lực
+      }
+      if (
+        (await this.returns.resolve(
+          id,
+          {
+            status: 'CONFIRMED',
+            confirmedQty: input.confirmedQty,
+            confirmedById: user.id,
+            resolvedAt: this.clock.now(),
+          },
+          tx,
+        )) === 0
+      )
+        throw conflict('RETURN_NOT_PENDING', 'Yêu cầu trả đã được xử lý');
+
+      // BR-G04, BR-G05: người ghi là người thực hiện, quầy bia là người xác nhận.
+      await this.audit.record(
+        {
+          action: 'RETURN_CONFIRMED',
+          actorId: request.requestedById,
+          approverId: user.id,
+          device,
+          target: `order_line:${line.id}`,
+          before: qtySnapshot(line),
+          after: {
+            ...qtySnapshot({ ...line, ...change }),
+            returnRequestId: id,
+            quantity: request.quantity,
+            confirmedQty: input.confirmedQty,
+          },
+        },
+        tx,
+      );
+      return {
+        view: {
+          id,
+          status: 'CONFIRMED' as const,
+          sessionId: line.order.sessionId,
+          lineId: line.id,
+          quantity: request.quantity,
+          confirmedQty: input.confirmedQty,
+          lineStatus: change.status,
+        },
+        requestedById: request.requestedById,
+        qrToken: line.order.session.qrToken,
+        statusChanged: change.status !== line.status,
+      };
+    });
+
+    // Sau commit: người ghi (A4: báo khi nhận ít hơn), các máy đang mở phiên, các máy quầy bia khác, trang QR (BR-B12).
+    const { view } = result;
+    this.gateway.notifyUser(result.requestedById, 'return.resolved', view);
+    this.gateway.emitToRoom(
+      `session:${view.sessionId}`,
+      'return.changed',
+      view,
+    );
+    this.gateway.notifyStation('BAR', 'return.resolved', view);
+    if (result.statusChanged)
+      this.gateway.notifyQr(result.qrToken, 'line.status_changed', {
+        lineId: view.lineId,
+        status: view.lineStatus,
+      });
+    return view;
+  }
+
+  private async lockLine(lineId: number, tx: DbTx): Promise<LockedLine> {
+    const line = await this.orders.findLineWithOrderForUpdate(lineId, tx);
+    if (!line) throw new NotFoundException('Không tìm thấy dòng món');
+    return line;
+  }
+
+  /** Khóa theo thứ tự dòng món → yêu cầu (cùng thứ tự với request) rồi kiểm còn Chờ xác nhận. */
+  private async lockRequest(id: number, tx: DbTx) {
+    const found = await this.returns.findById(id, tx);
+    if (!found) throw new NotFoundException('Không tìm thấy yêu cầu trả');
+    const line = await this.lockLine(found.orderLineId, tx);
+    const request = await this.returns.findByIdForUpdate(id, tx);
+    if (!request || request.status !== 'PENDING')
+      throw conflict('RETURN_NOT_PENDING', 'Yêu cầu trả đã được xử lý');
+    return { line, request };
+  }
+
+  private assertOpen(line: LockedLine) {
+    if (!OPEN_SESSION.includes(line.order.session.status))
+      throw conflict(
+        'SESSION_NOT_OPEN',
+        'Phiên đã thanh toán hoặc đã đóng, không ghi đồ trả được',
+      );
+  }
+}

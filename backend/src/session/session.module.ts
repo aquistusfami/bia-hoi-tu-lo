@@ -1,10 +1,24 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import {
+  BilledLineGuard,
+  NoBilledLineGuard,
+} from '../common/billed-line.guard.js';
+import { DispatchPolicy } from '../dispatch/dispatch.policy.js';
+import { CancelRequestController } from './cancel-request.controller.js';
+import { CancelRequestRepository } from './cancel-request.repository.js';
+import { CancelRequestService } from './cancel-request.service.js';
 import { OrderController } from './order.controller.js';
 import { OrderLineService } from './order-line.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderService } from './order.service.js';
+import { QrTrackingController } from './qr-tracking.controller.js';
+import { ReturnRequestController } from './return-request.controller.js';
+import { ReturnPolicy } from './return-request.policy.js';
+import { ReturnRequestRepository } from './return-request.repository.js';
+import { ReturnRequestService } from './return-request.service.js';
 import { ServeController } from './serve.controller.js';
 import { ServeService } from './serve.service.js';
 import { SessionClosingController } from './session-closing.controller.js';
@@ -20,28 +34,51 @@ import { ServiceLinePolicy } from './service-line.policy.js';
 import { ServiceLineRepository } from './service-line.repository.js';
 import { SessionService } from './session.service.js';
 
-// Phiên & order: phiên phục vụ, order, dòng món, trạng thái bàn (UC-A04, B01, B04, B05, C01, C02, D01–D03, F04, F05). TV2, TV3, TV5.
+// Phiên & order: phiên phục vụ, order, dòng món, trạng thái bàn (UC-A04, B01, B04, B05, C01, C02, D01–D03, E01 trả đồ, F04, F05). TV2, TV3, TV5.
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  imports: [CatalogModule, AuditModule],
-  controllers: [OrderController, ServeController, SessionLifecycleController, SessionClosingController],
+  imports: [AuditModule, AuthModule, CatalogModule],
+  controllers: [
+    CancelRequestController,
+    OrderController,
+    QrTrackingController,
+    ReturnRequestController,
+    ServeController,
+    SessionClosingController,
+    SessionLifecycleController,
+  ],
   providers: [
+    // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
+    { provide: BilledLineGuard, useClass: NoBilledLineGuard },
+    CancelRequestRepository,
+    CancelRequestService,
+    DispatchPolicy, // route bếp/quầy trả lời yêu cầu hủy (CancelRequestController)
     OrderLineService,
     OrderRepository,
     OrderService,
+    ReturnPolicy,
+    ReturnRequestRepository,
+    ReturnRequestService,
+    SessionClosingRepository,
+    SessionClosingService,
+    SessionLifecyclePolicy,
+    SessionLifecycleRepository,
+    SessionLifecycleService,
     SessionPolicy,
     SessionRepository,
     SessionService,
     ServiceLinePolicy,
     ServiceLineRepository,
     ServeService,
-    SessionLifecyclePolicy,
-    SessionLifecycleRepository,
-    SessionLifecycleService,
-    SessionClosingRepository,
-    SessionClosingService,
   ],
-  exports: [OrderLineService, SessionService, SessionLifecycleService, SessionClosingService],
+  // CancelRequestService.findPendingForStation: dispatch đọc yêu cầu hủy chờ trạm (mục 3.2).
+  // ReturnRequestService.hasPending: payment chặn tạm tính khi còn đồ trả chờ quầy bia (UC-E01 A5).
+  exports: [
+    CancelRequestService,
+    OrderLineService,
+    ReturnRequestService,
+    SessionService,
+  ],
 })
 export class SessionModule {}

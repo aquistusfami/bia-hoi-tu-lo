@@ -4,7 +4,7 @@
 
 ## Cấu trúc file
 
-- **Trang 1:** toàn bộ mô hình miền trong một hình: 23 lớp, thuộc tính, liên kết, bội số.
+- **Trang 1:** toàn bộ mô hình miền trong một hình: 24 lớp, thuộc tính, liên kết, bội số.
 - **Trang 2:** giá trị của các kiểu liệt kê dùng ở trang 1.
 
 **Khớp với CSDL** (`backend/prisma/schema.prisma`): mọi lớp đã thành model, cùng tên lớp và thuộc tính (việc 8, issue #15). Bảng, khóa và ràng buộc tương ứng xem [`../05-co-so-du-lieu.md`](../05-co-so-du-lieu.md) và ERD [`erd.svg`](erd.svg).
@@ -33,6 +33,7 @@ Mức khái niệm: không có phương thức, kiểu dữ liệu nguyên thủ
 | `Order` | `createdBy : Account`, `sentBy : Account [0..1]` | BR-B05, BR-B07 |
 | `OrderLine` | `replaces : OrderLine [0..1]` | BR-C05 |
 | `CancelRequest` | `requestedBy`, `confirmedBy [0..1]`, `approvedBy [0..1]` (đều là `Account`) | BR-C04, BR-C06 |
+| `ReturnRequest` | `requestedBy`, `confirmedBy [0..1]` (đều là `Account`) | BR-C08, BR-G04 |
 | `Invoice` | `discountApprovedBy : Account [0..1]` | BR-E13 |
 | `Handover` | `intendedReceiver : Account [0..1]`, `approvedBy : Account [0..1]` | BR-F04, BR-F05 |
 | `HandoverAddendum` | `author : Account` | UC-F02 A5 |
@@ -53,13 +54,14 @@ Module theo `kien-truc-goi.puml`. Tên lớp khớp bảng ánh xạ thuật ng�
 | Đơn vị bán | `SaleUnit` | Danh mục | Cốc, ca, chai, két…; giá; giá hoàn mỗi chai cho két | BR-B02, BR-E04 |
 | Nhóm thuế | `TaxGroup` | Danh mục | Nhóm thuế của món | BR-H01 |
 | Lượt đặt bàn | `Reservation` | Đặt bàn | Lịch hẹn giữ một hoặc nhiều bàn; hạn giữ bàn khi gia hạn một lần (`extendedUntil`) | BR-A01–A07 |
-| Phiên phục vụ | `ServiceSession` | Phiên & order | Một lượt khách ngồi: nhiều bàn, nhiều order, nhiều hóa đơn; mã QR; lý do đóng phiên ("đã gộp", thất thu) | BR-A09–A11, BR-B12, BR-D05, BR-E14, BR-E16 |
+| Phiên phục vụ | `ServiceSession` | Phiên & order | Một lượt khách ngồi: nhiều bàn, nhiều order, nhiều hóa đơn; mã QR; lý do đóng phiên (`SessionCloseReason`: đã gộp, thất thu) và khoản thất thu (`writtenOffAmount`); phiên bản dòng món (`lineVersion`) để biết tạm tính, hóa đơn đã cũ | BR-A09–A11, BR-B12, BR-D05, BR-E05, BR-E14, BR-E16 |
 | Bàn của phiên | `SessionTable` | Phiên & order | Mỗi lần gắn/bỏ một bàn khỏi phiên; giữ lịch sử chuyển, ghép bàn | BR-D01, BR-D03, BR-D05, BR-D09 |
 | Order | `Order` | Phiên & order | Một lượt gọi, có mã chống trùng | BR-B04, BR-B06, BR-B07 |
 | Dòng món | `OrderLine` | Phiên & order | Món, đơn vị bán, giá chốt lúc gọi và các số lượng; số lượng tính tiền = đã phục vụ − đã trả − được miễn; lần báo sẵn sàng gần nhất (`readyAt`, UC-B04) | BR-B02, BR-C01–C10, BR-E03 |
 | Yêu cầu hủy | `CancelRequest` | Phiên & order | Yêu cầu hủy/đổi một phần dòng món; bếp/quầy báo số dừng được, quản ca duyệt khi cần | BR-C04, BR-C05, BR-F05 |
+| Yêu cầu trả đồ | `ReturnRequest` | Phiên & order | Số chai/lon (dòng két: số chai) nhân viên ghi khách trả lại, chờ quầy bia xác nhận số thực nhận; xác nhận thì cộng vào số đã trả của dòng món. Thêm 11/12 cho UC-E01 bước 5–7 | BR-C08, BR-E02, BR-E04 |
 | Phiếu bếp/quầy | `PrepTicket` | Điều phối bếp/quầy | Phiếu theo nơi làm; in lại không tạo order | BR-B05, BR-B06, BR-B08 |
-| Hóa đơn | `Invoice` | Thanh toán | Nghĩa vụ thanh toán của một phần hoặc cả phiên; kiểu tách; giảm giá | BR-E05–E10, BR-E12, BR-E13, BR-H06 |
+| Hóa đơn | `Invoice` | Thanh toán | Nghĩa vụ thanh toán của một phần hoặc cả phiên; kiểu tách; giảm giá; `issuedAt` là lúc sang Đã thanh toán (chọn thuế suất); `basedOnLineVersion` là phiên bản dòng món lúc lập; Thất thu khi khách bỏ về | BR-E05–E10, BR-E12, BR-E13, BR-E16, BR-H02, BR-H06 |
 | Dòng hóa đơn | `InvoiceLine` | Thanh toán | Phần số lượng của một dòng món thuộc hóa đơn (tách theo món) | BR-E07, BR-H06 |
 | Giao dịch thanh toán | `Payment` | Thanh toán | Một lần thu theo một phương thức, gắn ca của người thu | BR-E09, BR-E11, BR-F06 |
 | Thuế suất | `TaxRate` | Thanh toán | Thuế suất theo nhóm, có thời hạn hiệu lực | BR-H02, BR-H03 |

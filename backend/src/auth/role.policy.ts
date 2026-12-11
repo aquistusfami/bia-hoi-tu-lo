@@ -17,4 +17,9 @@ export class AccountPolicy implements PolicyBefore<AuthUser> {
   manage(_user: AuthUser | null) {
     return false;
   }
+
+  // UC-G04: mọi nhân viên mở được hộp duyệt PIN (chọn tên quản ca).
+  listSupervisors(user: AuthUser | null) {
+    return !!user;
+  }
 }
