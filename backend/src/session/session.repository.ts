@@ -52,6 +52,41 @@ export class SessionRepository {
     });
   }
 
+  markAwaitingPayment(sessionId: number, tx: DbTx) {
+    return tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { status: 'AWAITING_PAYMENT' satisfies SessionStatus },
+    });
+  }
+
+  // UC-E01, UC-E02 bước 1: phiên thu ngân chọn để thanh toán.
+  findForCheckout() {
+    return this.prisma.serviceSession.findMany({
+      where: { status: { in: ['SERVING', 'AWAITING_PAYMENT'] } },
+      orderBy: { openedAt: 'asc' },
+      include: sessionWithTablesInclude,
+    });
+  }
+
+  // BR-E01: dòng đã gửi nhưng chưa phục vụ đủ.
+  findUnservedLines(sessionId: number, tx: DbTx) {
+    return tx.orderLine.findMany({
+      where: {
+        order: { sessionId, sentAt: { not: null } },
+        status: { in: ['SENT', 'IN_PROGRESS', 'READY'] },
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        status: true,
+        qtyOrdered: true,
+        qtyCancelled: true,
+        qtyServed: true,
+        saleUnit: { select: { name: true, menuItem: { select: { name: true } } } },
+      },
+    });
+  }
+
   findOpenForBilling(sessionId: number, tx: DbTx) {
     return tx.serviceSession.findUnique({
       where: { id: sessionId },

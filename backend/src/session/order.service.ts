@@ -36,6 +36,23 @@ export class OrderService {
     private readonly currentShift: CurrentShift,
   ) {}
 
+  async getOpenSessionsForStaff(user: AuthUser) {
+    await this.currentShift.require(user.id);
+    const shift = await this.currentShift.findOpen(user.id);
+    const areaIds = shift?.areaIds ?? [];
+    const sessions = await this.sessions.findOpenByStaffAndAreas(user.id, areaIds);
+    return sessions.map((session) => ({
+      id: session.id,
+      status: session.status,
+      tables: session.tables.map((entry) => ({
+        id: entry.table.id,
+        code: entry.table.code,
+        areaId: entry.table.areaId,
+      })),
+      qrToken: session.qrToken,
+    }));
+  }
+
   // Bước 1–2 (UC-B01): chỉ đọc thông tin phiên và lịch sử order, không đổi trạng thái phiên hay tạm tính.
   async getSessionOrders(sessionId: number) {
     const session = await this.sessions.findById(sessionId);

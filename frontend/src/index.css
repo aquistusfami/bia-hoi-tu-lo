@@ -30,6 +30,31 @@ ul { margin: 0; padding-left: 20px; }
 .return-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--muted); }
 .return-line input { width: 5.5em; padding: 8px; min-height: 44px; }
 .return-line button { min-height: 44px; }
+/* Màn hình thu ngân (PaymentPage). Nút ≥ 44px, chữ ≥ 16px (NFR09). */
+h3 { margin: 8px 0 0; font-size: 1rem; }
+.pay p { margin: 0; }
+.pay button { min-height: 44px; }
+.pay table { font-size: 1rem; }
+.pay label { font-size: 1rem; }
+.pay .num, .receipt .num { text-align: right; white-space: nowrap; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.tiles small { display: block; font-weight: 400; }
+.invoice, .transfer { border: 1px solid var(--muted); border-radius: 8px; padding: 12px; }
+.totals { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
+.totals > div { display: contents; }
+.totals dd { margin: 0; text-align: right; }
+.due { font-size: 1.25rem; font-weight: 700; }
+.receipt { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 4mm; }
+  body { background: #fff; }
+  body > :not(.receipt) { display: none; }
+  .receipt { display: block; width: 72mm; color: #000; font-size: 12px; }
+  .receipt h1 { font-size: 14px; }
+  .receipt table { font-size: 11px; }
+  .receipt th, .receipt td { padding: 3px 2px; border-color: #000; }
+  .receipt .due { font-size: 14px; }
+}
 .card.wide { width: min(100%, 1100px); }
 .card-inner { display: grid; gap: 10px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -48,3 +73,5 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8rem; }
 button.pick { text-align: left; }
 .muted { color: var(--muted); font-size: 0.9rem; }
 .notice { margin: 0; color: var(--accent); }
+.menu-item { min-width: 180px; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--muted); border-radius: 8px; }
+.ticket { border: 1px solid var(--muted); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
