@@ -36,7 +36,7 @@ export class SessionService implements OnModuleInit {
           id: line.id,
           menuItemName: line.saleUnit.menuItem.name,
           saleUnitName: line.saleUnit.name,
-          qtyOrdered: line.qtyOrdered,
+          qty: line.qtyOrdered - line.qtyCancelled,
           status: line.status,
         })),
       ),

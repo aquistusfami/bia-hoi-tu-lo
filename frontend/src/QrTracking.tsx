@@ -8,7 +8,7 @@ interface TrackingSnapshot {
     id: number
     menuItemName: string
     saleUnitName: string
-    qtyOrdered: number
+    qty: number
     status: string
   }[]
 }
@@ -76,7 +76,7 @@ export function QrTracking({ token }: { token: string }) {
             <ul className="qr-order-list">
               {snapshot.lines.map((line) => (
                 <li key={line.id}>
-                  <span>{line.qtyOrdered} × {line.menuItemName} ({line.saleUnitName})</span>
+                  <span>{line.qty} × {line.menuItemName} ({line.saleUnitName})</span>
                   <strong>{statusNames[line.status] ?? line.status}</strong>
                 </li>
               ))}

@@ -148,6 +148,7 @@ export class SessionRepository {
                 id: true,
                 status: true,
                 qtyOrdered: true,
+                qtyCancelled: true,
                 saleUnit: {
                   select: { name: true, menuItem: { select: { name: true } } },
                 },
