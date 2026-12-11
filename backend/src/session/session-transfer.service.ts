@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { TableService } from '../catalog/table.service.js';
@@ -44,7 +44,7 @@ export class SessionTransferService {
     private readonly audit: AuditService,
     private readonly clock: ClockService,
     private readonly events: DomainEventBus,
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   async transfer(sessionId: number, input: TransferInput, user: AuthUser, device?: string): Promise<TransferResult> {
@@ -58,7 +58,7 @@ export class SessionTransferService {
     let result: TransferResult;
     try {
       result = await this.prisma.$transaction(async (tx) => {
-        if (this.currentShift) await this.currentShift.require(user.id, tx); // BR-F01
+        await this.currentShift.require(user.id, tx); // BR-F01
         const session = await this.sessionLocks.lockById(sessionId, tx);
         if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
         // A6: phiên đã đóng hoặc bàn không thuộc phiên thì không chuyển. Phiên Đã thanh toán vẫn chuyển được (BR-D01).
