@@ -9,43 +9,44 @@ control ":CancelRequestController" as C
 control ":CancelRequestService" as S
 participant ":OrderRepository" as OR <<session>>
 participant ":BilledLineGuard" as BG <<common>>
-participant ":LineQuantities" as LQ
+participant ":CancelQuantities" as LQ
 participant ":CancelRequestRepository" as RR
 participant ":ServiceLineRepository" as LR
 participant ":SessionRepository" as SR <<session>>
 participant ":AuditService" as AU <<audit>>
 participant ":DomainEventBus" as EB <<common>>
-participant ":CancelRelay" as D <<dispatch>>
 participant ":RealtimeGateway" as G <<common>>
-control ":StationController" as SC <<dispatch>>
 boundary ":StationCancelPanel" as P
 actor ":Bếp/quầy bia" as B
 
 == Gửi yêu cầu hủy (bước 1–4; A1, A4) ==
 NV -> F : 1: chọn dòng, "Hủy"/"Đổi", số lượng, lý do (BR-C06)
 F -> C : 2: POST /api/order-lines/{lineId}/cancel-requests\n{quantity, reason, note?, version}
-C -> S : 3: request(user, lineId, input)
+C -> S : 3: create(user, lineId, input, device)
 group tx = prisma.$transaction
   S -> OR : 4: findLineWithOrderForUpdate(lineId, tx)
   OR --> S : OrderLine + order.session
   note right of OR : NOT_SENT → 400 "Sửa/xóa trên order nháp" (A1, BR-B04)\nphiên ∉ {SERVING, AWAITING_PAYMENT} → 409\nversion khác → 409 LINE_CHANGED
   S -> BG : 5: lockedLineIds([lineId], tx)
   BG --> S : number[]
-  note right of BG : dòng thuộc hóa đơn đã có giao dịch thành công\n→ 409 LINE_BILLED, dùng giảm giá (BR-E08)
+  note right of BG : dòng thuộc hóa đơn đã có giao dịch thành công\n→ 409 LINE_BILLED, dùng giảm giá (BR-E08)\nbản mặc định NoBilledLineGuard chưa khóa dòng nào
+  S -> RR : 5': countOpenForLine(lineId, tx)
+  note right of RR : dòng đang có yêu cầu PENDING/AWAITING_APPROVAL\n→ 409 CANCEL_PENDING (mỗi lần chỉ một lượt hủy)
   S -> LQ : 6: splitCancel(line, quantity)
-  LQ --> S : {toStation, toApproval}
-  note right of LQ : toStation = phần chưa làm (qtyOrdered − qtyCancelled − qtyPrepared);\ntoApproval = phần đã làm chưa phục vụ;\nvượt tổng → 400: món đã phục vụ không hủy (A4, BR-C04)
+  LQ --> S : {toStation, toSupervisor}
+  note right of LQ : toStation = phần chưa làm (qtyOrdered − qtyCancelled − qtyPrepared);\ntoSupervisor = phần đã làm chưa phục vụ;\nvượt tổng → 400: món đã phục vụ không hủy (A4, BR-C04)
   opt toStation > 0
     S -> RR : 7: create({quantity: toStation, status: PENDING, reason, requestedById}, tx)
   end
-  opt toApproval > 0 (A4: Sẵn sàng trở đi)
-    S -> RR : 8: create({quantity: toApproval, status: AWAITING_APPROVAL, ...}, tx)
+  opt toSupervisor > 0 (A4: Sẵn sàng trở đi)
+    S -> RR : 8: create({quantity: toSupervisor, status: AWAITING_APPROVAL, ...}, tx)
   end
-  S -> AU : 9: record({action: "CANCEL_REQUESTED", actorId, target: "order_line:{id}", after, reason}, tx)
+  S -> AU : 9: record({action: "CANCEL_REQUESTED", actorId, target: "cancel_request:{id}", after, reason}, tx)
 end
 S -> EB : 10: publish("cancel.requested", {cancelRequestId, orderLineId, sessionId, station, quantity, reason})
-EB -> D : 11: onCancelRequested(evt)
-D -> G : 12: notifyStation(station, "cancel.requested", evt)
+S -> G : 11: notifyStation(station, "cancel.requested", view)
+S -> G : 12: emitToRoom("session:{id}", "cancel.updated", view);\nphần Chờ duyệt: notifyRole(QUAN_CA, "cancel.awaiting_approval", view)
+note right of G : không tạo CancelRelay trong dispatch\n(phải sửa dispatch.module.ts của TV3):\nsession gọi RealtimeGateway trực tiếp sau commit
 S --> C : 13: CancelRequestView[]
 C --> F : 14: 201 CancelRequestView[]
 F --> NV : 15: "Chờ bếp/quầy xác nhận"; có phần Chờ duyệt thì mở hộp PIN quản ca
@@ -53,42 +54,44 @@ F --> NV : 15: "Chờ bếp/quầy xác nhận"; có phần Chờ duyệt thì m
 == Bếp/quầy trả lời (bước 5–6; A2, A3, A5) ==
 G -> P : 16: yêu cầu hủy mới
 B -> P : 17: nhập số còn dừng được; hoặc báo vừa làm xong
-P -> SC : 18: POST /api/cancel-requests/{id}/station-response {stoppableQty, finished}
-SC -> S : 19: respondFromStation(user, id, input)
+P -> C : 18: POST /api/cancel-requests/{id}/station-response {stoppableQty, finished}
+note right of C : @Can(DispatchPolicy, 'operateStation'):\nroute đặt ở CancelRequestController,\nkhông sửa StationController của TV3
+C -> S : 19: respondAsStation(user, id, input, device)
 group tx = prisma.$transaction
-  S -> RR : 20: findByIdForUpdate(id, tx)
-  RR --> S : CancelRequest
-  note right of RR : status ≠ PENDING hoặc đã trả lời (stoppableQty ≠ null) → 409
+  S -> RR : 20: findById(id, tx)
+  note right of RR : món không thuộc trạm của tài khoản → 403 (BR-G01)
   S -> OR : 21: findLineWithOrderForUpdate(orderLineId, tx)
-  note right of OR : món không thuộc trạm của tài khoản → 403 (BR-G01)
+  S -> RR : 21': findByIdForUpdate(id, tx)
+  note right of RR : khóa theo thứ tự dòng món → yêu cầu\nstatus ≠ PENDING hoặc đã trả lời (stoppableQty ≠ null) → 409 CANCEL_STATE_CHANGED\nstoppableQty > phần chưa làm → 400
   opt stoppableQty > 0 (luồng chính, A2, phần dừng được của A3)
     S -> LQ : 22: applyCancel(line, stoppableQty)
     LQ --> S : {qtyCancelled, status}
-    S -> LR : 23: updateQuantities(lineId, line.version, {qtyCancelled, status}, tx)
+    S -> LR : 23: updateCounts(lineId, line.version, {qtyCancelled, status}, tx)
     S -> SR : 24: bumpLineVersion(sessionId, tx) (BR-E05)
   end
-  S -> RR : 25: update(id, {stoppableQty, confirmedById, status, resolvedAt?}, tx)
+  S -> RR : 25: updateIfStatus(id, PENDING, {stoppableQty, confirmedById, status, resolvedAt?}, tx)
   note right of RR : stoppableQty = quantity → ACCEPTED (resolvedAt = now)\nfinished → AWAITING_APPROVAL (A5)\ncòn lại → giữ PENDING, chờ khách quyết định (A3)
-  S -> AU : 26: record({action: "CANCEL_CONFIRMED", actorId, before, after}, tx)
+  S -> AU : 26: record({action: "CANCEL_CONFIRMED" khi có hủy; "CANCEL_ESCALATED" khi A5, ...}, tx)
 end
 S -> EB : 27: publish("cancel.resolved", {cancelRequestId, status, stoppableQty})
-EB -> D : 28: onCancelResolved(evt) → notifyStation
-S -> G : 29: notifyUser(requestedById, "cancel.resolved", evt); notifyQr(...)
+S -> G : 28: notifyStation(station, "cancel.updated", view); emitToRoom("session:{id}", "cancel.updated", view)
+S -> G : 29: notifyUser(requestedById, "cancel.resolved", view); notifyQr(...)
 G -> F : 30: kết quả
 F --> NV : 31: hiện kết quả; đổi món thì mở order nháp,\nthêm dòng mới có replacesId (UC-B01, BR-C05)
 
 == Khách quyết định phần không dừng được (A3.1, A3.2) ==
 NV -> F : 32: khách giữ món / khách vẫn hủy
 F -> C : 33: POST /api/cancel-requests/{id}/decision {keep}
-C -> S : 34: decide(user, id, keep)
+C -> S : 34: decide(user, id, {keep}, device)
 group tx = prisma.$transaction
-  S -> RR : 35: findByIdForUpdate(id, tx)
+  S -> OR : 35: findLineWithOrderForUpdate(orderLineId, tx)
+  S -> RR : 35': findByIdForUpdate(id, tx)
   note right of RR : phải là PENDING và stoppableQty ≠ null, không thì 409
   alt keep (A3.1)
-    S -> RR : 36: update(id, {status: REJECTED, resolvedAt}, tx)
+    S -> RR : 36: updateIfStatus(id, PENDING, {status: REJECTED, resolvedAt}, tx)
     S -> AU : 37: record({action: "CANCEL_KEPT", ...}, tx)
   else vẫn hủy (A3.2)
-    S -> RR : 36': update(id, {status: AWAITING_APPROVAL}, tx)
+    S -> RR : 36': updateIfStatus(id, PENDING, {status: AWAITING_APPROVAL}, tx)
     S -> AU : 37': record({action: "CANCEL_ESCALATED", ...}, tx)
   end
 end
