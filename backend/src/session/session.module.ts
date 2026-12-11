@@ -14,6 +14,7 @@ import { OrderController } from './order.controller.js';
 import { OrderLineService } from './order-line.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderService } from './order.service.js';
+import { QrTrackingController } from './qr-tracking.controller.js';
 import { ServeController } from './serve.controller.js';
 import { ServeService } from './serve.service.js';
 import { SessionPolicy } from './session.policy.js';
@@ -27,7 +28,12 @@ import { SessionService } from './session.service.js';
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
   imports: [AuditModule, AuthModule, CatalogModule],
-  controllers: [CancelRequestController, OrderController, ServeController],
+  controllers: [
+    CancelRequestController,
+    OrderController,
+    QrTrackingController,
+    ServeController,
+  ],
   providers: [
     // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
     { provide: BilledLineGuard, useClass: NoBilledLineGuard },
