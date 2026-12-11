@@ -21,6 +21,10 @@ import { ReturnRequestRepository } from './return-request.repository.js';
 import { ReturnRequestService } from './return-request.service.js';
 import { ServeController } from './serve.controller.js';
 import { ServeService } from './serve.service.js';
+import { SessionLifecycleController } from './session-lifecycle.controller.js';
+import { SessionLifecyclePolicy } from './session-lifecycle.policy.js';
+import { SessionLifecycleRepository } from './session-lifecycle.repository.js';
+import { SessionLifecycleService } from './session-lifecycle.service.js';
 import { SessionPolicy } from './session.policy.js';
 import { SessionRepository } from './session.repository.js';
 import { ServiceLinePolicy } from './service-line.policy.js';
@@ -38,6 +42,7 @@ import { SessionService } from './session.service.js';
     QrTrackingController,
     ReturnRequestController,
     ServeController,
+    SessionLifecycleController,
   ],
   providers: [
     // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
@@ -51,6 +56,9 @@ import { SessionService } from './session.service.js';
     ReturnPolicy,
     ReturnRequestRepository,
     ReturnRequestService,
+    SessionLifecyclePolicy,
+    SessionLifecycleRepository,
+    SessionLifecycleService,
     SessionPolicy,
     SessionRepository,
     SessionService,
