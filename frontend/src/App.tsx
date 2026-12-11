@@ -4,6 +4,7 @@ import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { ReturnConfirmPanel } from './Returns'
 import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
 
 
@@ -166,6 +167,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       )}
       {view === 'home' && user.role === 'BEP' && <StationTickets station="KITCHEN" />}
       {view === 'home' && user.role === 'QUAY_BIA' && <StationTickets station="BAR" />}
+      {view === 'home' && (user.role === 'QUAY_BIA' || user.role === 'QUAN_CA') && <ReturnConfirmPanel />}
       {view === 'home' && user.role === 'QUAN_CA' && <MenuAdmin />}
       {view === 'home' && <PendingHandovers user={user} />}
       {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
