@@ -1,0 +1,56 @@
+@startuml seq_design_c01
+' UC-C01 Phục vụ món – tuần tự luồng chính, mức thiết kế (docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 4.1).
+' Issue #21 (TV5). Phân tích: seq_analysis_c01.puml.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":ServePanel" as F
+control ":ServeController" as C
+control ":ServeService" as S
+participant ":CurrentShift" as SH <<common>>
+participant ":OrderRepository" as OR <<session>>
+participant ":LineQuantities" as LQ
+participant ":ServiceLineRepository" as LR
+participant ":SessionRepository" as SR <<session>>
+participant ":RealtimeGateway" as G <<common>>
+
+== Danh sách dòng chờ phục vụ (bước 2–3) ==
+NV -> F : 1: mở phiên của bàn
+F -> C : 2: GET /api/sessions/{sessionId}/serve-lines
+C -> S : 3: listServable(sessionId)
+S -> OR : 4: findSessionOrders(sessionId)
+OR --> S : Order[] kèm OrderLine[]
+loop mỗi dòng đã gửi
+  S -> LQ : 5: qtyServable(line)
+  LQ --> S : min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed
+end
+S --> C : 6: ServeLineView[] (lineId, tên món, đơn vị, qtyServable, version), chỉ dòng có qtyServable > 0
+C --> F : 7: 200 ServeLineView[]
+F --> NV : 8: hiện dòng chờ phục vụ, số đang chờ
+
+== Ghi nhận phục vụ (bước 4–7) ==
+NV -> F : 9: chọn dòng, nhập số lượng (mặc định = qtyServable), "Đã phục vụ"
+F -> C : 10: POST /api/order-lines/{lineId}/serve {quantity, version}
+C -> S : 11: serve(user, lineId, {quantity, version})
+group tx = prisma.$transaction
+  S -> SH : 12: require(user.id, tx)
+  SH --> S : OpenShift
+  note right of SH : chưa nhận ca → 403 (BR-F01)
+  S -> OR : 13: findLineWithOrderForUpdate(lineId, tx)
+  OR --> S : OrderLine + order.session
+  note right of OR : khóa hàng order_line (FOR UPDATE)\nphiên ∉ {SERVING, AWAITING_PAYMENT} → 409\nline.version ≠ version → 409 LINE_CHANGED,\nForm tải lại danh sách (A5)
+  S -> LQ : 14: applyServe(line, quantity)
+  LQ --> S : {qtyServed, status}
+  note right of LQ : quantity > servable → 400 "Số phục vụ vượt số\nbếp/quầy đã báo xong" (A2, BR-C01)\nqtyServed = qtyOrdered − qtyCancelled → SERVED (BR-C02)\nchưa đủ → giữ trạng thái (A1)
+  S -> LR : 15: updateQuantities(lineId, version, {qtyServed, status}, tx)
+  LR --> S : count
+  note right of LR : UPDATE ... SET ..., version = version + 1\nWHERE id = ? AND version = ?\nCHECK order_line_qty_check chặn nếu sai (BR-C01)
+  S -> SR : 16: bumpLineVersion(sessionId, tx)
+  note right of SR : số tính tiền đổi → tạm tính cũ hết hiệu lực (BR-E05)
+end
+S -> G : 17: emitToRooms(phòng phục vụ của phiên, "line.served", ServeLineView)
+S -> G : 18: notifyQr(qrToken, "line.status_changed", {lineId, status, qtyServed})
+note right of G : sau commit; trang QR không có thông tin cá nhân (BR-B12)
+S --> C : 19: ServeLineView (dòng sau khi ghi)
+C --> F : 20: 200 ServeLineView
+F --> NV : 21: cập nhật danh sách
+@enduml

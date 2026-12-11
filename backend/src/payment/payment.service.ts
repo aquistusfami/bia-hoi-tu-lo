@@ -71,7 +71,7 @@ export class PaymentService {
     @Inject(ROLE_NOTIFIER) private readonly notifier: RoleNotifier,
     // ShiftModule cung cấp toàn cục sau khi #64 merge; trước đó thu tiền trả 503.
     @Optional() private readonly currentShift?: CurrentShift,
-  ) {}
+  ) { }
 
   /** POST /invoices/{id}/payments: tiền mặt, thẻ (Thành công ngay), chuyển khoản (Chờ xác nhận). */
   async record(
@@ -196,7 +196,7 @@ export class PaymentService {
 
   /**
    * BR-E11: chuyển khoản Chờ xác nhận quá P08 thì báo quản ca. Gọi định kỳ mỗi phút
-   * (cần @nestjs/schedule, mục 6.3; chưa có trong package.json). Trả số giao dịch đã báo.
+   * (OverdueTransferJob). Trả số giao dịch đã báo.
    */
   async flagOverdueTransfers(): Promise<number> {
     const { minutes } = await this.params.get<TransferWaitParam>('P08');
@@ -365,6 +365,30 @@ export class PaymentService {
         payment.status === 'PENDING'
           ? { amount: payment.amount, content: inv.code }
           : null,
+    };
+  }
+
+  /**
+   * Cho module shift (UC-F03): số thu theo sổ từng phương thức của ca (BR-F06) và các mục báo cáo chốt ca (BR-F08):
+   * chuyển khoản còn Chờ xác nhận, phần dư Chờ hoàn / Đã hoàn, hóa đơn có giảm giá thu trong ca. Chỉ đọc.
+   */
+  async getShiftLedger(shiftId: number, tx?: DbTx) {
+    const rows = await this.payments.findByShift(shiftId, tx);
+    const byMethod = { CASH: 0, BANK_TRANSFER: 0, CARD: 0 };
+    for (const p of rows) if (p.status === 'SUCCEEDED') byMethod[p.method] += p.amount;
+    const discounts = new Map<number, { invoiceCode: string; amount: number; reason: string | null }>();
+    for (const p of rows)
+      if (p.invoice.discountAmount > 0)
+        discounts.set(p.invoice.id, { invoiceCode: p.invoice.code, amount: p.invoice.discountAmount, reason: p.invoice.discountReason });
+    return {
+      byMethod,
+      pendingTransfers: rows
+        .filter((p) => p.status === 'PENDING')
+        .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.amount, paidAt: p.paidAt })),
+      excess: rows
+        .filter((p) => p.excessStatus)
+        .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.excessAmount, status: p.excessStatus!, refundRef: p.excessRefundRef })),
+      discounts: [...discounts.values()],
     };
   }
 

@@ -1,11 +1,15 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { DbTx } from '../common/prisma.service.js';
-import type { Role, SessionStatus } from '../generated/prisma/client.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
+import type {
+  OrderLineStatus,
+  Role,
+  SessionStatus,
+} from '../generated/prisma/client.js';
 import type { BillableLine, SaleUnitInfo } from './billing-calculator.js';
 
-// Hợp đồng với module khác mà main chưa có (nhom-eh-phan-tich-thiet-ke.md mục 6.2, mục 9 điểm 3).
-// Payment chỉ phụ thuộc vào các interface này qua injection token; khi TV2/TV3 thêm service thật,
-// PaymentModule đổi provider sang useExisting (xem payment.module.ts), không sửa InvoiceService/PaymentService.
+// Hợp đồng với module khác (nhom-eh-phan-tich-thiet-ke.md mục 6.2). Payment chỉ phụ thuộc vào các interface này
+// qua injection token; PaymentModule nối token với service thật (useExisting).
 
 /** Ảnh chụp phiên để tính tiền (BR-E01, BR-E05). Thứ tự lines = thứ tự gọi món. */
 export interface BillingSnapshot {
@@ -14,12 +18,33 @@ export interface BillingSnapshot {
   lines: BillableLine[];
 }
 
-/** session (TV2): SessionService.getForBilling, markPaid. */
+/** Phiên Đang phục vụ hoặc Chờ thanh toán trên màn hình thu ngân (UC-E01 bước 1, UC-E02 bước 1). */
+export interface CheckoutSession {
+  id: number;
+  status: SessionStatus;
+  guestCount: number;
+  openedAt: Date;
+  tables: string[];
+}
+
+/** Dòng đã gửi nhưng chưa phục vụ đủ (BR-E01). */
+export interface UnservedLine {
+  orderLineId: number;
+  item: string;
+  qty: number;
+  status: OrderLineStatus;
+}
+
+/** session: SessionService. */
 export interface SessionBilling {
   /** Khóa hàng phiên (FOR UPDATE) trong tx, trả trạng thái, lineVersion và dòng món. Phiên không tồn tại: 404. */
   getForBilling(sessionId: number, tx: DbTx): Promise<BillingSnapshot>;
   /** Phiên sang Đã thanh toán, bàn vẫn Có khách (BR-E14). */
   markPaid(sessionId: number, tx: DbTx): Promise<void>;
+  /** Phiên sang Chờ thanh toán (BR-E01). */
+  markAwaitingPayment(sessionId: number, tx: DbTx): Promise<void>;
+  getUnservedLines(sessionId: number, tx: DbTx): Promise<UnservedLine[]>;
+  listForCheckout(): Promise<CheckoutSession[]>;
 }
 export const SESSION_BILLING = Symbol('SessionBilling');
 
@@ -40,33 +65,13 @@ export interface RoleNotifier {
 }
 export const ROLE_NOTIFIER = Symbol('RoleNotifier');
 
-// ---- Bản tạm cho tới khi ghép: app vẫn khởi động, route cần module chưa có trả 503 ----
-
-const notReady = (what: string) =>
-  new ServiceUnavailableException(`Chưa ghép ${what}, chờ module tương ứng`);
-
+/** Đẩy cảnh báo qua WebSocket dùng chung (BR-E09, BR-E11): type thành tên sự kiện, phần còn lại thành data. */
 @Injectable()
-export class PendingSessionBilling implements SessionBilling {
-  getForBilling(): Promise<BillingSnapshot> {
-    throw notReady('SessionService.getForBilling (TV2)');
-  }
-  markPaid(): Promise<void> {
-    throw notReady('SessionService.markPaid (TV2)');
-  }
-}
+export class RealtimeRoleNotifier implements RoleNotifier {
+  constructor(private readonly gateway: RealtimeGateway) {}
 
-@Injectable()
-export class PendingSaleUnitCatalog implements SaleUnitCatalog {
-  getSaleUnits(): Promise<SaleUnitInfo[]> {
-    throw notReady('CatalogService.getSaleUnits (TV3)');
-  }
-}
-
-/** Chưa có WebSocket: ghi log để không mất cảnh báo khi demo. */
-@Injectable()
-export class LogRoleNotifier implements RoleNotifier {
-  private readonly log = new Logger('RoleNotifier');
   notifyRole(role: Role, event: RealtimeEvent): void {
-    this.log.warn(`[${role}] ${JSON.stringify(event)}`);
+    const { type, ...data } = event;
+    this.gateway.notifyRole(role, type, data);
   }
 }
