@@ -17,11 +17,13 @@ import {
   LineQuantityError,
   qtyServable,
 } from './line-quantities.js';
+import { OrderRepository } from './order.repository.js';
 import type { ServeInput } from './serve.schemas.js';
 import {
   ServiceLineRepository,
   type ServeLine,
 } from './service-line.repository.js';
+import { SessionRepository } from './session.repository.js';
 
 /** Dòng chờ phục vụ trên màn hình phục vụ (UC-C01 bước 6, 19). */
 export interface ServeLineView {
@@ -66,6 +68,8 @@ export class ServeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly lines: ServiceLineRepository,
+    private readonly orders: OrderRepository,
+    private readonly sessions: SessionRepository,
     private readonly gateway: RealtimeGateway,
     private readonly currentShift: CurrentShift,
   ) {}
@@ -86,7 +90,7 @@ export class ServeService {
       async (tx) => {
         await this.currentShift.require(user.id, tx); // 12: BR-F01, chưa nhận ca 403
 
-        const line = await this.lines.lockLine(lineId, tx); // 13: FOR UPDATE
+        const line = await this.orders.findLineWithOrderForUpdate(lineId, tx); // 13: FOR UPDATE
         if (!line) throw new NotFoundException('Không tìm thấy dòng món');
         const session = line.order.session;
         if (!OPEN_SESSION.includes(session.status))
@@ -123,7 +127,7 @@ export class ServeService {
             'LINE_CHANGED',
             'Dòng món vừa thay đổi, tải lại danh sách',
           ); // A5
-        await this.lines.bumpLineVersion(line.sessionId, tx); // 16: BR-E05
+        await this.sessions.bumpLineVersion(session.id, tx); // 16: BR-E05
 
         return {
           view: serveLineView({
@@ -131,7 +135,7 @@ export class ServeService {
             ...change,
             version: input.version + 1,
           }),
-          sessionId: line.sessionId,
+          sessionId: session.id,
           qrToken: session.qrToken,
         };
       },

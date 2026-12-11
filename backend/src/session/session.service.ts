@@ -25,6 +25,24 @@ export class SessionService implements OnModuleInit {
     this.realtime.registerQrVerifier((qrToken) => this.sessions.verifyQrToken(qrToken));
   }
 
+  async getQrTracking(qrToken: string) {
+    const session = await this.sessions.findQrTracking(qrToken);
+    if (!session) throw new NotFoundException('Mã QR không hợp lệ hoặc phiên đã kết thúc');
+
+    return {
+      tables: session.tables.map(({ table }) => ({ code: table.code, area: table.area.name })),
+      lines: session.orders.flatMap((order) =>
+        order.lines.map((line) => ({
+          id: line.id,
+          menuItemName: line.saleUnit.menuItem.name,
+          saleUnitName: line.saleUnit.name,
+          qty: line.qtyOrdered - line.qtyCancelled,
+          status: line.status,
+        })),
+      ),
+    };
+  }
+
   async getForBilling(sessionId: number, tx: DbTx) {
     await this.sessions.findByIdForUpdate(sessionId, tx);
     const snapshot = await this.sessions.findOpenForBilling(sessionId, tx);

@@ -49,7 +49,6 @@ const lockedLine = (
       sessionId: 1,
       session: { id: 1, status, qrToken: 'qr-abc' },
     },
-    sessionId: 1,
     ...p,
   }) as LockedLine;
 
@@ -64,12 +63,15 @@ function setup(opts: { line?: LockedLine | null } = {}) {
   };
   const lines = {
     findServeLines: vi.fn(),
-    lockLine: vi
+    updateQuantities: vi.fn().mockResolvedValue(1),
+  };
+  // OrderRepository.findLineWithOrderForUpdate, SessionRepository.bumpLineVersion của TV3.
+  const orders = {
+    findLineWithOrderForUpdate: vi
       .fn()
       .mockResolvedValue(opts.line === undefined ? lockedLine() : opts.line),
-    updateQuantities: vi.fn().mockResolvedValue(1),
-    bumpLineVersion: vi.fn().mockResolvedValue(undefined),
   };
+  const sessions = { bumpLineVersion: vi.fn().mockResolvedValue(undefined) };
   const gateway = {
     emitToRoom: vi.fn(() => void events.push('emit')),
     notifyQr: vi.fn(() => void events.push('qr')),
@@ -80,15 +82,17 @@ function setup(opts: { line?: LockedLine | null } = {}) {
   const service = new ServeService(
     prisma as never,
     lines as unknown as ServiceLineRepository,
+    orders as never,
+    sessions as never,
     gateway as never,
     shift as unknown as CurrentShift,
   );
-  return { service, lines, gateway, shift, events };
+  return { service, lines, orders, sessions, gateway, shift, events };
 }
 
 describe('ServeService.serve (UC-C01)', () => {
   it('phục vụ một phần (A1): ghi số, giữ trạng thái, tăng lineVersion (BR-E05)', async () => {
-    const { service, lines } = setup();
+    const { service, lines, sessions } = setup();
     const view = await service.serve(user(), 11, { quantity: 2, version: 2 });
     expect(lines.updateQuantities).toHaveBeenCalledWith(
       11,
@@ -96,7 +100,7 @@ describe('ServeService.serve (UC-C01)', () => {
       { qtyServed: 2, status: 'READY' },
       tx,
     );
-    expect(lines.bumpLineVersion).toHaveBeenCalledWith(1, tx);
+    expect(sessions.bumpLineVersion).toHaveBeenCalledWith(1, tx);
     expect(view).toMatchObject({
       lineId: 11,
       menuItemName: 'Bia hơi',
@@ -121,14 +125,14 @@ describe('ServeService.serve (UC-C01)', () => {
   });
 
   it('phục vụ vượt số đã chuẩn bị (A2): 400, không ghi (BR-C01)', async () => {
-    const { service, lines, gateway } = setup({
+    const { service, lines, sessions, gateway } = setup({
       line: lockedLine({ status: 'IN_PROGRESS', qtyPrepared: 2 }),
     });
     await expect(
       service.serve(user(), 11, { quantity: 3, version: 2 }),
     ).rejects.toThrow(BadRequestException);
     expect(lines.updateQuantities).not.toHaveBeenCalled();
-    expect(lines.bumpLineVersion).not.toHaveBeenCalled();
+    expect(sessions.bumpLineVersion).not.toHaveBeenCalled();
     expect(gateway.emitToRoom).not.toHaveBeenCalled();
   });
 
@@ -145,12 +149,12 @@ describe('ServeService.serve (UC-C01)', () => {
   });
 
   it('updateQuantities trả 0 dòng (A5): 409 LINE_CHANGED, không tăng lineVersion', async () => {
-    const { service, lines, gateway } = setup();
+    const { service, lines, sessions, gateway } = setup();
     lines.updateQuantities.mockResolvedValue(0);
     await expect(
       service.serve(user(), 11, { quantity: 1, version: 2 }),
     ).rejects.toThrow(ConflictException);
-    expect(lines.bumpLineVersion).not.toHaveBeenCalled();
+    expect(sessions.bumpLineVersion).not.toHaveBeenCalled();
     expect(gateway.emitToRoom).not.toHaveBeenCalled();
   });
 
@@ -200,13 +204,13 @@ describe('ServeService.serve (UC-C01)', () => {
   });
 
   it('chưa nhận ca: 403, không khóa dòng (BR-F01)', async () => {
-    const { service, lines, shift } = setup();
+    const { service, orders, shift } = setup();
     shift.require.mockRejectedValue(new ForbiddenException('Bạn chưa nhận ca'));
     await expect(
       service.serve(user(), 11, { quantity: 1, version: 2 }),
     ).rejects.toThrow(ForbiddenException);
     expect(shift.require).toHaveBeenCalledWith(7, tx);
-    expect(lines.lockLine).not.toHaveBeenCalled();
+    expect(orders.findLineWithOrderForUpdate).not.toHaveBeenCalled();
   });
 });
 

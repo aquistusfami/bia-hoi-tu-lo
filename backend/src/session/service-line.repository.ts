@@ -1,13 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
-import type {
-  Order,
-  OrderLine,
-  SessionStatus,
-} from '../generated/prisma/client.js';
+import type { OrderLine, OrderLineStatus } from '../generated/prisma/client.js';
 import { type LineChange, qtyServable } from './line-quantities.js';
+import type { OrderRepository } from './order.repository.js';
 
-// Đọc, ghi dòng món cho UC-C01 (docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.3, 4.1).
+// Đọc, ghi số lượng dòng món cho UC-C01, UC-C02 (docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.3, 4.1).
 // Bảng order_line, customer_order, service_session thuộc module session.
 
 /** Dòng món kèm tên món, đơn vị bán để màn phục vụ hiển thị. */
@@ -15,13 +12,13 @@ export type ServeLine = OrderLine & {
   saleUnit: { name: string; menuItem: { name: string } };
 };
 
-/** Dòng món đã khóa, kèm order, phiên và tên món (UC-C01 bước 13). */
-export type LockedLine = ServeLine & {
-  order: Order & {
-    session: { id: number; status: SessionStatus; qrToken: string };
-  };
-  sessionId: number;
-};
+/**
+ * Dòng món đã khóa (UC-C01 bước 13, UC-C02), kèm order, phiên, bàn và món:
+ * kết quả của OrderRepository.findLineWithOrderForUpdate (TV3).
+ */
+export type LockedLine = NonNullable<
+  Awaited<ReturnType<OrderRepository['findLineWithOrder']>>
+>;
 
 const saleUnitNames = {
   select: { name: true, menuItem: { select: { name: true } } },
@@ -48,27 +45,6 @@ export class ServiceLineRepository {
   }
 
   /**
-   * Khóa hàng order_line (SELECT ... FOR UPDATE) đến hết giao dịch, trả về dòng kèm order, phiên và tên món, đơn vị bán.
-   * null: không có dòng.
-   * Hàm tạm, sẽ thay bằng OrderRepository.findLineWithOrderForUpdate khi PR nhóm B của TV3 merge.
-   */
-  async lockLine(lineId: number, tx: DbTx): Promise<LockedLine | null> {
-    await tx.$queryRaw`SELECT id FROM order_line WHERE id = ${lineId} FOR UPDATE`;
-    const line = await tx.orderLine.findUnique({
-      where: { id: lineId },
-      include: {
-        saleUnit: saleUnitNames,
-        order: {
-          include: {
-            session: { select: { id: true, status: true, qrToken: true } },
-          },
-        },
-      },
-    });
-    return line ? { ...line, sessionId: line.order.sessionId } : null;
-  }
-
-  /**
    * Ghi số đã phục vụ và trạng thái (UC-C01 bước 15, BR-C01, BR-C02), khóa lạc quan theo version.
    * Trả về số dòng đã cập nhật: 0 khi version khác expectedVersion → ServeService ném 409 LINE_CHANGED (A5).
    * Tăng version để thiết bị khác đang xem dòng này cũng nhận 409.
@@ -92,13 +68,25 @@ export class ServiceLineRepository {
   }
 
   /**
-   * Số tính tiền của phiên đổi → tạm tính cũ hết hiệu lực (BR-E05, #52).
-   * Hàm tạm, sẽ thay bằng SessionRepository.bumpLineVersion khi PR nhóm B của TV3 merge.
+   * Ghi số đã hủy, số được miễn và trạng thái (UC-C02, BR-C07: không xóa dòng), khóa lạc quan theo version.
+   * Trả về số dòng đã cập nhật: 0 khi version khác → CancelRequestService ném 409 LINE_CHANGED.
+   * CHECK order_line_qty_check chặn lần cuối (đã phục vụ + đã hủy ≤ đã gọi, đã trả + đã miễn ≤ đã phục vụ).
    */
-  async bumpLineVersion(sessionId: number, tx: DbTx): Promise<void> {
-    await tx.serviceSession.update({
-      where: { id: sessionId },
-      data: { lineVersion: { increment: 1 } },
+  async updateCounts(
+    lineId: number,
+    expectedVersion: number,
+    data: {
+      qtyCancelled?: number;
+      qtyWaived?: number;
+      status?: OrderLineStatus;
+      readyAt?: Date;
+    },
+    tx: DbTx,
+  ): Promise<number> {
+    const { count } = await tx.orderLine.updateMany({
+      where: { id: lineId, version: expectedVersion },
+      data: { ...data, version: { increment: 1 } },
     });
+    return count;
   }
 }

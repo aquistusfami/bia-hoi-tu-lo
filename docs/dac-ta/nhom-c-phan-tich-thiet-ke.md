@@ -119,9 +119,9 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 | `PrepCancelScreen` | Khối `StationCancelPanel` trên màn hình bếp/quầy (UC-B02) | ui (React) |
 | `RealtimeGateway` | `RealtimeGateway` (#71): `notifyStation`, `notifyUser`, `notifyQr`, `emitToRooms` | common |
 | `ServeController` | `ServeController` (REST) + `ServeService` + `ServiceLinePolicy.serve` | session |
-| `CancelItemController` | `CancelRequestController` (REST) + `CancelRequestService` + `ServiceLinePolicy.cancel`; phía bếp/quầy: route trong `StationController` gọi `CancelRequestService` | session, dispatch |
-| (kiểm tra số lượng, chuyển trạng thái của `OrderLine`) | `LineQuantities`: hàm thuần, không đọc CSDL, test bằng Vitest | session |
-| `OrderLine` | Model Prisma `OrderLine`; đọc, khóa hàng qua `OrderRepository.findLineWithOrderForUpdate` (TV3); ghi số lượng qua `ServiceLineRepository.updateQuantities` (khóa lạc quan theo `version`) | session |
+| `CancelItemController` | `CancelRequestController` (REST) + `CancelRequestService` + `ServiceLinePolicy.cancel`; route bếp/quầy cũng ở `CancelRequestController`, quyền `DispatchPolicy.operateStation` (không sửa `StationController` của TV3) | session |
+| (kiểm tra số lượng, chuyển trạng thái của `OrderLine`) | Hàm thuần, không đọc CSDL, test bằng Vitest: `line-quantities.ts` (phục vụ), `cancel-quantities.ts` (hủy, miễn tiền; tách file để không đụng phần trả đồ của UC-E01) | session |
+| `OrderLine` | Model Prisma `OrderLine`; đọc, khóa hàng qua `OrderRepository.findLineWithOrderForUpdate` (TV3); ghi số lượng qua `ServiceLineRepository.updateQuantities` (phục vụ), `updateCounts` (hủy, miễn tiền), khóa lạc quan theo `version` | session |
 | `CancelRequest` | Model Prisma `CancelRequest` + `CancelRequestRepository` | session |
 | `ServiceSession` | `SessionRepository.bumpLineVersion` (TV3) | session |
 | `Order` | Đổi món, làm lại, mang nhầm: dòng mới vào order nháp qua `POST /api/sessions/{id}/draft-lines` của UC-B01, thêm trường `replacesId` | session (TV3) |
@@ -156,7 +156,7 @@ Theo ma trận phân quyền (`docs/02` mục G): "Phục vụ món" – phục 
 | auth | `CredentialsService.verifySupervisorPin(...)` (#74) | Duyệt hủy món đã làm, miễn tiền | BR-G03, BR-G04 |
 | audit | `AuditService.record(entry, tx)` | Nhật ký mọi hủy, đổi, miễn tiền | BR-G04, BR-G05 |
 | common | `DomainEventBus.publish('cancel.requested' / 'cancel.resolved', …)` (đã có trong `domain-event.bus.ts`, #71) | Báo bếp/quầy, báo kết quả | BR-C04 |
-| common | `RealtimeGateway.notifyUser`, `notifyQr`, `emitToRooms` | Cập nhật màn hình phục vụ, trang QR | BR-B09, BR-B12 |
+| common | `RealtimeGateway.notifyStation`, `notifyUser`, `notifyRole`, `notifyQr`, `emitToRoom` | Báo trạm, người gửi yêu cầu, quản ca; cập nhật màn hình phục vụ, trang QR | BR-B09, BR-B12 |
 
 **Nhóm C export cho module khác:** `CancelRequestService.findPendingForStation` (dispatch). Biên bản bàn giao (UC-F02, BR-F05) đếm `cancel_request` ở `PENDING`, `AWAITING_APPROVAL` trong `SessionService.getOpenWorkForStaff` của TV1 (#73), cùng module `session`.
 
@@ -171,7 +171,7 @@ Theo ma trận phân quyền (`docs/02` mục G): "Phục vụ món" – phục 
 | Phê duyệt (UC-G04, BR-G04) | PIN quản ca kiểm trong cùng yêu cầu, ngoài giao dịch của thao tác gốc để lần sai vẫn được lưu | `verifySupervisorPin` (#74); nhật ký ghi `actorId` (người đề nghị) và `approverId` riêng |
 | Security (BR-G01) | Policy theo vai trò ở backend; bếp/quầy chỉ trả lời yêu cầu của trạm mình | `@Can(ServiceLinePolicy, 'serve' / 'cancel')`, `@Can(DispatchPolicy, 'operateStation')` |
 | Thời gian (BR-G10) | Giờ máy chủ | `ClockService.now()` cho `resolvedAt`, nhật ký |
-| Thời gian thực (NFR02) | Sự kiện miền sau commit; dispatch đẩy tới trạm, session đẩy tới người yêu cầu và trang QR | `DomainEventBus` + `RealtimeGateway`; `CancelRelay` trong dispatch đăng ký `on('cancel.requested')`, `on('cancel.resolved')` |
+| Thời gian thực (NFR02) | Sau commit, session đẩy tới trạm, phòng phiên, người yêu cầu, quản ca và trang QR; vẫn phát sự kiện miền cho module khác | `RealtimeGateway`: `cancel.requested` (trạm), `cancel.updated` (phòng `session:{id}`, trạm), `cancel.resolved` (người gửi), `cancel.awaiting_approval` (vai QUAN_CA), `line.waived` (phòng phiên), `line.status_changed` (QR); `DomainEventBus.publish('cancel.requested' / 'cancel.resolved')`. Không tạo `CancelRelay` trong dispatch vì phải sửa `dispatch.module.ts` của TV3 |
 
 Mẫu thiết kế: Façade (module chỉ lộ service), Repository, tách Controller – Service; quy tắc số lượng gom vào hàm thuần `LineQuantities` (giống `BillingCalculator` của TV4) để kiểm thử không cần CSDL; Observer qua `DomainEventBus` để `session` không phụ thuộc `dispatch`.
 
@@ -198,10 +198,10 @@ Biểu đồ: [`seq_design_c02.puml`](../uml/nhom-c/seq_design_c02.puml), [`seq_
 
 | Thông báo | Xử lý, quy tắc |
 | --- | --- |
-| (c02) 4 | Dòng Chưa gửi: 400, sửa/xóa trên order nháp của UC-B01 (A1, BR-B04) |
+| (c02) 4 | Dòng Chưa gửi: 400 `LINE_NOT_SENT`, sửa/xóa trên order nháp của UC-B01 (A1, BR-B04). Dòng đang có yêu cầu `PENDING` hoặc `AWAITING_APPROVAL`: 409 `CANCEL_PENDING` (mỗi dòng một lượt hủy tại một thời điểm, để không phải giữ chỗ số lượng giữa các yêu cầu) |
 | (c02) 5 | Dòng thuộc hóa đơn đã có giao dịch thành công: 409 `LINE_BILLED` (BR-E08) |
 | (c02) 6–8 | Tách số lượng theo BR-C04 ("dòng nhiều phần: phần chưa làm hủy ngay, phần đang làm theo nhánh Đang làm"): phần chưa làm thành một yêu cầu `PENDING` gửi bếp/quầy; phần đã làm chưa phục vụ thành một yêu cầu `AWAITING_APPROVAL` (A4). Phần đã phục vụ không hủy được: lỗi thì miễn tiền (A7), chai/lon chưa mở thì trả theo UC-E01 (BR-C08) |
-| (c02) 10–12 | Sau commit phát `cancel.requested`; `CancelRelay` đẩy tới trạm làm món |
+| (c02) 10–12 | Sau commit phát `cancel.requested` lên `DomainEventBus` và gọi `RealtimeGateway.notifyStation` tới trạm làm món |
 | (c02) 20–25 | Bếp/quầy nhập số còn dừng được `stoppableQty` (0…quantity). Phần dừng được hủy ngay. Bằng `quantity` → Chấp nhận; báo vừa làm xong → Chờ quản ca duyệt (A5); còn lại giữ Chờ xác nhận với `stoppableQty` đã ghi, chờ khách quyết định (A3) |
 | (c02) 34–37 | Khách giữ món → Từ chối (A3.1); vẫn hủy → Chờ quản ca duyệt (A3.2) |
 | (approval) 4 | PIN quản ca kiểm trước giao dịch; sai PIN 401, quản ca bị khóa, chưa nhận ca 403 (UC-G04) |
@@ -218,7 +218,7 @@ Yêu cầu chưa xử lý (`PENDING`, `AWAITING_APPROVAL`) không có hạn: qu�
 Biểu đồ: [`class_design_c.puml`](../uml/nhom-c/class_design_c.puml)
 
 - Trách nhiệm của `OrderLine` ở mục 2.3 ("kiểm tra số phục vụ", "tự sang Đã phục vụ", "cộng số đã hủy, số được miễn") chuyển vào `LineQuantities` vì model Prisma chỉ là dữ liệu. `CancelRequest` chuyển trạng thái trong `CancelRequestService`, theo đúng biểu đồ 5.3.
-- `session` không phụ thuộc `dispatch`: yêu cầu hủy đi bằng sự kiện miền; xác nhận của bếp/quầy quay về bằng `StationController` gọi `CancelRequestService` (chiều `dispatch ..> session` sẵn có).
+- `session` không gọi service của `dispatch`: yêu cầu hủy tới trạm bằng `RealtimeGateway` (common); route bếp/quầy trả lời đặt ở `CancelRequestController` của session, chỉ dùng lớp quyền `DispatchPolicy.operateStation`, service kiểm thêm đúng trạm của món (BR-G01).
 - `session` không đọc bảng của `payment`: kiểm BR-E08 qua `BilledLineGuard` đặt ở `common`, `payment` cài đặt, như `CurrentShift`.
 
 ### 5.2 Biểu đồ trạng thái Dòng món
@@ -308,13 +308,13 @@ Nhật ký (BR-G05): `RETURN_REQUESTED`, `RETURN_WITHDRAWN` (người thao tác)
 
 Điểm 1–4 đặt ra trước khi thiết kế (cập nhật 10/12):
 
-1. **Ranh giới module session ↔ dispatch, tên sự kiện:** **đã có**. TV3 đã khai báo `cancel.requested`, `cancel.resolved` trong `DomainEventMap` (#71). Nhóm C phát hai sự kiện này; `CancelRelay` trong dispatch đẩy tới trạm (file mới, không sửa `dispatch.service.ts`).
+1. **Ranh giới module session ↔ dispatch, tên sự kiện:** **đã có**. TV3 đã khai báo `cancel.requested`, `cancel.resolved` trong `DomainEventMap` (#71). Nhóm C phát hai sự kiện này và tự đẩy tới trạm bằng `RealtimeGateway` (không tạo `CancelRelay`, vì phải đăng ký trong `dispatch.module.ts` của TV3).
 2. **Dữ liệu cho biên bản bàn giao (BR-F05):** **đã có**. TV1 đếm `cancel_request` ở `PENDING`, `AWAITING_APPROVAL` trong `SessionService.getOpenWorkForStaff` (#73, chưa merge).
 3. **Phiếu tạm tính hết hiệu lực (BR-E05):** đã chốt ở #52; nhóm C tăng `lineVersion` ở mọi thao tác đổi số lượng, kể cả phục vụ (mục 4.1).
 4. **BR-C01 khi hủy món đã làm:** đã chốt (a) ở #55.
 
 Điểm mới khi thiết kế, cần chốt trước khi cài:
 
-5. **Kiểm BR-E08 (TV4):** `session` cần biết dòng món đã thuộc hóa đơn có giao dịch thành công. Đề xuất lớp trừu tượng `BilledLineGuard.lockedLineIds(orderLineIds, tx?)` trong `common`, `payment` cài đặt bằng `invoice_line` ⨝ `invoice` (`status` là `PARTIALLY_PAID`, `PAID`). Chưa có bản cài đặt thì mặc định không khóa dòng nào.
-6. **`replacesId` khi thêm dòng nháp (TV3):** `DraftLineInput` của `OrderService.addDraftLine` thêm `replacesId?` (dòng gốc phải có số đã hủy hoặc được miễn, cùng phiên; riêng A8 cho phép phiên khác). Cần cho đổi món, làm lại, mang nhầm (BR-C05).
+5. **Kiểm BR-E08 (TV4):** `session` cần biết dòng món đã thuộc hóa đơn có giao dịch thành công. Đề xuất lớp trừu tượng `BilledLineGuard.lockedLineIds(orderLineIds, tx?)` trong `common`, `payment` cài đặt bằng `invoice_line` ⨝ `invoice` (`status` là `PARTIALLY_PAID`, `PAID`). Chưa có bản cài đặt thì mặc định không khóa dòng nào. **Đã cài (UC-C02):** `common/billed-line.guard.ts` có `BilledLineGuard` và bản mặc định `NoBilledLineGuard`, đăng ký trong `SessionModule`; TV4 thay `useClass` bằng bản thật.
+6. **`replacesId` khi thêm dòng nháp (TV3):** `DraftLineInput` của `OrderService.addDraftLine` thêm `replacesId?` (dòng gốc phải có số đã hủy hoặc được miễn, cùng phiên; riêng A8 cho phép phiên khác). Cần cho đổi món, làm lại, mang nhầm (BR-C05). **Chưa làm:** nằm trong file của TV3, ghi vào báo cáo; đổi món hiện là hủy dòng cũ + gọi dòng mới, chưa có liên kết.
 7. **Mã nhật ký (TV1, #74):** dùng các mã ở mục 5.4 cho báo cáo chốt ca (BR-F08).

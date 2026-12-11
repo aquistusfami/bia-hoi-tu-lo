@@ -5,7 +5,9 @@ import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } f
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 import { ReturnConfirmPanel } from './Returns'
+import { ServeScreen } from './Serve'
 import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
+import { QrTracking } from './QrTracking'
 
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
@@ -159,6 +161,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'accounts' && <Accounts />}
       {view === 'params' && <Params />}
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+      {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <ServeScreen areaIds={shift.areas.map((a) => a.areaId)} />}
       {view === 'home' && user.role === 'PHUC_VU' && (
         <>
           <WaiterOrder />
@@ -179,6 +182,14 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
 }
 
 export default function App() {
+  const qrPath = window.location.pathname.match(/^\/qr\/([A-Za-z0-9_-]+)\/?$/)
+  if (window.location.pathname.startsWith('/qr/')) {
+    return <main><QrTracking token={qrPath?.[1] ?? ''} /></main>
+  }
+  return <AuthenticatedApp />
+}
+
+function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(!getToken())
 

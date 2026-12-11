@@ -1,10 +1,20 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import {
+  BilledLineGuard,
+  NoBilledLineGuard,
+} from '../common/billed-line.guard.js';
+import { DispatchPolicy } from '../dispatch/dispatch.policy.js';
+import { CancelRequestController } from './cancel-request.controller.js';
+import { CancelRequestRepository } from './cancel-request.repository.js';
+import { CancelRequestService } from './cancel-request.service.js';
 import { OrderController } from './order.controller.js';
 import { OrderLineService } from './order-line.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderService } from './order.service.js';
+import { QrTrackingController } from './qr-tracking.controller.js';
 import { ReturnRequestController } from './return-request.controller.js';
 import { ReturnPolicy } from './return-request.policy.js';
 import { ReturnRequestRepository } from './return-request.repository.js';
@@ -21,9 +31,20 @@ import { SessionService } from './session.service.js';
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  imports: [AuditModule, CatalogModule],
-  controllers: [OrderController, ReturnRequestController, ServeController],
+  imports: [AuditModule, AuthModule, CatalogModule],
+  controllers: [
+    CancelRequestController,
+    OrderController,
+    QrTrackingController,
+    ReturnRequestController,
+    ServeController,
+  ],
   providers: [
+    // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
+    { provide: BilledLineGuard, useClass: NoBilledLineGuard },
+    CancelRequestRepository,
+    CancelRequestService,
+    DispatchPolicy, // route bếp/quầy trả lời yêu cầu hủy (CancelRequestController)
     OrderLineService,
     OrderRepository,
     OrderService,
@@ -37,7 +58,13 @@ import { SessionService } from './session.service.js';
     ServiceLineRepository,
     ServeService,
   ],
+  // CancelRequestService.findPendingForStation: dispatch đọc yêu cầu hủy chờ trạm (mục 3.2).
   // ReturnRequestService.hasPending: payment chặn tạm tính khi còn đồ trả chờ quầy bia (UC-E01 A5).
-  exports: [OrderLineService, ReturnRequestService, SessionService],
+  exports: [
+    CancelRequestService,
+    OrderLineService,
+    ReturnRequestService,
+    SessionService,
+  ],
 })
 export class SessionModule {}
