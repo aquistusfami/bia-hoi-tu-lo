@@ -28,6 +28,9 @@ import { SessionLifecycleController } from './session-lifecycle.controller.js';
 import { SessionLifecyclePolicy } from './session-lifecycle.policy.js';
 import { SessionLifecycleRepository } from './session-lifecycle.repository.js';
 import { SessionLifecycleService } from './session-lifecycle.service.js';
+import { SessionTransferController } from './session-transfer.controller.js';
+import { SessionTransferRepository } from './session-transfer.repository.js';
+import { SessionTransferService } from './session-transfer.service.js';
 import { SessionPolicy } from './session.policy.js';
 import { SessionRepository } from './session.repository.js';
 import { ServiceLinePolicy } from './service-line.policy.js';
@@ -47,6 +50,7 @@ import { SessionService } from './session.service.js';
     ServeController,
     SessionClosingController,
     SessionLifecycleController,
+    SessionTransferController,
   ],
   providers: [
     // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
@@ -65,6 +69,8 @@ import { SessionService } from './session.service.js';
     SessionLifecyclePolicy,
     SessionLifecycleRepository,
     SessionLifecycleService,
+    SessionTransferRepository,
+    SessionTransferService,
     SessionPolicy,
     SessionRepository,
     SessionService,
@@ -79,6 +85,9 @@ import { SessionService } from './session.service.js';
     OrderLineService,
     ReturnRequestService,
     SessionService,
+    SessionLifecycleService,
+    SessionClosingService,
+    SessionTransferService,
   ],
 })
 export class SessionModule {}
