@@ -4,6 +4,7 @@ import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { ServeScreen } from './Serve'
 import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
 import { QrTracking } from './QrTracking'
 
@@ -159,6 +160,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'accounts' && <Accounts />}
       {view === 'params' && <Params />}
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+      {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <ServeScreen areaIds={shift.areas.map((a) => a.areaId)} />}
       {view === 'home' && user.role === 'PHUC_VU' && (
         <>
           <WaiterOrder />
