@@ -39,3 +39,10 @@ tr.clickable { cursor: pointer; }
 pre { margin: 0; white-space: pre-wrap; font-size: 0.8rem; }
 .menu-item { min-width: 180px; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--muted); border-radius: 8px; }
 .ticket { border: 1px solid var(--muted); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+.qr-share { width: fit-content; display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--muted); border-radius: 8px; }
+.qr-share svg { background: #fff; padding: 8px; }
+.card.wide.qr-tracking { width: min(100%, 640px); }
+.qr-tracking > p { margin: 0; }
+.qr-order-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.qr-order-list li { display: flex; justify-content: space-between; gap: 16px; padding: 12px; border: 1px solid var(--muted); border-radius: 8px; }
+.muted { color: var(--muted); }

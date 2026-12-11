@@ -4,6 +4,7 @@ import { OrderController } from './order.controller.js';
 import { OrderLineService } from './order-line.service.js';
 import { OrderRepository } from './order.repository.js';
 import { OrderService } from './order.service.js';
+import { QrTrackingController } from './qr-tracking.controller.js';
 import { ServeController } from './serve.controller.js';
 import { ServeService } from './serve.service.js';
 import { SessionPolicy } from './session.policy.js';
@@ -17,7 +18,7 @@ import { SessionService } from './session.service.js';
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
   imports: [CatalogModule],
-  controllers: [OrderController, ServeController],
+  controllers: [OrderController, QrTrackingController, ServeController],
   providers: [
     OrderLineService,
     OrderRepository,

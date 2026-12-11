@@ -19,8 +19,7 @@ export function setToken(token: string | null) {
   try { token ? sessionStorage.setItem(TOKEN, token) : sessionStorage.removeItem(TOKEN) } catch { /* bỏ qua */ }
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken()
+async function request<T>(path: string, init: RequestInit, token: string | null): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
@@ -31,4 +30,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error(msg ?? `Lỗi ${res.status}`)
   }
   return body as T
+}
+
+export function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return request(path, init, getToken())
+}
+
+export function publicApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return request(path, init, null)
 }

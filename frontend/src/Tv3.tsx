@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
 import { api } from './api'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
 
@@ -77,6 +78,7 @@ export function WaiterOrder() {
   }, [sessionId])
 
   useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
+  const selectedSession = sessions.find((session) => String(session.id) === sessionId)
 
   async function addLine(saleUnitId: number) {
     if (!sessionId) return setError('Chọn phiên/bàn trước')
@@ -141,6 +143,15 @@ export function WaiterOrder() {
           ))}
         </select>
       </label>
+      {selectedSession && (
+        <div className="qr-share">
+          <strong>Khách theo dõi món (BR-B12)</strong>
+          <QRCodeSVG value={`${window.location.origin}/qr/${encodeURIComponent(selectedSession.qrToken)}`} size={180} />
+          <a href={`/qr/${encodeURIComponent(selectedSession.qrToken)}`} target="_blank" rel="noreferrer">
+            Mở trang theo dõi
+          </a>
+        </div>
+      )}
       <div className="row">
         {menu.filter((m) => m.active && !m.soldOut).map((item) => (
           <div className="menu-item" key={item.id}>
