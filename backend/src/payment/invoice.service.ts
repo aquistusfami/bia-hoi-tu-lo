@@ -140,7 +140,7 @@ export class InvoiceService {
     if (!sessionIds.length) return { unpaidInvoices: [], pendingExcess: [] };
     const rows = await this.invoices.findUnsettledBySessions(sessionIds, tx);
     return {
-      unpaidInvoices: rows.filter((i) => i.status !== 'PAID').map(({ id, code, sessionId, status }) => ({ id, code, sessionId, status })),
+      unpaidInvoices: rows.filter((i) => i.status === 'OPEN' || i.status === 'PARTIALLY_PAID').map(({ id, code, sessionId, status }) => ({ id, code, sessionId, status })),
       pendingExcess: rows.flatMap((i) => i.payments.map((p) => ({ paymentId: p.id, invoiceId: i.id, amount: p.excessAmount }))),
     };
   }
