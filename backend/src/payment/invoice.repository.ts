@@ -36,7 +36,7 @@ export class InvoiceRepository {
     return tx.invoice.findMany({
       where: {
         sessionId: { in: sessionIds },
-        OR: [{ status: { not: 'PAID' } }, { payments: { some: { excessStatus: 'AWAITING_REFUND' } } }],
+        OR: [{ status: { in: ['OPEN', 'PARTIALLY_PAID'] } }, { payments: { some: { excessStatus: 'AWAITING_REFUND' } } }],
       },
       orderBy: { id: 'asc' },
       select: {

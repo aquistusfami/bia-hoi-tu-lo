@@ -19,4 +19,9 @@ export class SessionPolicy implements PolicyBefore<AuthUser> {
   viewReadyLines(user: AuthUser | null) {
     return hasRole(user, 'PHUC_VU');
   }
+
+  // Danh sách phiên đang mở để nhân viên chọn bàn khi gọi món.
+  viewOpenSessions(user: AuthUser | null) {
+    return hasRole(user, 'PHUC_VU');
+  }
 }
