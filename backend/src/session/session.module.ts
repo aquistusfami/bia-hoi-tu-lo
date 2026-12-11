@@ -21,6 +21,9 @@ import { ReturnRequestRepository } from './return-request.repository.js';
 import { ReturnRequestService } from './return-request.service.js';
 import { ServeController } from './serve.controller.js';
 import { ServeService } from './serve.service.js';
+import { SessionClosingController } from './session-closing.controller.js';
+import { SessionClosingRepository } from './session-closing.repository.js';
+import { SessionClosingService } from './session-closing.service.js';
 import { SessionLifecycleController } from './session-lifecycle.controller.js';
 import { SessionLifecyclePolicy } from './session-lifecycle.policy.js';
 import { SessionLifecycleRepository } from './session-lifecycle.repository.js';
@@ -42,6 +45,7 @@ import { SessionService } from './session.service.js';
     QrTrackingController,
     ReturnRequestController,
     ServeController,
+    SessionClosingController,
     SessionLifecycleController,
   ],
   providers: [
@@ -56,6 +60,8 @@ import { SessionService } from './session.service.js';
     ReturnPolicy,
     ReturnRequestRepository,
     ReturnRequestService,
+    SessionClosingRepository,
+    SessionClosingService,
     SessionLifecyclePolicy,
     SessionLifecycleRepository,
     SessionLifecycleService,
