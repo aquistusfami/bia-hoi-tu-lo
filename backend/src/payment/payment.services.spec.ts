@@ -8,7 +8,7 @@ import {
 import type { AuditEntry } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import type { CurrentShift } from '../common/current-shift.js';
-import type { Payment, Role } from '../generated/prisma/client.js';
+import type { Payment, Role, SplitMode } from '../generated/prisma/client.js';
 import {
   BillingCalculator,
   type BillableLine,
@@ -83,16 +83,17 @@ function setup() {
   const invoiceRepo = {
     findById: async (id: number) => clone(db.invoices.find((i) => i.id === id) ?? null),
     findBySession: async (sid: number) => clone(db.invoices.filter((i) => i.sessionId === sid)),
-    async create(data: { code: string; sessionId: number; basedOnLineVersion: number }, billed: BilledLine[]) {
+    async create(data: { code: string; sessionId: number; basedOnLineVersion: number; splitMode?: SplitMode }, billed: BilledLine[]) {
       const row: InvoiceWithLines = {
-        id: ++invoiceSeq, ...data, status: 'OPEN', splitMode: 'NONE', assignedAmount: null, issuedAt: null,
+        id: ++invoiceSeq, splitMode: 'NONE', ...data, status: 'OPEN', assignedAmount: null, issuedAt: null,
         discountAmount: 0, discountReason: null, discountApprovedById: null, createdAt: db.now, version: 0,
         lines: billed.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity })),
       };
       db.invoices.push(row);
       return clone(row);
     },
-    async saveLines(id: number, billed: BilledLine[], lineVersion: number) {
+    async saveLines(id: number, billed: BilledLine[], lineVersion: number, _tx?: unknown, splitMode?: SplitMode) {
+      if (splitMode) inv(id).splitMode = splitMode;
       Object.assign(inv(id), {
         basedOnLineVersion: lineVersion,
         version: inv(id).version + 1,
@@ -105,6 +106,10 @@ function setup() {
       if (i.version !== expected || i.status === 'PAID') return false;
       i.version++;
       return true;
+    },
+    async remove(id: number) {
+      if (db.payments.some((p) => p.invoiceId === id)) throw new Error('FK payment_invoice_id_fkey');
+      db.invoices = db.invoices.filter((i) => i.id !== id);
     },
     bumpVersion: async (id: number) => {
       inv(id).version++;
@@ -479,6 +484,28 @@ describe('PaymentService – chuyển khoản (A1, A4, BR-E09, BR-E11)', () => {
     expect(db.notified).toEqual([]);
   });
 
+  it('A4 hỗn hợp (#35): chuyển khoản 600.000 đang chờ, tiền mặt 400.000 còn lại; chỉ Đã thanh toán khi chuyển khoản về', async () => {
+    const { db, payments } = await invoiceOf(1_000_000);
+    const t = await payments.record(cashier, 1, transfer(0, 600_000));
+    expect(t.invoice).toMatchObject({ status: 'OPEN', paid: 0, remaining: 1_000_000 }); // chờ xác nhận chưa tính (BR-E11)
+    const c = await payments.record(cashier, 1, cash(t.invoice.version, 400_000));
+    expect(c.change).toBe(0);
+    expect(c.invoice).toMatchObject({ status: 'PARTIALLY_PAID', paid: 400_000 });
+    expect(db.markPaid).toBe(0);
+    const r = await payments.confirmTransfer(cashier, t.payment.id, 600_000);
+    expect(r.invoice).toMatchObject({ status: 'PAID', paid: 1_000_000, remaining: 0 });
+    expect(db.markPaid).toBe(1);
+  });
+
+  it('BR-E11: tiền mặt khi còn chuyển khoản chờ: thối theo còn phải trả chưa trừ khoản chờ, phần chuyển về sau thành dư', async () => {
+    const { payments } = await invoiceOf(1_000_000);
+    const t = await payments.record(cashier, 1, transfer(0, 600_000));
+    const c = await payments.record(cashier, 1, cash(t.invoice.version, 500_000));
+    expect(c.change).toBe(0); // màn hình phải báo trước, không hiện tiền thối 100.000 (#35)
+    const r = await payments.confirmTransfer(cashier, t.payment.id, 600_000);
+    expect(r.payment).toMatchObject({ allocatedAmount: 500_000, excessAmount: 100_000, excessStatus: 'AWAITING_REFUND' });
+  });
+
   it('V8 chuyển dư: phân bổ 100.000, dư 20.000 Chờ hoàn, báo quản ca; xác nhận lại không ghi thêm', async () => {
     const { db, payments } = await invoiceOf(100_000);
     const t = await payments.record(cashier, 1, transfer(0));
@@ -577,5 +604,99 @@ describe('RevenueReportService (UC-H01 A4, BR-H14)', () => {
   it('khoảng ngày sai thì 400', async () => {
     const { reports } = setup();
     await rejects(reports.revenueByTaxGroup('2027-01-02', '2027-01-01'), BadRequestException);
+  });
+});
+
+describe('InvoiceService.splitByItem, mergeSplit (UC-E03, BR-E07)', () => {
+  const refs = (list: { id: number; version: number }[]) => list.map(({ id, version }) => ({ id, version }));
+  // V1: lẩu 2 × 300.000 (dòng 1), bia 20 × 20.000 (dòng 2)
+  const fiveBeers = [[], [{ orderLineId: 2, quantity: 5 }]];
+
+  it('tách theo món: phần chưa gán vào hóa đơn đầu, tổng bằng số phải trả, thuế riêng theo dòng (BR-H06)', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const r = await invoices.splitByItem(cashier, SESSION, { invoices: refs(opened.invoices), parts: fiveBeers });
+    expect(r.invoices.map((i) => [i.code, i.splitMode, i.amountDue])).toEqual([
+      ['HD5N1', 'BY_ITEM', 900_000],
+      ['HD5N2', 'BY_ITEM', 100_000],
+    ]);
+    expect(r.invoices.reduce((s, i) => s + i.amountDue, 0)).toBe(1_000_000);
+    expect(db.audit.at(-1)).toMatchObject({ action: 'INVOICE_SPLIT', target: `session:${SESSION}` });
+
+    // mỗi hóa đơn thanh toán riêng (UC-E02); phiên chỉ Đã thanh toán khi trả đủ cả hai (BR-E14)
+    const second = await payments.record(cashier, 2, cash(r.invoices[1].version, 100_000));
+    expect(second.invoice.taxLines?.map((t) => t.taxGroupId)).toEqual([BEER]);
+    expect(db.markPaid).toBe(0);
+    await payments.record(cashier, 1, cash(r.invoices[0].version, 900_000));
+    expect(db.markPaid).toBe(1);
+  });
+
+  it('A3: hóa đơn có giao dịch thành công hoặc chờ xác nhận thì không tách, gộp được', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, transfer(opened.invoices[0].version, 1_000_000)); // Chờ xác nhận
+    const now = await invoices.openForSession(cashier, SESSION);
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: refs(now.invoices), parts: fiveBeers }), ConflictException, 'INVOICE_HAS_PAYMENT');
+    await payments.confirmTransfer(cashier, 1, 400_000); // Trả một phần: không còn hóa đơn Mở
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: [], parts: fiveBeers }), ConflictException, 'NOTHING_TO_SPLIT');
+    expect(db.invoices).toHaveLength(1);
+  });
+
+  it('giao dịch thất bại không chặn tách; hóa đơn có giao dịch đó được giữ lại khi gộp', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, transfer(opened.invoices[0].version, 1_000_000));
+    await payments.markFailed(cashier, 1);
+    let r = await invoices.openForSession(cashier, SESSION);
+    r = await invoices.splitByItem(cashier, SESSION, { invoices: refs(r.invoices), parts: [[], [{ orderLineId: 1, quantity: 1 }], [{ orderLineId: 2, quantity: 20 }]] });
+    expect(r.invoices.map((i) => i.amountDue)).toEqual([300_000, 300_000, 400_000]);
+    r = await invoices.mergeSplit(cashier, SESSION, refs(r.invoices));
+    expect(r.invoices.map((i) => [i.id, i.splitMode, i.amountDue])).toEqual([[1, 'NONE', 1_000_000]]);
+    expect(db.invoices.map((i) => i.id)).toEqual([1]);
+    expect(db.audit.at(-1)?.action).toBe('INVOICE_MERGED');
+    // tách lại: số của hóa đơn đã xóa được dùng lại (hóa đơn đó chưa có giao dịch nào, không có khoản chuyển mang mã cũ)
+    r = await invoices.splitByItem(cashier, SESSION, { invoices: refs(r.invoices), parts: fiveBeers });
+    expect(r.invoices.map((i) => i.code)).toEqual(['HD5N1', 'HD5N2']);
+  });
+
+  it('BR-E12: phiên bản hóa đơn client gửi đã cũ thì 409, không đổi gì', async () => {
+    const { db, invoices } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const stale = refs(opened.invoices).map((i) => ({ ...i, version: i.version + 1 }));
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: stale, parts: fiveBeers }), ConflictException, 'INVOICE_CHANGED');
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: [], parts: fiveBeers }), ConflictException, 'INVOICE_CHANGED');
+    expect(db.invoices).toHaveLength(1);
+    expect(db.invoices[0].version).toBe(0);
+  });
+
+  it('dữ liệu tách sai thì 400 kèm mã; chưa tách thì không gộp được; phiên chưa Chờ thanh toán thì 409', async () => {
+    const { db, invoices } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const ids = refs(opened.invoices);
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: ids, parts: [[], [{ orderLineId: 2, quantity: 21 }]] }), BadRequestException, 'INVALID_SPLIT_QUANTITY');
+    await rejects(invoices.mergeSplit(cashier, SESSION, ids), ConflictException, 'NOT_SPLIT');
+    db.session.status = 'SERVING';
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: ids, parts: fiveBeers }), ConflictException, 'SESSION_NOT_AWAITING_PAYMENT');
+  });
+
+  it('BR-E05: món đổi sau khi tách thì lập lại: hóa đơn đầu nhận món mới, hóa đơn sau giữ phần của mình', async () => {
+    const { db, invoices } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    await invoices.splitByItem(cashier, SESSION, { invoices: refs(opened.invoices), parts: fiveBeers });
+    db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [...db.session.lines, line(3, 20, 20_000, 3)] };
+    const r = await invoices.openForSession(cashier, SESSION);
+    expect(r.invoices.map((i) => [i.code, i.amountDue, i.stale])).toEqual([
+      ['HD5N1', 960_000, false],
+      ['HD5N2', 100_000, false],
+    ]);
+  });
+
+  it('món của hóa đơn tách bị hủy hết: hóa đơn đó bị xóa khi lập lại', async () => {
+    const { db, invoices } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    await invoices.splitByItem(cashier, SESSION, { invoices: refs(opened.invoices), parts: [[], [{ orderLineId: 1, quantity: 2 }]] });
+    db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [line(1, 10, 300_000, 2, { qtyWaived: 2 }), line(2, 20, 20_000, 20)] };
+    const r = await invoices.openForSession(cashier, SESSION);
+    expect(r.invoices.map((i) => [i.code, i.amountDue])).toEqual([['HD5N1', 400_000]]);
   });
 });

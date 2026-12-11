@@ -1,0 +1,45 @@
+@startuml
+' UC-E03 Tách hóa đơn theo món (luồng chính) và A4 gộp lại, mức thiết kế. Thiết kế: nhom-eh-phan-tich-thiet-ke.md mục 7.3.
+!include ../mau-dang-nhap/style.iuml
+actor ":Thu ngân" as TN
+boundary ":SplitEditor" as F
+control ":PaymentController" as C
+control ":InvoiceService" as IS
+participant ":SessionService" as SS <<session>>
+participant ":invoice-math" as M
+participant ":InvoiceRepository" as IR
+participant ":PaymentRepository" as PR
+participant ":AuditService" as AU <<audit>>
+
+TN -> F : 1: "Tách hóa đơn theo món", nhập n và số lượng cho hóa đơn 2..n
+F -> F : 2: xem trước số phải trả từng hóa đơn;\nphần chưa gán ở hóa đơn 1
+F -> C : 3: POST /api/sessions/{id}/invoices/split\n{invoices: [{id, version}], parts}
+C -> IS : 4: splitByItem(user, sessionId, input)
+group tx = prisma.$transaction
+  IS -> SS : 5: getForBilling(sessionId, tx)
+  note right of SS : khóa hàng phiên; phải AWAITING_PAYMENT,\nhết món chưa phục vụ (BR-E01)
+  IS -> IR : 6: findBySession(sessionId, tx)
+  loop mỗi hóa đơn Mở
+    IS -> PR : 7: findByInvoice(id, tx)
+    note right of PR : có giao dịch PENDING / SUCCEEDED →\n409 INVOICE_HAS_PAYMENT (A3)
+  end
+  IS -> IR : 8: claimVersion(id, version, tx) cho từng hóa đơn Mở
+  note right of IR : thiếu, thừa, lệch phiên bản →\n409 INVOICE_CHANGED (BR-E12)
+  IS -> M : 9: uncoveredLines(billed, lines, coverage(hóa đơn đã thu))
+  M --> IS : phần tách được (pool)
+  IS -> M : 10: splitByItem(pool, lines, parts)
+  note right of M : mỗi đơn vị thuộc đúng một hóa đơn; phần chưa gán vào hóa đơn đầu;\nkét có trả chai để nguyên dòng; mỗi hóa đơn có món;\nΣ hóa đơn = Σ pool (BR-E07) — sai → 400 kèm mã
+  M --> IS : BilledLine[][]
+  IS -> IR : 11: saveLines(id, lines, lineVersion, tx, BY_ITEM) cho hóa đơn có sẵn
+  IS -> IR : 12: create({code: HD{phiên}N{k}, splitMode: BY_ITEM}, lines, tx) cho phần thêm
+  IS -> AU : 13: record({action: "INVOICE_SPLIT", before, after}, tx)
+end
+IS --> C : 14: SessionInvoices (n hóa đơn Mở)
+C --> F : 15: 200
+F --> TN : 16: n hóa đơn; mỗi hóa đơn thu riêng theo UC-E02,\nthuế tính riêng theo dòng khi Đã thanh toán (BR-H06)
+
+== A4 Gộp lại ==
+TN -> C : 17: POST /api/sessions/{id}/invoices/merge {invoices}
+C -> IS : 18: mergeSplit(user, sessionId, invoices)
+note right of IS : kiểm như 5–9; dồn pool về hóa đơn giữ lại (splitMode = NONE),\nInvoiceRepository.remove() hóa đơn thừa, nhật ký INVOICE_MERGED
+@enduml

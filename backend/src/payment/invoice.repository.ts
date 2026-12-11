@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
-import type { Invoice, InvoiceStatus } from '../generated/prisma/client.js';
+import type { Invoice, InvoiceStatus, SplitMode } from '../generated/prisma/client.js';
 import type { BilledLine } from './billing-calculator.js';
 import type { InvoiceLineQty } from './invoice-math.js';
 
@@ -51,7 +51,7 @@ export class InvoiceRepository {
 
   /** Lập hóa đơn Mở với dòng hóa đơn; basedOnLineVersion = lineVersion đang dùng (BR-E05). */
   create(
-    data: { code: string; sessionId: number; basedOnLineVersion: number },
+    data: { code: string; sessionId: number; basedOnLineVersion: number; splitMode?: SplitMode },
     billed: BilledLine[],
     tx: DbTx,
   ): Promise<InvoiceWithLines> {
@@ -75,11 +75,13 @@ export class InvoiceRepository {
     billed: BilledLine[],
     lineVersion: number,
     tx: DbTx,
+    splitMode?: SplitMode, // UC-E03: đổi kiểu tách khi tách, gộp lại; bỏ trống thì giữ nguyên
   ): Promise<InvoiceWithLines> {
     await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
     return tx.invoice.update({
       where: { id },
       data: {
+        ...(splitMode ? { splitMode } : {}),
         basedOnLineVersion: lineVersion,
         version: { increment: 1 },
         lines: {
@@ -91,6 +93,11 @@ export class InvoiceRepository {
       },
       include: withLines,
     });
+  }
+
+  /** UC-E03 A4, BR-E07: xóa hóa đơn tách thừa khi gộp lại. Chỉ gọi cho hóa đơn Mở chưa có giao dịch nào. */
+  async remove(id: number, tx: DbTx): Promise<void> {
+    await tx.invoice.delete({ where: { id } }); // invoice_line xóa theo (onDelete: Cascade)
   }
 
   /**

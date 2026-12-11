@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -12,6 +13,7 @@ import type {
   InvoiceStatus,
   Payment,
   SessionStatus,
+  SplitMode,
 } from '../generated/prisma/client.js';
 import {
   BillingCalculator,
@@ -23,6 +25,10 @@ import {
   billedForInvoice,
   coverage,
   invoiceCode,
+  type InvoiceLineQty,
+  nextInvoiceSeq,
+  SplitError,
+  splitByItem,
   uncoveredLines,
 } from './invoice-math.js';
 import { InvoiceRepository, type InvoiceWithLines } from './invoice.repository.js';
@@ -61,6 +67,7 @@ export interface InvoiceView {
   code: string;
   sessionId: number;
   status: InvoiceStatus;
+  splitMode: SplitMode; // UC-E03
   version: number; // gửi lại khi ghi giao dịch (BR-E12)
   basedOnLineVersion: number;
   stale: boolean; // hóa đơn Mở lập theo dòng món cũ (BR-E05): mở lại để tính lại
@@ -79,6 +86,28 @@ export interface SessionInvoices {
   sessionId: number;
   lineVersion: number;
   invoices: InvoiceView[]; // các hóa đơn chưa trả xong; có thể hai hóa đơn khi gọi thêm sau trả một phần (BR-B01)
+}
+
+/** UC-E03: client gửi các hóa đơn Mở đang xem kèm phiên bản (BR-E12). */
+export interface InvoiceRef {
+  id: number;
+  version: number;
+}
+
+export interface SplitByItemInput {
+  invoices: InvoiceRef[];
+  parts: InvoiceLineQty[][]; // phần gán cho từng hóa đơn; phần chưa gán vào hóa đơn đầu
+}
+
+/** Phần tách được của phiên (UC-E03 tiền điều kiện, A3). */
+interface Splittable {
+  sessionId: number;
+  snap: BillingSnapshot;
+  priced: Priced;
+  all: InvoiceWithLines[];
+  open: InvoiceWithLines[];
+  withPayments: Set<number>; // hóa đơn Mở chỉ có giao dịch thất bại: không xóa được
+  pool: BilledLine[];
 }
 
 export interface PreBill {
@@ -162,12 +191,17 @@ export class InvoiceService {
       await this.requireAllServed(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
-      const open = all.find((i) => i.status === 'OPEN');
+      const opens = all.filter((i) => i.status === 'OPEN');
 
-      if (open) {
-        // BR-E05: hóa đơn Mở (chưa có giao dịch thành công) lập theo dòng món cũ thì lập lại.
-        if (open.basedOnLineVersion !== snap.lineVersion)
-          await this.rebuild(user, open, all, snap, priced, tx, device);
+      if (opens.length) {
+        // BR-E05: hóa đơn Mở (chưa có giao dịch thành công) lập theo dòng món cũ thì lập lại. Hóa đơn đã tách
+        // (UC-E03) lập lại lần lượt theo id: hóa đơn đầu nhận phần mới chưa gán (BR-E07), hóa đơn sau giữ phần của mình.
+        for (const o of opens) {
+          if (o.basedOnLineVersion === snap.lineVersion) continue;
+          const fresh = await this.invoices.findBySession(sessionId, tx);
+          await this.rebuild(user, fresh.find((i) => i.id === o.id)!, fresh, snap, priced, tx, device);
+        }
+        if (opens.length > 1) await this.dropEmptySplits(user, sessionId, tx, device);
       } else {
         // Chưa có hóa đơn Mở: lập từ các dòng chưa thuộc hóa đơn nào. Hóa đơn Trả một phần giữ nguyên
         // dòng món, phần gọi thêm vào hóa đơn mới (BR-B01, BR-E08, #67).
@@ -200,16 +234,47 @@ export class InvoiceService {
         }
       }
 
-      const unpaid = (await this.invoices.findBySession(sessionId, tx)).filter(
-        (i) => i.status !== 'PAID',
-      );
-      return {
-        sessionId,
-        lineVersion: snap.lineVersion,
-        invoices: await Promise.all(
-          unpaid.map((i) => this.buildView(i, snap, priced, tx)),
-        ),
-      };
+      return this.sessionInvoices(sessionId, snap, priced, tx);
+    });
+  }
+
+  /**
+   * UC-E03 luồng chính: tách theo món (BR-E07). Mỗi hóa đơn tính thuế riêng theo dòng nó chứa khi sang
+   * Đã thanh toán (BR-H06), thanh toán riêng theo UC-E02.
+   */
+  async splitByItem(
+    user: AuthUser,
+    sessionId: number,
+    input: SplitByItemInput,
+    device?: string,
+  ): Promise<SessionInvoices> {
+    return this.prisma.$transaction(async (tx) => {
+      const ctx = await this.splittable(sessionId, input.invoices, tx);
+      let parts: BilledLine[][];
+      try {
+        parts = splitByItem(ctx.pool, ctx.snap.lines, input.parts);
+      } catch (e) {
+        if (e instanceof SplitError) throw new BadRequestException({ code: e.code, message: e.message });
+        throw e;
+      }
+      await this.saveSplit(user, ctx, parts, 'BY_ITEM', 'INVOICE_SPLIT', tx, device);
+      return this.sessionInvoices(sessionId, ctx.snap, ctx.priced, tx);
+    });
+  }
+
+  /** UC-E03 A4: gộp các hóa đơn tách (đều còn Mở, chưa có giao dịch thành công hay chờ xác nhận) về một hóa đơn. */
+  async mergeSplit(
+    user: AuthUser,
+    sessionId: number,
+    invoices: InvoiceRef[],
+    device?: string,
+  ): Promise<SessionInvoices> {
+    return this.prisma.$transaction(async (tx) => {
+      const ctx = await this.splittable(sessionId, invoices, tx);
+      if (ctx.open.length < 2)
+        throw conflict('NOT_SPLIT', 'Hóa đơn chưa tách, không có gì để gộp');
+      await this.saveSplit(user, ctx, [ctx.pool], 'NONE', 'INVOICE_MERGED', tx, device);
+      return this.sessionInvoices(sessionId, ctx.snap, ctx.priced, tx);
     });
   }
 
@@ -331,6 +396,7 @@ export class InvoiceService {
       code: inv.code,
       sessionId: inv.sessionId,
       status: inv.status,
+      splitMode: inv.splitMode,
       version: inv.version,
       basedOnLineVersion: inv.basedOnLineVersion,
       stale: inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion,
@@ -344,6 +410,169 @@ export class InvoiceService {
       payments: payments.map(paymentView),
       taxLines,
     };
+  }
+
+  /** Các hóa đơn chưa trả xong của phiên (UC-E02 bước 2). */
+  private async sessionInvoices(
+    sessionId: number,
+    snap: BillingSnapshot,
+    priced: Priced,
+    tx: DbTx,
+  ): Promise<SessionInvoices> {
+    const unpaid = (await this.invoices.findBySession(sessionId, tx)).filter(
+      (i) => i.status !== 'PAID',
+    );
+    return {
+      sessionId,
+      lineVersion: snap.lineVersion,
+      invoices: await Promise.all(
+        unpaid.map((i) => this.buildView(i, snap, priced, tx)),
+      ),
+    };
+  }
+
+  /**
+   * UC-E03 tiền điều kiện, A3: phiên Chờ thanh toán, phần tách là các hóa đơn Mở không có giao dịch thành công hay
+   * chờ xác nhận, cộng dòng mới chưa thuộc hóa đơn nào. Client phải đang xem đúng các hóa đơn đó (BR-E12).
+   */
+  private async splittable(
+    sessionId: number,
+    seen: InvoiceRef[],
+    tx: DbTx,
+  ): Promise<Splittable> {
+    const snap = await this.session.getForBilling(sessionId, tx); // khóa hàng phiên
+    if (snap.status !== 'AWAITING_PAYMENT')
+      throw conflict(
+        'SESSION_NOT_AWAITING_PAYMENT',
+        'Phiên chưa ở Chờ thanh toán, yêu cầu thanh toán trước',
+      );
+    await this.requireAllServed(sessionId, tx);
+    const priced = await this.price(snap);
+    const all = await this.invoices.findBySession(sessionId, tx);
+    const open = all.filter((i) => i.status === 'OPEN');
+    if (!open.length)
+      throw conflict(
+        'NOTHING_TO_SPLIT',
+        'Không có hóa đơn Mở để tách; hóa đơn đã thu một phần không tách lại được (A3)',
+      );
+    const withPayments = new Set<number>();
+    for (const inv of open) {
+      const ps = await this.payments.findByInvoice(inv.id, tx);
+      if (ps.some((p) => p.status !== 'FAILED'))
+        throw conflict(
+          'INVOICE_HAS_PAYMENT',
+          `Hóa đơn ${inv.code} có giao dịch chờ xác nhận hoặc đã thu, không tách hay gộp được (A3)`,
+        );
+      if (ps.length) withPayments.add(inv.id);
+      if (inv.discountAmount > 0)
+        throw conflict(
+          'INVOICE_HAS_DISCOUNT',
+          `Hóa đơn ${inv.code} có giảm giá; bỏ giảm giá rồi tách, sau đó giảm giá trên từng hóa đơn`,
+        );
+    }
+    const versions = new Map(seen.map((i) => [i.id, i.version]));
+    const changed = () =>
+      conflict('INVOICE_CHANGED', 'Hóa đơn vừa được cập nhật, tải lại rồi thao tác lại');
+    if (versions.size !== open.length || open.some((i) => versions.get(i.id) !== i.version))
+      throw changed();
+    for (const inv of open)
+      if (!(await this.invoices.claimVersion(inv.id, inv.version, tx))) throw changed();
+    // Dòng của hóa đơn Mở và dòng mới gọi thêm, theo số tính tiền hiện tại (BR-E05).
+    const pool = uncoveredLines(
+      priced.billed,
+      snap.lines,
+      coverage(all.filter((i) => i.status !== 'OPEN')),
+    );
+    return { sessionId, snap, priced, all, open, withPayments, pool };
+  }
+
+  /**
+   * Lưu kết quả tách/gộp: dùng lại hóa đơn Mở có sẵn theo id (ưu tiên hóa đơn có giao dịch thất bại vì không xóa
+   * được), lập thêm hóa đơn mới, xóa hóa đơn thừa. Nhật ký trước/sau (BR-G05).
+   */
+  private async saveSplit(
+    user: AuthUser,
+    ctx: Splittable,
+    parts: BilledLine[][],
+    mode: SplitMode,
+    action: 'INVOICE_SPLIT' | 'INVOICE_MERGED',
+    tx: DbTx,
+    device?: string,
+  ): Promise<void> {
+    const { sessionId, snap, open, withPayments } = ctx;
+    const ranked = [...open].sort(
+      (a, b) =>
+        Number(withPayments.has(b.id)) - Number(withPayments.has(a.id)) || a.id - b.id,
+    );
+    const keep = ranked.slice(0, parts.length).sort((a, b) => a.id - b.id);
+    const drop = ranked.slice(parts.length);
+    if (drop.some((i) => withPayments.has(i.id)))
+      throw conflict(
+        'INVOICE_HAS_PAYMENT',
+        'Hóa đơn tách đã có giao dịch (kể cả thất bại) không xóa được; giữ ít nhất số hóa đơn đó',
+      );
+    for (const inv of drop) await this.invoices.remove(inv.id, tx);
+    let seq = nextInvoiceSeq(ctx.all);
+    const saved: InvoiceWithLines[] = [];
+    for (const [k, lines] of parts.entries())
+      saved.push(
+        k < keep.length
+          ? await this.invoices.saveLines(keep[k].id, lines, snap.lineVersion, tx, mode)
+          : await this.invoices.create(
+              {
+                code: invoiceCode(sessionId, seq++),
+                sessionId,
+                basedOnLineVersion: snap.lineVersion,
+                splitMode: mode,
+              },
+              lines,
+              tx,
+            ),
+      );
+    const brief = (i: InvoiceWithLines) => ({
+      id: i.id,
+      code: i.code,
+      lines: i.lines.map((l) => ({ ...l })),
+    });
+    await this.audit.record(
+      {
+        action,
+        actorId: user.id,
+        device,
+        target: `session:${sessionId}`,
+        before: { invoices: open.map(brief) },
+        after: { splitMode: mode, lineVersion: snap.lineVersion, invoices: saved.map(brief) },
+      },
+      tx,
+    );
+  }
+
+  /** Sau khi lập lại hóa đơn đã tách, hóa đơn tách không còn món (món bị hủy, trả) và chưa có giao dịch thì xóa. */
+  private async dropEmptySplits(
+    user: AuthUser,
+    sessionId: number,
+    tx: DbTx,
+    device?: string,
+  ): Promise<void> {
+    const opens = (await this.invoices.findBySession(sessionId, tx)).filter(
+      (i) => i.status === 'OPEN',
+    );
+    for (const inv of opens.slice(1)) {
+      if (inv.lines.length) continue;
+      if ((await this.payments.findByInvoice(inv.id, tx)).length) continue;
+      await this.invoices.remove(inv.id, tx);
+      await this.audit.record(
+        {
+          action: 'INVOICE_MERGED',
+          actorId: user.id,
+          device,
+          target: `invoice:${inv.id}`,
+          before: { code: inv.code, lines: [] },
+          after: { removed: true, reason: 'Hóa đơn tách không còn món sau khi lập lại (BR-E05)' },
+        },
+        tx,
+      );
+    }
   }
 
   /** BR-E01, UC-E01 A1: còn món chưa phục vụ thì chưa lập tạm tính, hóa đơn. */

@@ -2,6 +2,8 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import { createPortal } from 'react-dom'
 import { api, ApiError } from './api'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
+import { SplitEditor } from './SplitBill'
+import { mergeInvoices, splittable } from './split-bill'
 
 // UC-E01 Tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
 interface Session { id: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
@@ -23,6 +25,7 @@ interface Invoice extends Bill {
   id: number
   code: string
   status: 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'WRITTEN_OFF'
+  splitMode: 'NONE' | 'BY_ITEM' | 'EQUAL' | 'BY_AMOUNT' // UC-E03
   version: number
   issuedAt: string | null
   payments: Payment[]
@@ -94,6 +97,7 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
   const [unserved, setUnserved] = useState<Unserved[]>([])
   const [bill, setBill] = useState<PreBill | null>(null)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
+  const [splitting, setSplitting] = useState(false) // UC-E03
   const [seller, setSeller] = useState<Seller | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -127,6 +131,9 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
     setInvoices((await api<{ invoices: Invoice[] }>(`/sessions/${session.id}/invoice`, { method: 'POST' })).invoices)
   })
   const replace = (inv: Invoice) => setInvoices((list) => list?.map((i) => (i.id === inv.id ? inv : i)) ?? null)
+  // UC-E03: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới tách, gộp được (A3).
+  const canSplit = invoices ? splittable(invoices) : []
+  const merge = () => run(async () => setInvoices(await mergeInvoices(session.id, canSplit)))
 
   return (
     <section className="pay">
@@ -168,7 +175,22 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
         </>
       )}
 
-      {invoices?.map((inv) => (
+      {canCollect && canSplit.length > 0 && !splitting && (
+        <div className="row">
+          <button className="secondary" disabled={busy} onClick={() => setSplitting(true)}>Tách hóa đơn theo món</button>
+          {canSplit.length > 1 && <button className="secondary" disabled={busy} onClick={merge}>Gộp lại một hóa đơn</button>}
+        </div>
+      )}
+      {splitting && (
+        <SplitEditor
+          sessionId={session.id}
+          invoices={canSplit}
+          onDone={(list) => { setInvoices(list); setSplitting(false) }}
+          onCancel={() => { setSplitting(false); void openInvoices() }}
+        />
+      )}
+
+      {!splitting && invoices?.map((inv) => (
         <InvoicePanel key={inv.id} invoice={inv} session={session} seller={seller} onChange={replace} onReopen={openInvoices} />
       ))}
       {invoices && invoices.length > 0 && invoices.every((i) => i.status === 'PAID') && (
@@ -238,7 +260,7 @@ function InvoicePanel({ invoice, session, seller, onChange, onReopen }: {
 
   return (
     <div className="invoice">
-      <h3>Hóa đơn {invoice.code}: {invoiceStatus[invoice.status]}</h3>
+      <h3>Hóa đơn {invoice.code}: {invoiceStatus[invoice.status]}{invoice.splitMode === 'BY_ITEM' && ' (tách theo món)'}</h3>
       <BillTable bill={invoice} />
       {invoice.payments.length > 0 && (
         <ul>
@@ -278,7 +300,13 @@ function InvoicePanel({ invoice, session, seller, onChange, onReopen }: {
             <input required type="number" min={1} max={method === 'CASH' ? undefined : toCollect} step={1} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </label>
           {method === 'CASH' && <button type="button" className="secondary" onClick={() => setAmount(String(toCollect))}>Khách đưa đủ {vnd(toCollect)}</button>}
-          {method === 'CASH' && value >= toCollect && <p>Tiền thối: {vnd(value - toCollect)}</p>}
+          {method === 'CASH' && value > toCollect && pending.length > 0 && (
+            // BR-E11: chuyển khoản chờ chưa tính vào đã thu, nên máy chủ thối theo còn phải trả chưa trừ khoản chờ.
+            <p className="error">
+              Đang chờ chuyển khoản {vnd(invoice.remaining - toCollect)}: máy chủ không thối tiền phần này. Thối tay {vnd(value - toCollect)} rồi nhập {vnd(toCollect)}, nếu không phần chuyển về sau sẽ thành tiền dư chờ hoàn.
+            </p>
+          )}
+          {method === 'CASH' && value >= toCollect && <p>Tiền thối: {vnd(Math.max(0, value - invoice.remaining))}</p>}
           {short && <p className="error">Còn thiếu {vnd(toCollect - value)}. Tiếp tục thì ghi là trả một phần.</p>}
           <button disabled={busy || value <= 0}>
             {busy ? 'Đang ghi…' : method === 'BANK_TRANSFER' ? 'Tạo yêu cầu chuyển khoản' : short ? `Thu một phần ${vnd(value)}` : 'Xác nhận thu tiền'}

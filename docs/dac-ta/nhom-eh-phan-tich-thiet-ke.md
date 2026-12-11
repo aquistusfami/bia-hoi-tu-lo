@@ -139,6 +139,8 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | --- | --- | --- |
 | `POST /api/sessions/{sessionId}/invoice` | UC-E02 bước 1–2: lập hoặc mở hóa đơn | `collect`: thu ngân |
 | `GET /api/invoices/{id}` | Xem hóa đơn, còn phải trả | `collect` |
+| `POST /api/sessions/{sessionId}/invoices/split` `{invoices:[{id,version}], parts:[[{orderLineId,quantity}]]}` | UC-E03 tách theo món (BR-E07); 400 `INVALID_SPLIT_QUANTITY`, `LINE_NOT_DIVISIBLE`, `EMPTY_SPLIT_PART`…; 409 `INVOICE_HAS_PAYMENT` (A3), `INVOICE_CHANGED` (BR-E12) | `collect` |
+| `POST /api/sessions/{sessionId}/invoices/merge` `{invoices:[{id,version}]}` | UC-E03 A4: gộp lại một hóa đơn; 409 `NOT_SPLIT` | `collect` |
 | `POST /api/invoices/{id}/payments` | UC-E02 bước 3–9, A1.1, A2, A4 | `collect` |
 | `POST /api/payments/{id}/confirm` | UC-E02 A1.3: đã nhận tiền chuyển khoản | `collect` |
 | `POST /api/payments/{id}/fail` | UC-E02 A1.4: khách đổi phương thức | `collect` |
@@ -206,7 +208,17 @@ Biểu đồ: [`uml/nhom-eh/seq_design_e02_a1.puml`](../uml/nhom-eh/seq_design_e
 - Xác nhận (14–23): khóa giao dịch (`FOR UPDATE`); đã `SUCCEEDED` thì trả kết quả cũ. `allocate(received, còn phải trả)` cho phần phân bổ và phần dư; có dư thì `excessStatus = AWAITING_REFUND` và báo quản ca (BR-E09). Sau đó như luồng chính: đủ thì Đã thanh toán, thiếu thì Trả một phần.
 - Quá P08 (29–32): công việc định kỳ tìm giao dịch `PENDING` quá P08 và báo quản ca; khách đổi phương thức thì thu ngân đánh dấu Thất bại (35).
 
-UC-E01 (kiểm đồ, tạm tính) dùng chung `InvoiceService`, `BillingCalculator` để tính tạm tính và không ghi hóa đơn. Biểu đồ tuần tự thiết kế của UC-E01 vẽ sau khi chốt `ReturnRequest` (mục 9, điểm 2).
+### 7.3 Tách hóa đơn theo món (UC-E03, #34)
+
+- `InvoiceService.splitByItem` trong một giao dịch: khóa hàng phiên (`getForBilling`), phiên phải Chờ thanh toán, hết món chưa phục vụ. Phần tách = dòng của mọi hóa đơn Mở cộng dòng mới chưa thuộc hóa đơn nào, theo số tính tiền hiện tại (BR-E05). Hóa đơn Mở có giao dịch chờ xác nhận hoặc thành công thì 409 (A3).
+- Client gửi các hóa đơn Mở đang xem kèm `version`; thiếu, thừa hay lệch phiên bản thì 409 `INVOICE_CHANGED`, sau đó `claimVersion` từng hóa đơn (BR-E12).
+- Hàm thuần `splitByItem` (`invoice-math.ts`) kiểm mỗi đơn vị thuộc đúng một hóa đơn, phần chưa gán vào hóa đơn đầu, mỗi hóa đơn có món, dòng két có trả chai giữ nguyên cả dòng, tổng các hóa đơn bằng tổng phần tách (BR-E07). Thuế mỗi hóa đơn tính riêng theo dòng nó chứa khi sang Đã thanh toán (BR-H06), không cần thêm cột.
+- Lưu: dùng lại hóa đơn Mở có sẵn theo id, lập thêm hóa đơn mới (`splitMode = BY_ITEM`), xóa hóa đơn thừa khi tách lại thành ít phần hơn hoặc gộp lại (A4, `splitMode = NONE`). Nhật ký `INVOICE_SPLIT`, `INVOICE_MERGED` (BR-G05).
+- Dòng món đổi sau khi tách: `openForSession` lập lại lần lượt từng hóa đơn Mở theo id; hóa đơn đầu nhận phần mới, hóa đơn sau giữ phần của mình; hóa đơn tách không còn món và chưa có giao dịch thì xóa.
+- **Mặc định đã chọn (TV4):** (1) giao dịch thất bại không chặn tách; hóa đơn có giao dịch thất bại không xóa được nên luôn được giữ lại khi gộp; (2) hóa đơn có giảm giá thì chưa cho tách (409 `INVOICE_HAS_DISCOUNT`) vì chưa chốt cách chia giảm giá; (3) hóa đơn bị xóa chưa có giao dịch nào nên số thứ tự trong mã có thể dùng lại.
+- Chưa làm: chia đều (A1) và theo số tiền (A2) cần phân bổ thuế theo tỷ lệ nhóm thuế của phiên (BR-H06) và `assignedAmount`; ghi vào báo cáo.
+
+UC-E01 (kiểm đồ, tạm tính) dùng chung `InvoiceService`, `BillingCalculator` để tính tạm tính và không ghi hóa đơn. Biểu đồ: [`uml/nhom-eh/seq_design_e01.puml`](../uml/nhom-eh/seq_design_e01.puml). Tách hóa đơn: [`uml/nhom-eh/seq_design_e03.puml`](../uml/nhom-eh/seq_design_e03.puml).
 
 ## 8. Thiết kế lớp, trạng thái và dữ liệu (việc 7)
 
@@ -226,6 +238,8 @@ Biểu đồ: [`uml/nhom-eh/state_invoice.puml`](../uml/nhom-eh/state_invoice.pu
 | --- | --- | --- | --- | --- | --- |
 | – | `openForSession` | Phiên Chờ thanh toán, chưa có hóa đơn Mở | Lập dòng hóa đơn, `basedOnLineVersion = lineVersion` | Mở | BR-E01, BR-E05 |
 | Mở | Dòng món đổi | Chưa có giao dịch thành công | Tính lại dòng và số phải trả, `version++` | Mở | BR-E05 |
+| Mở | Tách theo món (UC-E03) | Không có giao dịch chờ xác nhận, thành công | Chia dòng hóa đơn, lập thêm hóa đơn Mở, `splitMode = BY_ITEM` | Mở (n hóa đơn) | BR-E07, BR-H06 |
+| Mở (đã tách) | Gộp lại (UC-E03 A4) | Như trên | Dồn dòng về một hóa đơn, xóa hóa đơn thừa, `splitMode = NONE` | Mở | BR-E07 |
 | Mở | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E08, BR-E09 |
 | Mở, Trả một phần | Giao dịch thành công | Σ phân bổ = số phải trả | `issuedAt = now` (chốt thuế suất theo ngày này) | Đã thanh toán | BR-E09, BR-H02, BR-H03 |
 | Trả một phần | Giao dịch thành công | Σ phân bổ < số phải trả | `version++` | Trả một phần | BR-E09 |
@@ -254,3 +268,85 @@ Các bảng của module đã có trong migration `20261205120000_domain_model` 
 3. **Hợp đồng service** (TV2, TV3): `SessionService.getForBilling`, `markPaid`; `CatalogService.getSaleUnits`; `RealtimeGateway.notifyRole`. Tên và kiểu theo 6.2.
 4. ~~**Phụ thuộc vòng `payment` ↔ `shift`**~~ **Đã chốt** (TV1, #64): `payment` không import `ShiftModule`; kiểm BR-F01 và lấy `shiftId` qua lớp trừu tượng `CurrentShift` trong `common`, `ShiftModule` cung cấp bản cài đặt toàn cục. Không dùng guard, không dùng `forwardRef`; chiều phụ thuộc vẫn một chiều `shift ..> payment` như `kien-truc-goi.puml`. Đã sửa 5, 6.1, 6.2, 7.1 và các biểu đồ thiết kế theo.
 5. **Mã lỗi** (TV1): đã chốt 403 khi chưa nhận ca; 409 dành cho xung đột dữ liệu (khóa lạc quan BR-E12, trùng `requestKey`, hóa đơn cũ BR-E05). Còn đề xuất: thân lỗi 409 mang mã `INVOICE_CHANGED`, `LINES_CHANGED` để giao diện phân biệt cách xử lý.
+
+## 10. Cài đặt và kiểm thử (việc 10, #25, #31)
+
+Theo mục 6 của mẫu Đăng nhập. Module `payment` của backend NestJS và trang thu ngân của frontend React; chạy cả hệ thống bằng `docker compose up -d --build` (CLAUDE.md, mục Lệnh).
+
+### 10.1 Cấu trúc mã
+
+```
+backend/src/payment/
+├─ payment.controller.ts        «control» REST: hóa đơn, giao dịch, tách/gộp, tạm tính (mục 6.2)
+├─ tax-rate.controller.ts       «control» UC-H01; report.controller.ts: doanh thu theo nhóm thuế (A4)
+├─ checkout.service.ts          UC-E01 bước 1–3: yêu cầu thanh toán, danh sách bàn cho thu ngân
+├─ invoice.service.ts           UC-E01 tạm tính, UC-E02 lập/mở hóa đơn, UC-E03 tách/gộp
+├─ payment.service.ts           UC-E02 ghi giao dịch, xác nhận/thất bại chuyển khoản, chốt thuế
+├─ tax-rate.service.ts          UC-H01 thêm thuế suất có ngày hiệu lực
+├─ billing-calculator.ts        hàm thuần: thành tiền, số phải trả, phân bổ giảm giá, thuế, phân bổ giao dịch
+├─ invoice-math.ts              hàm thuần: dòng hóa đơn ↔ dòng món, tách theo món (BR-E07)
+├─ tax-schedule.ts              hàm thuần: lập bảng hiệu lực thuế suất (BR-H13)
+├─ invoice-billed-line.guard.ts BR-E08 cho session (UC-C02), cung cấp qua billed-line.module.ts
+├─ overdue-transfer.job.ts      mỗi phút báo quản ca chuyển khoản chờ quá P08 (BR-E11)
+├─ ports.ts                     hợp đồng với session, catalog, realtime (mục 6.2)
+├─ *.repository.ts              Prisma: invoice, invoice_line, payment, tax_rate
+└─ *.spec.ts                    unit test (Vitest)
+frontend/src/
+├─ PaymentPage.tsx              «boundary» PaymentForm, InvoicePrinter: danh sách bàn, tạm tính, hóa đơn, thu tiền, in
+├─ SplitBill.tsx, split-bill.ts «boundary» tách hóa đơn theo món, gộp lại
+└─ Returns.tsx                  ReturnEntryPanel kiểm đồ (TV5), gắn vào PaymentPage
+```
+
+### 10.2 Đoạn mã then chốt
+
+Tính toán đặt trong hàm thuần (`BillingCalculator`, `invoice-math`) để kiểm thử không cần CSDL; service chỉ điều phối giao dịch, khóa và nhật ký (mục 8.1).
+
+```ts
+// BillingCalculator – BR-E09: phần phân bổ không vượt còn phải trả, phần dư tách riêng
+allocate(received: number, remaining: number): Allocation {
+  const allocated = Math.min(received, remaining);
+  return { allocated, excess: received - allocated };
+}
+
+// PaymentService.recordTx – BR-E12: khóa lạc quan, người thứ hai bị chặn, không ghi trùng
+if (!(await this.invoices.claimVersion(inv.id, input.invoiceVersion, tx)))
+  throw conflict('INVOICE_CHANGED', 'Hóa đơn vừa được thu ngân khác cập nhật, tải lại hóa đơn');
+// BR-E05: hóa đơn chưa có giao dịch thành công mà dòng món đổi thì phải mở lại để tính lại
+if (inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion)
+  throw conflict('LINES_CHANGED', 'Dòng món của phiên vừa thay đổi, mở lại hóa đơn để tính lại');
+```
+
+### 10.3 Luồng trên giao diện
+
+1. Phục vụ hoặc thu ngân chọn bàn → **Yêu cầu thanh toán**: phiên sang Chờ thanh toán; còn món chưa phục vụ thì liệt kê (A1).
+2. **Kiểm đồ trả lại**: nhập số chai/lon trả, gửi quầy bia; quầy xác nhận số thực nhận. Không có đồ trả thì bấm "Không có đồ trả" (BR-E02).
+3. **Tạm tính**: in phiếu "TẠM TÍNH – CHƯA THU TIỀN" kèm thuế tham khảo; khách gọi thêm thì phiếu hết hiệu lực.
+4. Thu ngân bấm **Thanh toán**: lập hóa đơn. Có thể **Tách hóa đơn theo món** (nhập số lượng cho hóa đơn 2..n) hoặc **Gộp lại**.
+5. Mỗi hóa đơn: tiền mặt (tiền thối), chuyển khoản (Chờ xác nhận → "Đã nhận tiền" hoặc "Khách đổi cách trả"), hoặc thu một phần rồi đổi phương thức (hỗn hợp). Đủ tiền thì in hóa đơn; trả đủ mọi hóa đơn thì phiên Đã thanh toán, bàn vẫn Có khách.
+
+### 10.4 Kết quả kiểm thử
+
+Unit test `npm test` trong `backend`: 100 test của `src/payment` đạt (12/12/2026), cùng test trả đồ, BR-E08 ở module session. Bảng theo luồng; kết quả theo kịch bản nghiệm thu ở `docs/06-kiem-thu.md` (#37).
+
+| Luồng | Nội dung kiểm | File test |
+| --- | --- | --- |
+| UC-E01 chính, A1 | Yêu cầu thanh toán, nhật ký một lần; còn món chưa phục vụ → 409 | `payment.services.spec.ts` |
+| UC-E01 A5 | Còn đồ trả chờ quầy bia → 409 `RETURN_PENDING` | `payment.services.spec.ts` |
+| BR-E03, BR-E04 | V4 trả chai lẻ, V5 két trừ giá hoàn mỗi chai | `billing-calculator.spec.ts` |
+| BR-H02, BR-H03, BR-H05 | V1, V2 thuế theo ngày; V3 phân bổ giảm giá, phần lệch làm tròn | `billing-calculator.spec.ts` |
+| UC-E02 chính, A3 | Tiền mặt đủ, thối, chốt thuế; thiếu → Trả một phần | `payment.services.spec.ts` |
+| UC-E02 A1, A4 | V7 hỗn hợp; chuyển khoản chờ chưa tính; V8 chuyển dư Chờ hoàn; đổi phương thức → Thất bại; quá P08 báo quản ca | `payment.services.spec.ts`, `overdue-transfer.job.spec.ts` |
+| UC-E02 A6, A7 | Hai thu ngân → 409 `INVOICE_CHANGED`; gửi lại cùng mã không ghi trùng; dòng món đổi → 409 `LINES_CHANGED` | `payment.services.spec.ts` |
+| BR-B01, BR-E14, BR-E15 | Gọi thêm sau trả một phần hoặc đã trả: hóa đơn mới, hóa đơn cũ giữ nguyên | `payment.services.spec.ts` |
+| UC-E03 | Tách theo món, phần chưa gán vào hóa đơn đầu, két giữ nguyên dòng, thuế riêng; A3 chặn; A4 gộp lại; lập lại khi món đổi | `invoice-math.spec.ts`, `payment.services.spec.ts` |
+| UC-H01 | Bảng hiệu lực thuế suất, 2 ví dụ đặc tả; doanh thu theo nhóm thuế | `tax-schedule.spec.ts`, `revenue-report.spec.ts` |
+| BR-G01 | Quyền theo 5 vai trò | `payment.policy.spec.ts` |
+| BR-E08 | Dòng đã thu tiền không hủy, miễn tiền được | `invoice-billed-line.guard.spec.ts` |
+
+### 10.5 Phạm vi và giới hạn
+
+- **Đã cài:** Bắt buộc của nhóm E+H (UC-E01, UC-E02 tiền mặt và chuyển khoản, UC-H01); Nên có: thanh toán một phần, hỗn hợp, tách hóa đơn theo món.
+- **Chưa cài (Nên có):** chia đều (UC-E03 A1) và theo số tiền (A2) vì cần phân bổ thuế theo tỷ lệ nhóm thuế của phiên (BR-H06); giảm giá có phê duyệt (UC-E04); vẽ mã QR chuyển khoản (giao diện hiện số tiền và nội dung là mã hóa đơn, BR-E11); đóng phiên thất thu khi khách bỏ về (UC-F04 A3, TV2).
+- **Mở rộng, chỉ đặc tả:** điều chỉnh, hoàn tiền sau thanh toán (UC-E05), đặt cọc (BR-E10), hóa đơn điện tử.
+- Kiểm thử mới ở mức unit test với CSDL giả lập trong bộ nhớ; câu lệnh Prisma (khóa `FOR UPDATE`, giao dịch Serializable) cần chạy lại trên CSDL thật theo `docs/06-kiem-thu.md`.
+
