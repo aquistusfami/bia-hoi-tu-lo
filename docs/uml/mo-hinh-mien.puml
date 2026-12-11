@@ -1,7 +1,7 @@
 @startuml mo-hinh-mien
 ' Mô hình miền (việc 3, TV5 soạn, TV1 review).
 ' Nguồn: docs/01-tong-quan-nghiep-vu.md mục 3, docs/02-quy-tac-nghiep-vu.md; khớp backend/prisma/schema.prisma (PR #44): Account, Role, AccountStatus, Param, AuditLog.
-' Trang 1: toàn bộ mô hình (23 lớp). Trang 2: giá trị các kiểu liệt kê.
+' Trang 1: toàn bộ mô hình (24 lớp). Trang 2: giá trị các kiểu liệt kê.
 ' Tên lớp, thuộc tính, nhãn liên kết, giá trị liệt kê viết tiếng Anh (CLAUDE.md, Quy ước: tên lớp/biến/bảng).
 ' Thuộc tính có kiểu là một lớp (vd. assignedStaff : Account) là liên kết tới lớp đó, viết dạng thuộc tính cho sơ đồ gọn.
 ' Nghĩa tiếng Việt, module, ký hiệu: docs/uml/mo-hinh-mien.md.
@@ -79,6 +79,13 @@ class CancelRequest {
   requestedBy : Account
   confirmedBy : Account [0..1]
   approvedBy : Account [0..1]
+}
+class ReturnRequest {
+  quantity
+  confirmedQty [0..1]
+  status : ReturnRequestStatus
+  requestedBy : Account
+  confirmedBy : Account [0..1]
 }
 class MenuItem {
   name
@@ -199,6 +206,7 @@ Order "1" -right- "0..2" PrepTicket
 Order "1" *-down- "1..*" OrderLine
 PrepTicket "0..1" -- "1..*" OrderLine
 OrderLine "1" -left- "*" CancelRequest
+OrderLine "1" -up- "*" ReturnRequest
 OrderLine "*" -down- "1" SaleUnit
 SaleUnit "1..*" -left-* "1" MenuItem
 CancelRequest -[hidden]down- MenuItem
@@ -274,6 +282,11 @@ enum CancelRequestStatus {
   APPROVED
   DENIED
 }
+enum ReturnRequestStatus {
+  PENDING
+  CONFIRMED
+  WITHDRAWN
+}
 enum InvoiceStatus {
   OPEN
   PARTIALLY_PAID
@@ -316,7 +329,8 @@ ReservationStatus -[hidden]right- SessionStatus
 SessionStatus -[hidden]right- SessionCloseReason
 SessionCloseReason -[hidden]right- OrderLineStatus
 Role -[hidden]down- CancelRequestStatus
-CancelRequestStatus -[hidden]right- InvoiceStatus
+CancelRequestStatus -[hidden]right- ReturnRequestStatus
+ReturnRequestStatus -[hidden]right- InvoiceStatus
 InvoiceStatus -[hidden]right- SplitMode
 SplitMode -[hidden]right- PaymentMethod
 PaymentMethod -[hidden]right- PaymentStatus

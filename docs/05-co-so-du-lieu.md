@@ -9,7 +9,7 @@ Nguồn: mô hình miền [`uml/mo-hinh-mien.puml`](uml/mo-hinh-mien.puml) (ghi 
 | ERD (ký hiệu Chen) | [`uml/erd.svg`](uml/erd.svg) và [`uml/erd-tai-khoan.svg`](uml/erd-tai-khoan.svg); bản sửa được bằng draw.io: `uml/erd.drawio`, `uml/erd-tai-khoan.drawio` |
 | Lược đồ quan hệ, ràng buộc | Tài liệu này, mục 3–4; dạng hình: [`uml/luoc-do-quan-he.puml`](uml/luoc-do-quan-he.puml) |
 | Lược đồ Prisma | `backend/prisma/schema.prisma` |
-| Migration | `backend/prisma/migrations/20261205120000_domain_model/migration.sql` (sau `20261202112911_init`), `20261206170000_invoice_payment_keys` (cột phiên bản, mã chống trùng phía thanh toán, số chai trả), `20261210120000_session_write_off` (thất thu BR-E16: lý do đóng phiên thành enum, số tiền thất thu, hóa đơn Thất thu) |
+| Migration | `backend/prisma/migrations/20261205120000_domain_model/migration.sql` (sau `20261202112911_init`), `20261206170000_invoice_payment_keys` (cột phiên bản, mã chống trùng phía thanh toán, số chai trả), `20261210120000_session_write_off` (thất thu BR-E16: lý do đóng phiên thành enum, số tiền thất thu, hóa đơn Thất thu), `20261211011836_return_request` (yêu cầu trả đồ UC-E01, BR-C08) |
 | Dữ liệu mẫu | `backend/prisma/seed.ts` |
 
 ## 1. Cách chạy
@@ -74,7 +74,7 @@ Quy tắc ánh xạ (Lesson 14):
 - Liên kết một – nhiều thành khóa ngoại ở phía nhiều. Thuộc tính có kiểu là lớp (`createdBy : Account`, `replaces : OrderLine`…) thành khóa ngoại `…_id`.
 - Liên kết nhiều – nhiều thành bảng liên kết: `holds` → `reservation_table`, `covers` → `shift_area`.
 - Lớp kết hợp thành bảng: `SessionTable` → `session_table` (có `id` riêng vì một bàn gắn vào cùng phiên nhiều lần khi chuyển qua lại), `InvoiceLine` → `invoice_line` (khóa ghép).
-- Hợp thành (hình thoi đặc) thành khóa ngoại `ON DELETE CASCADE`, trừ chuỗi lịch sử phục vụ `ServiceSession → Order → OrderLine → CancelRequest` dùng `RESTRICT` để không xóa được dòng món đã gửi và yêu cầu hủy (BR-C07); order nháp cần xóa thì code xóa dòng trước. Liên kết thường bắt buộc dùng `RESTRICT`. Khóa ngoại có thể trống tới `account` (người gửi, xác nhận, duyệt…) cũng `RESTRICT` vì tài khoản chỉ chuyển `DISABLED`, không xóa (BR-G04); các khóa ngoại có thể trống khác dùng `SET NULL`.
+- Hợp thành (hình thoi đặc) thành khóa ngoại `ON DELETE CASCADE`, trừ chuỗi lịch sử phục vụ `ServiceSession → Order → OrderLine → CancelRequest` (và `OrderLine → ReturnRequest`) dùng `RESTRICT` để không xóa được dòng món đã gửi, yêu cầu hủy và yêu cầu trả (BR-C07); order nháp cần xóa thì code xóa dòng trước. Liên kết thường bắt buộc dùng `RESTRICT`. Khóa ngoại có thể trống tới `account` (người gửi, xác nhận, duyệt…) cũng `RESTRICT` vì tài khoản chỉ chuyển `DISABLED`, không xóa (BR-G04); các khóa ngoại có thể trống khác dùng `SET NULL`.
 - Thuộc tính phức hợp tách thành các cột thành phần: `qty` → `qty_ordered`, `qty_sent`, `qty_prepared`, `qty_served`, `qty_cancelled`, `qty_returned`, `qty_waived` (thành phần `billable` là suy diễn nên không có cột); `excess` → `excess_amount`, `excess_status`, `excess_refund_ref`, `excess_refund_reason`.
 - Liên kết đệ quy thành khóa ngoại trỏ về chính bảng: `replaces` → `order_line.replaces_id`.
 - Kiểu liệt kê thành enum PostgreSQL cùng tên.
@@ -97,6 +97,7 @@ Quy tắc ánh xạ (Lesson 14):
 | `Order` | `customer_order` | session | |
 | `OrderLine` | `order_line` | session | Thêm `ready_at` (UC-B04), `version` (khóa lạc quan), `bottles_returned`: số chai trả của dòng két, trừ theo giá hoàn mỗi chai; `qty_returned` vẫn đếm theo đơn vị bán (BR-E04, chốt ở #53) |
 | `CancelRequest` | `cancel_request` | session | Thêm `created_at`, `resolved_at` |
+| `ReturnRequest` | `return_request` | session | Thêm sau mô hình miền ban đầu (UC-E01 bước 5–7, A4, A5; chốt 11/12): giữ trạng thái chờ quầy bia xác nhận giữa hai người. `quantity` theo đơn vị bán, dòng két theo chai (BR-E04); `confirmed_qty` là số quầy thực nhận. Lịch sử ở nhật ký (`RETURN_REQUESTED`, `RETURN_CONFIRMED`, `RETURN_WITHDRAWN`) |
 | `PrepTicket` | `prep_ticket` | dispatch | Duy nhất (order, nơi làm): một order tối đa 2 phiếu |
 | `Invoice` | `invoice` | payment | Thêm `version` (BR-E12). `issued_at` là thời điểm sang Đã thanh toán, chọn thuế suất theo thời điểm này (BR-H02). Trạng thái thêm `WRITTEN_OFF` (Thất thu, BR-E16) |
 | `InvoiceLine` | `invoice_line` | payment | |
@@ -126,6 +127,7 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **customer_order**(<u>id</u>, session_id → service_session, created_at, created_by_id → account, request_key (UQ)?, sent_at?, sent_by_id → account?)
 - **order_line**(<u>id</u>, order_id → customer_order, sale_unit_id → sale_unit, prep_ticket_id → prep_ticket?, unit_price, note?, status, qty_ordered, qty_sent, qty_prepared, qty_served, qty_cancelled, qty_returned, qty_waived, bottles_returned, replaces_id → order_line?, ready_at?, created_at, version)
 - **cancel_request**(<u>id</u>, order_line_id → order_line, quantity, reason, status, stoppable_qty?, requested_by_id → account, confirmed_by_id → account?, approved_by_id → account?, created_at, resolved_at?)
+- **return_request**(<u>id</u>, order_line_id → order_line, quantity, confirmed_qty?, status, requested_by_id → account, confirmed_by_id → account?, created_at, resolved_at?); UQ một phần (order_line_id) WHERE status = 'PENDING'
 - **prep_ticket**(<u>id</u>, order_id → customer_order, station, created_at, print_count); UQ(order_id, station)
 - **invoice**(<u>id</u>, code (UQ), session_id → service_session, status, split_mode, assigned_amount?, issued_at?, discount_amount, discount_reason?, discount_approved_by_id → account?, created_at, version, based_on_line_version)
 - **invoice_line**(<u>invoice_id</u> → invoice, <u>order_line_id</u> → order_line, quantity)
@@ -155,11 +157,12 @@ Ràng buộc đặt trong CSDL để dữ liệu sai không vào được dù co
 | BR-A10: phiên có số khách ≥ 1 | CHECK `guest_count >= 1` (cả `reservation`) |
 | BR-C01 (bản chốt ở #55): phục vụ ≤ chuẩn bị ≤ gọi; phục vụ + hủy ≤ gọi; số gửi không vượt số gọi | CHECK trong `order_line_qty_check`. Không có `qty_prepared <= qty_ordered - qty_cancelled` vì hủy món đã làm không giảm số đã chuẩn bị |
 | BR-C07: hủy không xóa dòng, số hủy không vượt số gọi | CHECK `qty_cancelled <= qty_ordered`; khóa ngoại `RESTRICT` trên chuỗi phiên → order → dòng món → yêu cầu hủy |
+| UC-E01, BR-C08: yêu cầu trả đồ | CHECK `return_request_quantity_check`: `quantity > 0`, `confirmed_qty` trong 0..`quantity` (A4: quầy chỉ nhận ít hơn hoặc bằng). CHECK `return_request_status_check` (CASE theo `status`): `PENDING` thì `confirmed_qty`, `confirmed_by_id`, `resolved_at` đều NULL; `CONFIRMED` thì cả ba có giá trị; `WITHDRAWN` có `resolved_at`, không có `confirmed_qty`, `confirmed_by_id`. Unique một phần `return_request(order_line_id) WHERE status = 'PENDING'`: mỗi dòng tối đa một yêu cầu chờ. Giới hạn số trả theo dòng món (P07, A3) kiểm trong code |
 | UC-F02: mỗi ca tối đa một biên bản bàn giao | `handover.from_shift_id` duy nhất |
 | BR-G04: giữ người xác nhận, người duyệt | Khóa ngoại tới `account` dùng `RESTRICT`, không `SET NULL` |
 | BR-E03: số lượng tính tiền không âm | CHECK `qty_returned + qty_waived <= qty_served` |
 | BR-G05: nhật ký chỉ ghi thêm | Trigger `audit_log_no_update_delete` (migration `init`) |
-| Số lượng, tiền không âm | CHECK trên `sale_unit`, `order_line`, `cancel_request`, `invoice`, `invoice_line`, `payment`, `tax_rate`, `cash_closing`, `handover` |
+| Số lượng, tiền không âm | CHECK trên `sale_unit`, `order_line`, `cancel_request`, `return_request`, `invoice`, `invoice_line`, `payment`, `tax_rate`, `cash_closing`, `handover` |
 
 Kiểm ở tầng ứng dụng (cần đọc nhiều dòng hoặc tham số P): trùng khung giờ đặt bàn (BR-A03, P02, P03), tổng sức chứa (BR-A02), chuyển trạng thái một chiều của dòng món (BR-B08), tổng các hóa đơn bằng số phải trả (BR-E07), ngưỡng giảm giá P05 (BR-E13), chênh lệch tiền P09 (BR-F07), ca đã chốt không sửa (BR-F09), mã hóa và xóa số điện thoại (BR-G06, BR-G07).
 
@@ -183,3 +186,4 @@ CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn đư�
 3. **Prisma Client** sinh lại sau khi kéo nhánh này (`npx prisma migrate dev` tự sinh). Code hiện có của `auth`, `audit`, `common` không phải sửa.
 4. **Phiên bản dòng món (BR-E05, #52)**: `service_session.line_version` tăng mỗi lần dòng món đổi; hóa đơn lưu `invoice.based_on_line_version` lúc lập (chốt với TV4). Tạm tính không lưu nên so trực tiếp lúc xem.
 5. **Thất thu (BR-E16, migration `20261210120000_session_write_off`)**: `ServiceSession.closeReason` đổi từ chuỗi sang enum `SessionCloseReason` (`MERGED`, `WRITTEN_OFF`), thêm `writtenOffAmount`; `InvoiceStatus` thêm `WRITTEN_OFF`. Code thanh toán đang lọc hóa đơn chưa trả bằng `status: { not: 'PAID' }` (`invoice.repository.ts`, `invoice.service.ts`, `payment.service.ts`): sau migration điều kiện này coi cả hóa đơn Thất thu là chưa trả, cần đổi thành `status: { in: ['OPEN', 'PARTIALLY_PAID'] }` (TV4). Đóng phiên thất thu (UC-F04 A3, TV2) ghi `closeReason`, `writtenOffAmount` và chuyển hóa đơn trong cùng giao dịch.
+6. **Yêu cầu trả đồ (UC-E01, BR-C08, migration `20261211011836_return_request`)**: bảng `return_request` thuộc module `session`, enum `ReturnRequestStatus` (`PENDING`, `CONFIRMED`, `WITHDRAWN`). Quầy bia xác nhận thì cộng `confirmed_qty` vào `order_line.qty_returned` (đơn vị thường) hoặc `bottles_returned` (két), tăng `line_version`. Thanh toán (TV4) gọi `ReturnRequestService.hasPending(sessionId, tx?)` để chưa lập tạm tính khi còn yêu cầu chờ (A5). Thiết kế: `dac-ta/nhom-c-phan-tich-thiet-ke.md` mục 6.

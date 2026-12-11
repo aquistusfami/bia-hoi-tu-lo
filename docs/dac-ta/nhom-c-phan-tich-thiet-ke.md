@@ -258,6 +258,50 @@ Enum `CancelRequestStatus` đã có đủ sáu giá trị. Hai bước con của
 
 Không thêm bảng hay cột: `order_line`, `cancel_request` đã có trong migration `20261205120000_domain_model` (`docs/05` mục 3). Cột dùng: `order_line.qty_served`, `qty_cancelled`, `qty_waived`, `status`, `version`, `replaces_id`; `cancel_request.quantity`, `reason`, `status`, `stoppable_qty`, `requested_by_id`, `confirmed_by_id`, `approved_by_id`, `created_at`, `resolved_at`; `service_session.line_version`. Ràng buộc CSDL chặn lần cuối: `order_line_qty_check`, `cancel_request_quantity_check`, khóa ngoại `RESTRICT` trên chuỗi phiên → order → dòng món → yêu cầu hủy (BR-C07). Mã nhật ký: `CANCEL_REQUESTED`, `CANCEL_CONFIRMED`, `CANCEL_KEPT`, `CANCEL_ESCALATED`, `CANCEL_APPROVED`, `CANCEL_DENIED`, `ITEM_WAIVED`; báo cáo chốt ca (BR-F08, #74) đọc `CANCEL_CONFIRMED`, `CANCEL_APPROVED` (hủy món) và `ITEM_WAIVED` (miễn tiền).
 
+## 6. Trả đồ chai/lon/két (UC-E01 bước 4–7, chốt 11/12)
+
+UC-E01 do TV4 đặc tả (`nhom-eh.md`); phần ghi đồ trả và quầy bia xác nhận (BR-C08) do TV5 thiết kế, cài trong module `session`. TV4 gắn giao diện vào trang thanh toán và chặn tạm tính khi còn yêu cầu chờ.
+
+### 6.1 Vì sao có bảng `return_request`
+
+BR-C08 chỉ đòi quầy bia xác nhận trước khi ghi số đã trả; lịch sử đã có nhật ký (BR-G05). Nhưng đặc tả UC-E01 có trạng thái chờ giữa hai người: nhân viên ghi rồi gửi quầy (bước 5–6), quầy nhận số khác (A4), trong lúc chờ chưa lập tạm tính và nhân viên được rút yêu cầu (A5). Hai thiết bị phải cùng thấy yêu cầu đang chờ, nên cần một bảng tối thiểu: một hàng cho mỗi dòng món được trả, không thêm cột vào `order_line`.
+
+| Trạng thái | Sự kiện | Trạng thái đích | Ghi |
+| --- | --- | --- | --- |
+| – | Phục vụ, thu ngân gửi số trả | Chờ xác nhận (`PENDING`) | `quantity`, `requestedBy` |
+| Chờ xác nhận | Quầy bia xác nhận số thực nhận (0..`quantity`) | Đã xác nhận (`CONFIRMED`) | `confirmedQty`, `confirmedBy`, `resolvedAt`; cộng vào dòng món |
+| Chờ xác nhận | Khách giữ lại đồ (A5) | Đã rút (`WITHDRAWN`) | `resolvedAt` |
+
+Ràng buộc CSDL (migration `20261211011836_return_request`): CHECK theo trạng thái viết bằng CASE, CHECK số lượng, unique một phần mỗi dòng món tối đa một yêu cầu `PENDING` (`docs/05` mục 4).
+
+### 6.2 API
+
+| Route | Bước | Quyền (`ReturnPolicy`) | Lỗi |
+| --- | --- | --- | --- |
+| `GET /api/sessions/{id}/returnable-lines` | 4: dòng chai/lon/két đã phục vụ, số còn trả được (trừ số đang chờ), yêu cầu đang chờ | `check`: phục vụ, thu ngân | 404 phiên |
+| `POST /api/sessions/{id}/return-requests` `{lines:[{orderLineId, quantity, version}]}` | 5–6, A3 | `check` | 400 `RETURN_NOT_ALLOWED` (P07), `INVALID_RETURN_QUANTITY` (A3), `LINE_NOT_IN_SESSION`; 409 `LINE_CHANGED`, `RETURN_PENDING`, `SESSION_NOT_OPEN`; 403 chưa nhận ca |
+| `POST /api/return-requests/{id}/withdraw` | A5 | `check` | 409 `RETURN_NOT_PENDING` |
+| `GET /api/return-requests/pending` | 6: màn quầy bia | `confirm`: quầy bia | |
+| `POST /api/return-requests/{id}/confirm` `{confirmedQty}` | 7, A4 | `confirm` | 400 `INVALID_RETURN_QUANTITY`; 409 `RETURN_NOT_PENDING`, `SESSION_NOT_OPEN`, `LINE_CHANGED` |
+
+Quản ca có mọi quyền qua `before()`. Cùng mẫu `ServeService`: một giao dịch mỗi thao tác, khóa dòng bằng `OrderRepository.findLineWithOrderForUpdate` (thứ tự khóa dòng món → yêu cầu), sự kiện realtime phát sau commit.
+
+Khi quầy bia xác nhận: `applyReturn` (hàm thuần trong `LineQuantities`) cộng `qtyReturned` (đơn vị thường) hoặc `bottlesReturned` (két bán giá riêng, BR-E04), dòng Đã phục vụ không còn số tính tiền thì sang Đã trả; `version` dòng + 1; `SessionRepository.bumpLineVersion` (BR-E05) nên tạm tính cũ hết hiệu lực. Nhận 0 thì chỉ đóng yêu cầu, không đổi dòng. Gửi và rút yêu cầu không đổi số tính tiền nên không tăng `lineVersion`. `BillingCalculator` của TV4 đã trừ đúng hai cột này, không phải sửa.
+
+Nhật ký (BR-G05): `RETURN_REQUESTED`, `RETURN_WITHDRAWN` (người thao tác); `RETURN_CONFIRMED` ghi người ghi là `actorId`, quầy bia là `approverId` (BR-G04), kèm số lượng trước/sau. Sự kiện: `return.requested` tới `station:BAR`; `return.changed` tới `session:{id}`; `return.resolved` tới người ghi và `station:BAR`; dòng đổi trạng thái thì `line.status_changed` tới trang QR (BR-B12).
+
+### 6.3 Ba mặc định khi quy tắc chưa nói rõ
+
+1. **Nhận biết đồ được trả (P07).** P07 chỉ là chữ ("chỉ chai/lon nguyên nắp; bia hơi đã rót không trả"), món và đơn vị bán không có cờ "được trả". Mặc định: đơn vị bán tên `chai` hoặc `lon` (không phân biệt hoa thường), hoặc đơn vị có `bottlesPerUnit` (két). Danh sách đặt một chỗ: `RETURNABLE_UNIT_NAMES` trong `backend/src/session/line-quantities.ts`. Két có giá hoàn (`refundPerBottle`) trả theo chai, cùng điều kiện với `BillingCalculator`; két không khai giá hoàn trả theo két.
+2. **BR-E08 không áp cho trả đồ.** BR-E08 chỉ cấm hủy và miễn tiền dòng đã thuộc hóa đơn có giao dịch thành công; trả đồ không nằm trong quy tắc nên không kiểm `BilledLineGuard`. Phiên đã thanh toán hoặc đã đóng vẫn bị chặn (409 `SESSION_NOT_OPEN`).
+3. **BR-E02 "bắt buộc kiểm đồ" chặn ở giao diện.** Backend không lưu cờ "đã kiểm đồ" ở phiên. `ReturnEntryPanel` (`frontend/src/Returns.tsx`) gọi `onChecked` khi phiên không có đồ chai/lon/két (A2), khi bấm "Không có đồ trả", hoặc khi mọi yêu cầu đã gửi được quầy xử lý; trang thanh toán chỉ mở nút Tạm tính sau `onChecked`. Còn yêu cầu chờ thì backend chặn tạm tính qua `ReturnRequestService.hasPending` (A5, TV4 nối).
+
+### 6.4 Phần của TV4
+
+- `invoice.service.ts` `prebill` (và lập hóa đơn nếu cần): `hasPending(sessionId, tx)` trả true thì 409 "Chờ quầy bia xác nhận đồ trả" (A5). `SessionModule` đã export `ReturnRequestService`; nối qua một port trong `payment/ports.ts`.
+- `PaymentPage`: thêm một dòng `<ReturnEntryPanel sessionId={id} onChecked={() => setChecked(true)} />`, nút Tạm tính chỉ bật khi `checked`.
+- `nhom-eh-phan-tich-thiet-ke.md` mục 9 điểm 2: `ReturnRequest` đã chốt theo mục này.
+
 ---
 
 ## Điểm cần nhóm chốt

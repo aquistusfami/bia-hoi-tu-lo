@@ -52,6 +52,8 @@ model Account {
   cancelRequested       CancelRequest[]    @relation("CancelRequestedBy")
   cancelConfirmed       CancelRequest[]    @relation("CancelConfirmedBy")
   cancelApproved        CancelRequest[]    @relation("CancelApprovedBy")
+  returnRequested       ReturnRequest[]    @relation("ReturnRequestedBy")
+  returnConfirmed       ReturnRequest[]    @relation("ReturnConfirmedBy")
   discountsApproved     Invoice[]          @relation("InvoiceDiscountApprovedBy")
   shiftsAsStaff         Shift[]            @relation("ShiftStaff")
   shiftsAsSupervisor    Shift[]            @relation("ShiftSupervisor")
@@ -138,6 +140,12 @@ enum CancelRequestStatus {
   AWAITING_APPROVAL // Chờ quản ca duyệt
   APPROVED // Quản ca duyệt
   DENIED // Quản ca không duyệt
+}
+
+enum ReturnRequestStatus {
+  PENDING // Chờ quầy bia xác nhận (UC-E01 bước 6, A5)
+  CONFIRMED // Quầy bia đã xác nhận số thực nhận (bước 7, A4)
+  WITHDRAWN // Rút yêu cầu: khách giữ lại đồ (A5)
 }
 
 enum PrepStation {
@@ -378,11 +386,36 @@ model OrderLine {
   replaces       OrderLine?      @relation("OrderLineReplaces", fields: [replacesId], references: [id])
   replacedBy     OrderLine[]     @relation("OrderLineReplaces")
   cancelRequests CancelRequest[]
+  returnRequests ReturnRequest[]
   invoiceLines   InvoiceLine[]
 
   @@index([orderId])
   @@index([status])
   @@map("order_line")
+}
+
+// Yêu cầu trả đồ chai/lon/két chờ quầy bia xác nhận (UC-E01 bước 5–7, BR-C08, BR-E02, BR-E04).
+// quantity tính theo đơn vị bán; dòng két (sale_unit.bottles_per_unit) tính theo chai.
+// Xác nhận thì cộng confirmedQty vào order_line.qty_returned hoặc bottles_returned; lịch sử ở nhật ký (BR-G05).
+model ReturnRequest {
+  id            Int                 @id @default(autoincrement())
+  orderLineId   Int                 @map("order_line_id")
+  quantity      Int // số nhân viên ghi
+  confirmedQty  Int?                @map("confirmed_qty") // số quầy bia thực nhận, 0..quantity (A4)
+  status        ReturnRequestStatus @default(PENDING)
+  requestedById Int                 @map("requested_by_id") // phục vụ, thu ngân
+  confirmedById Int?                @map("confirmed_by_id") // quầy bia
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  resolvedAt    DateTime?           @map("resolved_at") @db.Timestamptz
+
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  requestedBy Account   @relation("ReturnRequestedBy", fields: [requestedById], references: [id])
+  confirmedBy Account?  @relation("ReturnConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict)
+
+  @@unique([orderLineId], map: "return_request_pending_line_key", where: raw("status = 'PENDING'")) // một yêu cầu chờ mỗi dòng
+  @@index([orderLineId])
+  @@index([status])
+  @@map("return_request")
 }
 
 // Yêu cầu hủy/đổi một phần dòng món (UC-C02, BR-C04). Lý do lấy từ danh sách BR-C06:
