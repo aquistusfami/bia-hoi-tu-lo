@@ -2,7 +2,7 @@
 
 Người phụ trách: TV5 · Việc 6 (issue #14 – Phân tích) và Việc 7 (issue #21 – Thiết kế) · Theo mục 2–5 của [`04-mau-use-case-dang-nhap.md`](../04-mau-use-case-dang-nhap.md).
 
-Mục 1 (đặc tả use case nhóm C) nằm tại [`nhom-c.md`](nhom-c.md). Cả hai use case của nhóm đều là use case chính ★ nên đều được phân tích. Tài liệu hiện có mục 2 (Phân tích, issue #14); mục 3–5 (Thiết kế, issue #21, hạn 06/12) bổ sung sau.
+Mục 1 (đặc tả use case nhóm C) nằm tại [`nhom-c.md`](nhom-c.md). Cả hai use case của nhóm đều là use case chính ★ nên đều được phân tích và thiết kế. Mục 2 là phân tích (issue #14); mục 3–5 là thiết kế (issue #21, cập nhật 10/12/2026).
 
 Danh mục biểu đồ PlantUML (tại `docs/uml/nhom-c/`, dùng chung `!include ../mau-dang-nhap/style.iuml`):
 
@@ -13,6 +13,12 @@ Danh mục biểu đồ PlantUML (tại `docs/uml/nhom-c/`, dùng chung `!includ
 | Phân tích (issue #14) | Tuần tự mức phân tích UC-C02, luồng chính (gồm nhánh đổi món) | [`seq_analysis_c02.puml`](../uml/nhom-c/seq_analysis_c02.puml) |
 | Phân tích (issue #14) | Tuần tự mức phân tích UC-C02, luồng A3.2 (không dừng được, quản ca duyệt) | [`seq_analysis_c02_a3.puml`](../uml/nhom-c/seq_analysis_c02_a3.puml) |
 | Phân tích (issue #14) | Biểu đồ lớp tham gia (VOPC) UC-C02 | [`vopc_c02.puml`](../uml/nhom-c/vopc_c02.puml) |
+| Thiết kế (issue #21) | Tuần tự thiết kế UC-C01 | [`seq_design_c01.puml`](../uml/nhom-c/seq_design_c01.puml) |
+| Thiết kế (issue #21) | Tuần tự thiết kế UC-C02: gửi yêu cầu, bếp/quầy trả lời, khách quyết định | [`seq_design_c02.puml`](../uml/nhom-c/seq_design_c02.puml) |
+| Thiết kế (issue #21) | Tuần tự thiết kế UC-C02: quản ca duyệt bằng PIN, miễn tiền | [`seq_design_c02_approval.puml`](../uml/nhom-c/seq_design_c02_approval.puml) |
+| Thiết kế (issue #21) | Lớp thiết kế nhóm C | [`class_design_c.puml`](../uml/nhom-c/class_design_c.puml) |
+| Thiết kế (issue #21) | Trạng thái Dòng món (việc dùng chung của TV5) | [`state_order_line.puml`](../uml/nhom-c/state_order_line.puml) |
+| Thiết kế (issue #21) | Trạng thái Yêu cầu hủy | [`state_cancel_request.puml`](../uml/nhom-c/state_cancel_request.puml) |
 
 ---
 
@@ -100,13 +106,215 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 
 ---
 
-## Điểm cần nhóm chốt trước khi thiết kế (việc 7, issue #21)
+## 3. Nhận diện phần tử thiết kế (Issue #21)
 
-1. **Ranh giới module session ↔ dispatch** (theo [`kien-truc-goi.puml`](../uml/kien-truc-goi.puml)): `OrderLine`, `CancelRequest` thuộc module `session`; màn hình bếp/quầy thuộc module `dispatch`, và `dispatch` phụ thuộc một chiều vào `session`. Vì vậy yêu cầu hủy đi từ `session` tới bếp/quầy qua bus sự kiện (như "order đã gửi"), còn xác nhận của bếp/quầy quay về bằng cách `dispatch` gọi service của `session`; không truy cập repository chéo module. Cần chốt tên sự kiện cùng TV3.
-2. **Dữ liệu cho biên bản bàn giao ca (BR-F05)**: biên bản phải liệt kê "yêu cầu đổi/hủy chưa xử lý", tức các `CancelRequest` còn Chờ xác nhận hoặc Chờ quản ca duyệt (UC-C02 A9). Module `shift` đọc dữ liệu này qua service của `session` (`shift ..> session`), nên khi thiết kế cần chốt hàm đọc cùng TV1 (UC-F02).
-3. **Phiếu tạm tính hết hiệu lực khi dòng món thay đổi (BR-E05)**: đã chốt ở #52, `payment` không nghe sự kiện. Mọi thao tác làm đổi dòng món (hủy, đổi, trả đồ) tăng `ServiceSession.lineVersion` trong cùng giao dịch; `payment` tự so phiên bản này khi xem tạm tính hoặc thu tiền. Nhóm C không gọi sang `payment`.
-4. **BR-C01 khi hủy món đã làm** (review PR #55): BR-C01 ghi `số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi − số đã hủy`. Khi quản ca duyệt hủy món đã làm (A3.2, A4, A5), số đã hủy tăng còn số đã chuẩn bị giữ nguyên, nên vế sau bị vi phạm. Ví dụ: gọi 2, làm xong 2, hủy 1 được duyệt → còn hiệu lực 1 nhưng đã chuẩn bị 2. Hai hướng:
-   - (a) Giữ `qtyPrepared` là số bếp/quầy thực làm (biết được hao hụt); BR-C01 sửa thành `số đã phục vụ ≤ số đã chuẩn bị` và `số đã phục vụ + số đã hủy ≤ số đã gọi`. Bước 9 (C01) kiểm tra số phục vụ không vượt `min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed`.
-   - (b) Giữ nguyên câu chữ BR-C01, thêm ngoại lệ cho phần đã làm rồi bị hủy.
-   TV5 đề xuất (a), vì món đã phục vụ thì không hủy (A4) nên vế `phục vụ + hủy ≤ gọi` luôn đúng và kiểm được bằng CHECK trong CSDL.
-   **Đã chốt (a)** (TV1, review #55), giữ thêm vế `số đã chuẩn bị ≤ số đã gọi`; BR-C01 trong `docs/02` và CHECK `order_line_qty_check` (#56) đã cập nhật.
+Áp mục 3 của mẫu vào kiến trúc đã chốt (React + NestJS modular monolith + Prisma, [`kien-truc-goi.puml`](../uml/kien-truc-goi.puml)). Bảng `order_line`, `cancel_request` thuộc module `session`; nhóm C thêm file mới vào module này, không sửa thân hàm của TV3 (gọi order, bếp/quầy) hay TV2 (mở, đóng, chuyển phiên).
+
+### 3.1 Chỉ định phần tử thiết kế
+
+| Lớp phân tích | Phần tử thiết kế | Module / gói |
+| --- | --- | --- |
+| `ServeForm` | Khối `ServePanel` trên màn hình bàn của phục vụ | ui (React) |
+| `CancelItemForm` | Khối `CancelItemForm` trên màn hình bàn (hủy, đổi, hộp PIN quản ca của UC-G04) | ui (React) |
+| `PrepCancelScreen` | Khối `StationCancelPanel` trên màn hình bếp/quầy (UC-B02) | ui (React) |
+| `RealtimeGateway` | `RealtimeGateway` (#71): `notifyStation`, `notifyUser`, `notifyQr`, `emitToRooms` | common |
+| `ServeController` | `ServeController` (REST) + `ServeService` + `ServiceLinePolicy.serve` | session |
+| `CancelItemController` | `CancelRequestController` (REST) + `CancelRequestService` + `ServiceLinePolicy.cancel`; route bếp/quầy cũng ở `CancelRequestController`, quyền `DispatchPolicy.operateStation` (không sửa `StationController` của TV3) | session |
+| (kiểm tra số lượng, chuyển trạng thái của `OrderLine`) | Hàm thuần, không đọc CSDL, test bằng Vitest: `line-quantities.ts` (phục vụ), `cancel-quantities.ts` (hủy, miễn tiền; tách file để không đụng phần trả đồ của UC-E01) | session |
+| `OrderLine` | Model Prisma `OrderLine`; đọc, khóa hàng qua `OrderRepository.findLineWithOrderForUpdate` (TV3); ghi số lượng qua `ServiceLineRepository.updateQuantities` (phục vụ), `updateCounts` (hủy, miễn tiền), khóa lạc quan theo `version` | session |
+| `CancelRequest` | Model Prisma `CancelRequest` + `CancelRequestRepository` | session |
+| `ServiceSession` | `SessionRepository.bumpLineVersion` (TV3) | session |
+| `Order` | Đổi món, làm lại, mang nhầm: dòng mới vào order nháp qua `POST /api/sessions/{id}/draft-lines` của UC-B01, thêm trường `replacesId` | session (TV3) |
+| `AuditLog` | `AuditService.record(entry, tx)` | audit |
+| (phê duyệt UC-G04) | `CredentialsService.verifySupervisorPin(supervisorId, pin, action, device)` (#74) | auth |
+| (khóa dòng đã thu tiền, BR-E08) | Lớp trừu tượng `BilledLineGuard` trong `common`, `payment` cài đặt (cùng cách `CurrentShift`, chốt ở #66) | common, payment |
+
+### 3.2 Giao diện module
+
+**API** (mọi route cần đăng nhập và có `@Can`; đầu vào kiểm bằng Zod; quản ca qua mọi quyền bằng `before()`):
+
+| Route | Use case | Quyền |
+| --- | --- | --- |
+| `GET /api/sessions/{id}/serve-lines` | C01 bước 2–3 | `ServiceLinePolicy.serve`: phục vụ |
+| `POST /api/order-lines/{id}/serve` `{quantity, version}` | C01 bước 4–7, A1, A2, A5 | `serve` |
+| `GET /api/sessions/{id}/cancel-requests` | C02: xem yêu cầu của phiên | `ServiceLinePolicy.cancel`: phục vụ, thu ngân |
+| `POST /api/order-lines/{id}/cancel-requests` `{quantity, reason, note?, version}` | C02 bước 1–4, A4, A6 | `cancel` |
+| `POST /api/cancel-requests/{id}/decision` `{keep}` | C02 A3.1, A3.2 | `cancel` |
+| `POST /api/cancel-requests/{id}/approval` `{supervisorId, pin, approved}` | C02 A3.2, A4, A5 + UC-G04 | `cancel` (PIN quản ca kiểm trong yêu cầu) |
+| `POST /api/order-lines/{id}/waive` `{quantity, reason, supervisorId, pin, version}` | C02 A7, A8 + UC-G04 | `cancel` (PIN quản ca) |
+| `GET /api/stations/{station}/cancel-requests` | C02 bước 4 phía bếp/quầy | `DispatchPolicy.operateStation`: bếp, quầy bia |
+| `POST /api/cancel-requests/{id}/station-response` `{stoppableQty, finished}` | C02 bước 5, A2, A3, A5 | `operateStation`, đúng trạm của món |
+
+Theo ma trận phân quyền (`docs/02` mục G): "Phục vụ món" – phục vụ, quản ca; "Hủy món chưa làm" – phục vụ, thu ngân, quản ca, bếp/quầy xác nhận; "Hủy món đã làm, miễn tiền" – quản ca duyệt. Lý do (`reason`) là một trong sáu giá trị của BR-C06, Zod kiểm; chọn "khác" thì bắt buộc `note`.
+
+**Gọi sang module khác:**
+
+| Module | Phương thức | Mục đích | BR |
+| --- | --- | --- | --- |
+| common (shift cài) | `CurrentShift.require(staffId, tx)` | Tiền điều kiện: đang trong ca | BR-F01 |
+| common (payment cài) | `BilledLineGuard.lockedLineIds(lineIds, tx)` *(đề xuất)* | Dòng thuộc hóa đơn đã có giao dịch thành công thì không hủy, không miễn tiền | BR-E08 |
+| auth | `CredentialsService.verifySupervisorPin(...)` (#74) | Duyệt hủy món đã làm, miễn tiền | BR-G03, BR-G04 |
+| audit | `AuditService.record(entry, tx)` | Nhật ký mọi hủy, đổi, miễn tiền | BR-G04, BR-G05 |
+| common | `DomainEventBus.publish('cancel.requested' / 'cancel.resolved', …)` (đã có trong `domain-event.bus.ts`, #71) | Báo bếp/quầy, báo kết quả | BR-C04 |
+| common | `RealtimeGateway.notifyStation`, `notifyUser`, `notifyRole`, `notifyQr`, `emitToRoom` | Báo trạm, người gửi yêu cầu, quản ca; cập nhật màn hình phục vụ, trang QR | BR-B09, BR-B12 |
+
+**Nhóm C export cho module khác:** `CancelRequestService.findPendingForStation` (dispatch). Biên bản bàn giao (UC-F02, BR-F05) đếm `cancel_request` ở `PENDING`, `AWAITING_APPROVAL` trong `SessionService.getOpenWorkForStaff` của TV1 (#73), cùng module `session`.
+
+### 3.3 Cơ chế thiết kế và cài đặt
+
+| Cơ chế phân tích | Cơ chế thiết kế | Cơ chế cài đặt |
+| --- | --- | --- |
+| Persistency, tính nguyên tử | Một giao dịch ở ranh giới thao tác: ghi `order_line`, `cancel_request`, `line_version`, `audit_log` cùng nhau | `prisma.$transaction(async (tx) => …)`, truyền `tx` xuống repository và `AuditService` |
+| Đồng thời – hai thiết bị cùng sửa một dòng (C01 A5) | Khóa bi quan trong giao dịch + khóa lạc quan theo phiên bản client đã xem | `SELECT … FOR UPDATE` (`findLineWithOrderForUpdate`); `updateMany WHERE id = ? AND version = ?`, `count = 0` hoặc `version` khác → 409 `LINE_CHANGED`, form tải lại |
+| Ràng buộc số lượng (BR-C01, BR-C07, BR-E03) | Kiểm trong `LineQuantities` trước khi ghi; CSDL chặn lần cuối | CHECK `order_line_qty_check`, `qty_cancelled ≤ qty_ordered`, `qty_returned + qty_waived ≤ qty_served` (`docs/05` mục 4) |
+| Tạm tính hết hiệu lực (BR-E05) | Mọi thao tác đổi số lượng của dòng tăng `lineVersion` của phiên trong cùng giao dịch | `SessionRepository.bumpLineVersion(sessionId, tx)` |
+| Phê duyệt (UC-G04, BR-G04) | PIN quản ca kiểm trong cùng yêu cầu, ngoài giao dịch của thao tác gốc để lần sai vẫn được lưu | `verifySupervisorPin` (#74); nhật ký ghi `actorId` (người đề nghị) và `approverId` riêng |
+| Security (BR-G01) | Policy theo vai trò ở backend; bếp/quầy chỉ trả lời yêu cầu của trạm mình | `@Can(ServiceLinePolicy, 'serve' / 'cancel')`, `@Can(DispatchPolicy, 'operateStation')` |
+| Thời gian (BR-G10) | Giờ máy chủ | `ClockService.now()` cho `resolvedAt`, nhật ký |
+| Thời gian thực (NFR02) | Sau commit, session đẩy tới trạm, phòng phiên, người yêu cầu, quản ca và trang QR; vẫn phát sự kiện miền cho module khác | `RealtimeGateway`: `cancel.requested` (trạm), `cancel.updated` (phòng `session:{id}`, trạm), `cancel.resolved` (người gửi), `cancel.awaiting_approval` (vai QUAN_CA), `line.waived` (phòng phiên), `line.status_changed` (QR); `DomainEventBus.publish('cancel.requested' / 'cancel.resolved')`. Không tạo `CancelRelay` trong dispatch vì phải sửa `dispatch.module.ts` của TV3 |
+
+Mẫu thiết kế: Façade (module chỉ lộ service), Repository, tách Controller – Service; quy tắc số lượng gom vào hàm thuần `LineQuantities` (giống `BillingCalculator` của TV4) để kiểm thử không cần CSDL; Observer qua `DomainEventBus` để `session` không phụ thuộc `dispatch`.
+
+## 4. Thiết kế use case (Issue #21)
+
+Thông báo mức phân tích (mục 2.2) thành lời gọi có tham số và kiểu trả về. Khối `group tx` chạy trong một giao dịch CSDL.
+
+### 4.1 UC-C01 Phục vụ món
+
+Biểu đồ: [`seq_design_c01.puml`](../uml/nhom-c/seq_design_c01.puml)
+
+| Thông báo | Xử lý, quy tắc |
+| --- | --- |
+| 4–6 | Dòng chờ phục vụ là dòng có `qtyServable = min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed > 0`. Lấy `min` vì `qtyPrepared` không giảm khi hủy món đã làm (BR-C01 bản chốt #55) |
+| 12 | Chưa nhận ca: 403 (BR-F01) |
+| 13 | Khóa hàng dòng món; phiên phải Đang phục vụ hoặc Chờ thanh toán; `version` khác: 409 `LINE_CHANGED` (A5) |
+| 14 | `quantity` nguyên, `1 ≤ quantity ≤ qtyServable`, sai thì 400 (A2). Đủ số còn hiệu lực thì Đã phục vụ (BR-C02), chưa đủ giữ trạng thái (A1) |
+| 15–16 | Ghi số lượng, `version + 1`; tăng `lineVersion` vì số tính tiền đổi (BR-E05). Phục vụ không thuộc danh sách phải ghi nhật ký của BR-G05 nên không ghi `AuditLog` |
+| 17–18 | Sau commit: cập nhật màn hình phục vụ của phiên, sơ đồ bàn và trang QR (BR-B12) |
+
+### 4.2 UC-C02 Đổi, hủy món
+
+Biểu đồ: [`seq_design_c02.puml`](../uml/nhom-c/seq_design_c02.puml), [`seq_design_c02_approval.puml`](../uml/nhom-c/seq_design_c02_approval.puml)
+
+| Thông báo | Xử lý, quy tắc |
+| --- | --- |
+| (c02) 4 | Dòng Chưa gửi: 400 `LINE_NOT_SENT`, sửa/xóa trên order nháp của UC-B01 (A1, BR-B04). Dòng đang có yêu cầu `PENDING` hoặc `AWAITING_APPROVAL`: 409 `CANCEL_PENDING` (mỗi dòng một lượt hủy tại một thời điểm, để không phải giữ chỗ số lượng giữa các yêu cầu) |
+| (c02) 5 | Dòng thuộc hóa đơn đã có giao dịch thành công: 409 `LINE_BILLED` (BR-E08) |
+| (c02) 6–8 | Tách số lượng theo BR-C04 ("dòng nhiều phần: phần chưa làm hủy ngay, phần đang làm theo nhánh Đang làm"): phần chưa làm thành một yêu cầu `PENDING` gửi bếp/quầy; phần đã làm chưa phục vụ thành một yêu cầu `AWAITING_APPROVAL` (A4). Phần đã phục vụ không hủy được: lỗi thì miễn tiền (A7), chai/lon chưa mở thì trả theo UC-E01 (BR-C08) |
+| (c02) 10–12 | Sau commit phát `cancel.requested` lên `DomainEventBus` và gọi `RealtimeGateway.notifyStation` tới trạm làm món |
+| (c02) 20–25 | Bếp/quầy nhập số còn dừng được `stoppableQty` (0…quantity). Phần dừng được hủy ngay. Bằng `quantity` → Chấp nhận; báo vừa làm xong → Chờ quản ca duyệt (A5); còn lại giữ Chờ xác nhận với `stoppableQty` đã ghi, chờ khách quyết định (A3) |
+| (c02) 34–37 | Khách giữ món → Từ chối (A3.1); vẫn hủy → Chờ quản ca duyệt (A3.2) |
+| (approval) 4 | PIN quản ca kiểm trước giao dịch; sai PIN 401, quản ca bị khóa, chưa nhận ca 403 (UC-G04) |
+| (approval) 8–12 | Duyệt: hủy phần còn lại `quantity − (stoppableQty ?? 0)`, không tính tiền; không duyệt: món tiếp tục làm và tính tiền. Nhật ký ghi riêng người đề nghị và người duyệt (BR-G04) |
+| (approval) 24 | Miễn tiền chỉ trên phần đã phục vụ chưa trả, chưa miễn (BR-E03, BR-C10) |
+| (approval) 30 | Làm lại (A7), làm lại cho phiên đúng hoặc tính cho bàn nhận nhầm (A8), đổi món (bước 7): thêm dòng ở order nháp với `replacesId` trỏ dòng gốc, đọc lại cho khách rồi gửi theo UC-B01 (BR-B04, BR-C05) |
+
+Yêu cầu chưa xử lý (`PENDING`, `AWAITING_APPROVAL`) không có hạn: quản ca chưa có mặt thì yêu cầu nằm trong biên bản bàn giao ca (A9, BR-F05).
+
+## 5. Thiết kế lớp và dữ liệu (Issue #21)
+
+### 5.1 Biểu đồ lớp thiết kế
+
+Biểu đồ: [`class_design_c.puml`](../uml/nhom-c/class_design_c.puml)
+
+- Trách nhiệm của `OrderLine` ở mục 2.3 ("kiểm tra số phục vụ", "tự sang Đã phục vụ", "cộng số đã hủy, số được miễn") chuyển vào `LineQuantities` vì model Prisma chỉ là dữ liệu. `CancelRequest` chuyển trạng thái trong `CancelRequestService`, theo đúng biểu đồ 5.3.
+- `session` không gọi service của `dispatch`: yêu cầu hủy tới trạm bằng `RealtimeGateway` (common); route bếp/quầy trả lời đặt ở `CancelRequestController` của session, chỉ dùng lớp quyền `DispatchPolicy.operateStation`, service kiểm thêm đúng trạm của món (BR-G01).
+- `session` không đọc bảng của `payment`: kiểm BR-E08 qua `BilledLineGuard` đặt ở `common`, `payment` cài đặt, như `CurrentShift`.
+
+### 5.2 Biểu đồ trạng thái Dòng món
+
+Biểu đồ: [`state_order_line.puml`](../uml/nhom-c/state_order_line.puml). Việc dùng chung của TV5 (`docs/03`), gom các chuyển trạng thái của UC-B01, UC-B02 (TV3), UC-C01, UC-C02 (TV5), UC-E01 (TV4).
+
+| Trạng thái đầu | Sự kiện | Điều kiện | Hành động | Trạng thái đích | BR |
+| --- | --- | --- | --- | --- | --- |
+| – | Thêm dòng vào order nháp | Món còn bán, chưa hết | Giá chốt lúc gọi | Chưa gửi | BR-B02, BR-B03 |
+| Chưa gửi | Sửa / xóa | – | Sửa, xóa tự do | Chưa gửi / (xóa) | BR-B04 |
+| Chưa gửi | Gửi order | Đã đọc lại, có mã chống trùng | `qtySent = qtyOrdered`, `lineVersion++` | Đã gửi | BR-B04–B06 |
+| Đã gửi | Bếp/quầy bắt đầu | – | – | Đang làm | BR-B08 |
+| Đã gửi, Đang làm | Bếp/quầy báo xong | `qtyPrepared` đủ số còn hiệu lực | `qtyPrepared += n` | Sẵn sàng | BR-B08, BR-B09 |
+| Đang làm | Bếp/quầy báo xong một phần | chưa đủ | `qtyPrepared += n` | Đang làm | BR-B08 |
+| Đang làm, Sẵn sàng | Phục vụ `n` | `n ≤ qtyServable` | `qtyServed += n` | giữ, hoặc Đã phục vụ khi đủ số còn hiệu lực | BR-C01, BR-C02 |
+| Đã gửi, Đang làm, Sẵn sàng | Hủy được chấp nhận / duyệt | – | `qtyCancelled += n`; `nextStatus()` | Đã hủy / Đã phục vụ / Sẵn sàng / giữ | BR-C04, BR-C07 |
+| Đã phục vụ | Miễn tiền | Quản ca duyệt | `qtyWaived += n` | Đã phục vụ | BR-C10, BR-E03 |
+| Đã phục vụ | Trả đồ | Quầy bia xác nhận, `qtyReturned = qtyServed` | – | Đã trả | BR-C08 (UC-E01) |
+
+### 5.3 Biểu đồ trạng thái Yêu cầu hủy
+
+Biểu đồ: [`state_cancel_request.puml`](../uml/nhom-c/state_cancel_request.puml)
+
+Enum `CancelRequestStatus` đã có đủ sáu giá trị. Hai bước con của Chờ xác nhận (chờ bếp/quầy, chờ khách quyết định) phân biệt bằng `stoppableQty` null hay đã ghi, nên không cần thêm giá trị enum hay cột.
+
+| Trạng thái đầu | Sự kiện | Trạng thái đích | Ghi |
+| --- | --- | --- | --- |
+| – | Gửi yêu cầu, phần chưa làm | Chờ xác nhận | `requestedBy`, `reason`, `quantity` |
+| – | Gửi yêu cầu, phần đã làm (A4) | Chờ quản ca duyệt | như trên |
+| Chờ xác nhận | Bếp/quầy: dừng được hết | Chấp nhận | `confirmedBy`, `stoppableQty`, `resolvedAt` |
+| Chờ xác nhận | Bếp/quầy: dừng được một phần hoặc không (A3) | Chờ xác nhận (chờ khách) | `confirmedBy`, `stoppableQty` |
+| Chờ xác nhận | Bếp/quầy: vừa làm xong (A5) | Chờ quản ca duyệt | `confirmedBy`, `stoppableQty` |
+| Chờ xác nhận (chờ khách) | Khách giữ món / vẫn hủy | Từ chối / Chờ quản ca duyệt | `resolvedAt` khi Từ chối |
+| Chờ quản ca duyệt | Quản ca duyệt / không duyệt bằng PIN | Đã duyệt / Không duyệt | `approvedBy`, `resolvedAt` |
+
+### 5.4 Ánh xạ CSDL
+
+Không thêm bảng hay cột: `order_line`, `cancel_request` đã có trong migration `20261205120000_domain_model` (`docs/05` mục 3). Cột dùng: `order_line.qty_served`, `qty_cancelled`, `qty_waived`, `status`, `version`, `replaces_id`; `cancel_request.quantity`, `reason`, `status`, `stoppable_qty`, `requested_by_id`, `confirmed_by_id`, `approved_by_id`, `created_at`, `resolved_at`; `service_session.line_version`. Ràng buộc CSDL chặn lần cuối: `order_line_qty_check`, `cancel_request_quantity_check`, khóa ngoại `RESTRICT` trên chuỗi phiên → order → dòng món → yêu cầu hủy (BR-C07). Mã nhật ký: `CANCEL_REQUESTED`, `CANCEL_CONFIRMED`, `CANCEL_KEPT`, `CANCEL_ESCALATED`, `CANCEL_APPROVED`, `CANCEL_DENIED`, `ITEM_WAIVED`; báo cáo chốt ca (BR-F08, #74) đọc `CANCEL_CONFIRMED`, `CANCEL_APPROVED` (hủy món) và `ITEM_WAIVED` (miễn tiền).
+
+## 6. Trả đồ chai/lon/két (UC-E01 bước 4–7, chốt 11/12)
+
+UC-E01 do TV4 đặc tả (`nhom-eh.md`); phần ghi đồ trả và quầy bia xác nhận (BR-C08) do TV5 thiết kế, cài trong module `session`. TV4 gắn giao diện vào trang thanh toán và chặn tạm tính khi còn yêu cầu chờ.
+
+### 6.1 Vì sao có bảng `return_request`
+
+BR-C08 chỉ đòi quầy bia xác nhận trước khi ghi số đã trả; lịch sử đã có nhật ký (BR-G05). Nhưng đặc tả UC-E01 có trạng thái chờ giữa hai người: nhân viên ghi rồi gửi quầy (bước 5–6), quầy nhận số khác (A4), trong lúc chờ chưa lập tạm tính và nhân viên được rút yêu cầu (A5). Hai thiết bị phải cùng thấy yêu cầu đang chờ, nên cần một bảng tối thiểu: một hàng cho mỗi dòng món được trả, không thêm cột vào `order_line`.
+
+| Trạng thái | Sự kiện | Trạng thái đích | Ghi |
+| --- | --- | --- | --- |
+| – | Phục vụ, thu ngân gửi số trả | Chờ xác nhận (`PENDING`) | `quantity`, `requestedBy` |
+| Chờ xác nhận | Quầy bia xác nhận số thực nhận (0..`quantity`) | Đã xác nhận (`CONFIRMED`) | `confirmedQty`, `confirmedBy`, `resolvedAt`; cộng vào dòng món |
+| Chờ xác nhận | Khách giữ lại đồ (A5) | Đã rút (`WITHDRAWN`) | `resolvedAt` |
+
+Ràng buộc CSDL (migration `20261211011836_return_request`): CHECK theo trạng thái viết bằng CASE, CHECK số lượng, unique một phần mỗi dòng món tối đa một yêu cầu `PENDING` (`docs/05` mục 4).
+
+### 6.2 API
+
+| Route | Bước | Quyền (`ReturnPolicy`) | Lỗi |
+| --- | --- | --- | --- |
+| `GET /api/sessions/{id}/returnable-lines` | 4: dòng chai/lon/két đã phục vụ, số còn trả được (trừ số đang chờ), yêu cầu đang chờ | `check`: phục vụ, thu ngân | 404 phiên |
+| `POST /api/sessions/{id}/return-requests` `{lines:[{orderLineId, quantity, version}]}` | 5–6, A3 | `check` | 400 `RETURN_NOT_ALLOWED` (P07), `INVALID_RETURN_QUANTITY` (A3), `LINE_NOT_IN_SESSION`; 409 `LINE_CHANGED`, `RETURN_PENDING`, `SESSION_NOT_OPEN`; 403 chưa nhận ca |
+| `POST /api/return-requests/{id}/withdraw` | A5 | `check` | 409 `RETURN_NOT_PENDING` |
+| `GET /api/return-requests/pending` | 6: màn quầy bia | `confirm`: quầy bia | |
+| `POST /api/return-requests/{id}/confirm` `{confirmedQty}` | 7, A4 | `confirm` | 400 `INVALID_RETURN_QUANTITY`; 409 `RETURN_NOT_PENDING`, `SESSION_NOT_OPEN`, `LINE_CHANGED` |
+
+Quản ca có mọi quyền qua `before()`. Cùng mẫu `ServeService`: một giao dịch mỗi thao tác, khóa dòng bằng `OrderRepository.findLineWithOrderForUpdate` (thứ tự khóa dòng món → yêu cầu), sự kiện realtime phát sau commit.
+
+Khi quầy bia xác nhận: `applyReturn` (hàm thuần trong `LineQuantities`) cộng `qtyReturned` (đơn vị thường) hoặc `bottlesReturned` (két bán giá riêng, BR-E04), dòng Đã phục vụ không còn số tính tiền thì sang Đã trả; `version` dòng + 1; `SessionRepository.bumpLineVersion` (BR-E05) nên tạm tính cũ hết hiệu lực. Nhận 0 thì chỉ đóng yêu cầu, không đổi dòng. Gửi và rút yêu cầu không đổi số tính tiền nên không tăng `lineVersion`. `BillingCalculator` của TV4 đã trừ đúng hai cột này, không phải sửa.
+
+Nhật ký (BR-G05): `RETURN_REQUESTED`, `RETURN_WITHDRAWN` (người thao tác); `RETURN_CONFIRMED` ghi người ghi là `actorId`, quầy bia là `approverId` (BR-G04), kèm số lượng trước/sau. Sự kiện: `return.requested` tới `station:BAR`; `return.changed` tới `session:{id}`; `return.resolved` tới người ghi và `station:BAR`; dòng đổi trạng thái thì `line.status_changed` tới trang QR (BR-B12).
+
+### 6.3 Ba mặc định khi quy tắc chưa nói rõ
+
+1. **Nhận biết đồ được trả (P07).** P07 chỉ là chữ ("chỉ chai/lon nguyên nắp; bia hơi đã rót không trả"), món và đơn vị bán không có cờ "được trả". Mặc định: đơn vị bán tên `chai` hoặc `lon` (không phân biệt hoa thường), hoặc đơn vị có `bottlesPerUnit` (két). Danh sách đặt một chỗ: `RETURNABLE_UNIT_NAMES` trong `backend/src/session/line-quantities.ts`. Két có giá hoàn (`refundPerBottle`) trả theo chai, cùng điều kiện với `BillingCalculator`; két không khai giá hoàn trả theo két.
+2. **BR-E08 không áp cho trả đồ.** BR-E08 chỉ cấm hủy và miễn tiền dòng đã thuộc hóa đơn có giao dịch thành công; trả đồ không nằm trong quy tắc nên không kiểm `BilledLineGuard`. Phiên đã thanh toán hoặc đã đóng vẫn bị chặn (409 `SESSION_NOT_OPEN`).
+3. **BR-E02 "bắt buộc kiểm đồ" chặn ở giao diện.** Backend không lưu cờ "đã kiểm đồ" ở phiên. `ReturnEntryPanel` (`frontend/src/Returns.tsx`) gọi `onChecked` khi phiên không có đồ chai/lon/két (A2), khi bấm "Không có đồ trả", hoặc khi mọi yêu cầu đã gửi được quầy xử lý; trang thanh toán chỉ mở nút Tạm tính sau `onChecked`. Còn yêu cầu chờ thì backend chặn tạm tính qua `ReturnRequestService.hasPending` (A5, TV4 nối).
+
+### 6.4 Phần của TV4
+
+- `invoice.service.ts` `prebill` (và lập hóa đơn nếu cần): `hasPending(sessionId, tx)` trả true thì 409 "Chờ quầy bia xác nhận đồ trả" (A5). `SessionModule` đã export `ReturnRequestService`; nối qua một port trong `payment/ports.ts`.
+- `PaymentPage`: thêm một dòng `<ReturnEntryPanel sessionId={id} onChecked={() => setChecked(true)} />`, nút Tạm tính chỉ bật khi `checked`.
+- `nhom-eh-phan-tich-thiet-ke.md` mục 9 điểm 2: `ReturnRequest` đã chốt theo mục này.
+
+---
+
+## Điểm cần nhóm chốt
+
+Điểm 1–4 đặt ra trước khi thiết kế (cập nhật 10/12):
+
+1. **Ranh giới module session ↔ dispatch, tên sự kiện:** **đã có**. TV3 đã khai báo `cancel.requested`, `cancel.resolved` trong `DomainEventMap` (#71). Nhóm C phát hai sự kiện này và tự đẩy tới trạm bằng `RealtimeGateway` (không tạo `CancelRelay`, vì phải đăng ký trong `dispatch.module.ts` của TV3).
+2. **Dữ liệu cho biên bản bàn giao (BR-F05):** **đã có**. TV1 đếm `cancel_request` ở `PENDING`, `AWAITING_APPROVAL` trong `SessionService.getOpenWorkForStaff` (#73, chưa merge).
+3. **Phiếu tạm tính hết hiệu lực (BR-E05):** đã chốt ở #52; nhóm C tăng `lineVersion` ở mọi thao tác đổi số lượng, kể cả phục vụ (mục 4.1).
+4. **BR-C01 khi hủy món đã làm:** đã chốt (a) ở #55.
+
+Điểm mới khi thiết kế, cần chốt trước khi cài:
+
+5. **Kiểm BR-E08 (TV4):** `session` cần biết dòng món đã thuộc hóa đơn có giao dịch thành công. Đề xuất lớp trừu tượng `BilledLineGuard.lockedLineIds(orderLineIds, tx?)` trong `common`, `payment` cài đặt bằng `invoice_line` ⨝ `invoice` (`status` là `PARTIALLY_PAID`, `PAID`). Chưa có bản cài đặt thì mặc định không khóa dòng nào. **Đã cài (UC-C02):** `common/billed-line.guard.ts` có `BilledLineGuard` và bản mặc định `NoBilledLineGuard`, đăng ký trong `SessionModule`; TV4 thay `useClass` bằng bản thật.
+6. **`replacesId` khi thêm dòng nháp (TV3):** `DraftLineInput` của `OrderService.addDraftLine` thêm `replacesId?` (dòng gốc phải có số đã hủy hoặc được miễn, cùng phiên; riêng A8 cho phép phiên khác). Cần cho đổi món, làm lại, mang nhầm (BR-C05). **Chưa làm:** nằm trong file của TV3, ghi vào báo cáo; đổi món hiện là hủy dòng cũ + gọi dòng mới, chưa có liên kết.
+7. **Mã nhật ký (TV1, #74):** dùng các mã ở mục 5.4 cho báo cáo chốt ca (BR-F08).

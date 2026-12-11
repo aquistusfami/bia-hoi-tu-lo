@@ -12,7 +12,7 @@ const user: AuthUser = { id: 7, username: 'pv01', fullName: 'Phục vụ 01', ro
 const tx = {};
 const now = new Date('2026-12-10T10:00:00Z');
 
-function setup(session: { id: number; status: string } | null = { id: 5, status: 'PAID' }, withShift = true) {
+function setup(session: { id: number; status: string } | null = { id: 5, status: 'PAID' }) {
   const prisma = { $transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)) };
   const sessions = {
     lockById: vi.fn().mockResolvedValue(session),
@@ -32,7 +32,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
     tables as unknown as TableService,
     audit as unknown as AuditService,
     clock as unknown as ClockService,
-    withShift ? (shift as unknown as CurrentShift) : undefined,
+    shift as unknown as CurrentShift,
   );
   return { service, sessions, tables, audit, shift };
 }
@@ -84,7 +84,7 @@ describe('SessionClosingService.markTableCleaned (UC-F05)', () => {
     await service.markTableCleaned(9, user);
     expect(tables.markCleaned).toHaveBeenCalledWith([9], tx);
     expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'table.cleaned', actorId: 7, target: 'table:9' }),
+      expect.objectContaining({ action: 'TABLE_CLEANED', actorId: 7, target: 'table:9' }),
       tx,
     );
   });

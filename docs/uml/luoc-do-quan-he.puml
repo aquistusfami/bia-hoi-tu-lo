@@ -115,7 +115,8 @@ package "Phiên & order (session)" as pkg_session {
     * opened_at : TIMESTAMPTZ
       closed_at : TIMESTAMPTZ
     * status : SessionStatus
-      close_reason : TEXT
+      close_reason : SessionCloseReason
+      written_off_amount : INT
     * qr_token : TEXT <<UQ>>
     * assigned_staff_id : INT <<FK → account>>
       reservation_id : INT <<FK, UQ>>
@@ -172,6 +173,18 @@ package "Phiên & order (session)" as pkg_session {
     * requested_by_id : INT <<FK → account>>
       confirmed_by_id : INT <<FK → account>>
       approved_by_id : INT <<FK → account>>
+    * created_at : TIMESTAMPTZ
+      resolved_at : TIMESTAMPTZ
+  }
+  entity "return_request" as return_request {
+    * id : SERIAL <<PK>>
+    --
+    * order_line_id : INT <<FK, UQ khi PENDING>>
+    * quantity : INT
+      confirmed_qty : INT
+    * status : ReturnRequestStatus
+    * requested_by_id : INT <<FK → account>>
+      confirmed_by_id : INT <<FK → account>>
     * created_at : TIMESTAMPTZ
       resolved_at : TIMESTAMPTZ
   }
@@ -300,6 +313,7 @@ sale_unit ||--o{ order_line
 prep_ticket |o--o{ order_line
 order_line |o--o{ order_line
 order_line ||--o{ cancel_request
+order_line ||--o{ return_request
 customer_order ||--o{ prep_ticket
 service_session ||--o{ invoice
 invoice ||--o{ invoice_line

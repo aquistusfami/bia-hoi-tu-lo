@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { TableService } from '../catalog/table.service.js';
@@ -16,7 +16,7 @@ export class SessionClosingService {
     private readonly tables: TableService,
     private readonly audit: AuditService,
     private readonly clock: ClockService,
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   /** UC-F04 luồng chính: phiên đã thanh toán đủ và khách đã rời thì đóng phiên, bàn sang Chờ dọn (BR-E14). */
@@ -24,7 +24,7 @@ export class SessionClosingService {
     // Bước 3–4, A2: khách chưa rời thì không đóng.
     if (!guestsLeft) throw new BadRequestException('Cần xác nhận khách đã rời bàn');
     return this.prisma.$transaction(async (tx) => {
-      if (this.currentShift) await this.currentShift.require(user.id, tx); // BR-F01
+      await this.currentShift.require(user.id, tx); // BR-F01
       const session = await this.sessions.lockById(sessionId, tx);
       if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
       if (session.status === 'CLOSED') throw new ConflictException('Phiên đã đóng');
@@ -42,9 +42,9 @@ export class SessionClosingService {
   /** UC-F05: bàn Chờ dọn về Trống khi nhân viên xác nhận đã dọn; nhật ký ghi người xác nhận và thời điểm. */
   async markTableCleaned(tableId: number, user: AuthUser): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      if (this.currentShift) await this.currentShift.require(user.id, tx); // BR-F01
+      await this.currentShift.require(user.id, tx); // BR-F01
       await this.tables.markCleaned([tableId], tx); // BR-F10: chỉ bàn đang Chờ dọn
-      await this.audit.record({ action: 'table.cleaned', actorId: user.id, target: `table:${tableId}` }, tx);
+      await this.audit.record({ action: 'TABLE_CLEANED', actorId: user.id, target: `table:${tableId}` }, tx);
     });
   }
 }
