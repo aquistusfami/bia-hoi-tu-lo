@@ -10,6 +10,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
     findById: ReturnType<typeof vi.fn>;
     findByIdForUpdate: ReturnType<typeof vi.fn>;
     applyOrderSentUpdate: ReturnType<typeof vi.fn>;
+    findOpenByStaffAndAreas: ReturnType<typeof vi.fn>;
   };
   let orders: {
     findByRequestKey: ReturnType<typeof vi.fn>;
@@ -41,6 +42,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
       findById: vi.fn().mockResolvedValue(openSession),
       findByIdForUpdate: vi.fn().mockResolvedValue(openSession),
       applyOrderSentUpdate: vi.fn(async (_id, _ret) => ({ ...openSession, status: 'SERVING', lineVersion: 2 })),
+      findOpenByStaffAndAreas: vi.fn().mockResolvedValue([]),
     };
     orders = {
       findByRequestKey: vi.fn().mockResolvedValue(null),
@@ -84,7 +86,10 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
       { now: () => now } as never,
       events as never,
       realtime as never,
-      { require: vi.fn().mockResolvedValue({}) } as never,
+      {
+        require: vi.fn().mockResolvedValue({}),
+        findOpen: vi.fn().mockResolvedValue({ areaIds: [1] }),
+      } as never,
     );
   });
 
@@ -93,6 +98,22 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
       service.submitOrder(10, { confirmedReadBack: false, requestKey: 'k1', lines: [{ saleUnitId: 5, qtyOrdered: 2 }] }, waiter1),
     ).rejects.toThrow(BadRequestException);
     expect(events.publish).not.toHaveBeenCalled();
+  });
+
+  it('liệt kê phiên đang mở theo nhân viên và khu vực ca', async () => {
+    sessions.findOpenByStaffAndAreas.mockResolvedValue([openSession]);
+
+    const result = await service.getOpenSessionsForStaff(waiter1);
+
+    expect(sessions.findOpenByStaffAndAreas).toHaveBeenCalledWith(1, [1]);
+    expect(result).toEqual([
+      {
+        id: 10,
+        status: 'SERVING',
+        tables: [{ id: 1, code: 'A01', areaId: 1 }],
+        qrToken: 'qr-abc',
+      },
+    ]);
   });
 
   it('A7: gửi lại cùng Idempotency-Key trả về order cũ và không phát sự kiện trùng (BR-B06)', async () => {

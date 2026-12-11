@@ -4,6 +4,7 @@ import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
 
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
@@ -157,6 +158,15 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'accounts' && <Accounts />}
       {view === 'params' && <Params />}
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+      {view === 'home' && user.role === 'PHUC_VU' && (
+        <>
+          <WaiterOrder />
+          <ReadyLines />
+        </>
+      )}
+      {view === 'home' && user.role === 'BEP' && <StationTickets station="KITCHEN" />}
+      {view === 'home' && user.role === 'QUAY_BIA' && <StationTickets station="BAR" />}
+      {view === 'home' && user.role === 'QUAN_CA' && <MenuAdmin />}
       {view === 'home' && <PendingHandovers user={user} />}
       {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
       {(view === 'payment' || user.role === 'THU_NGAN' || user.role === 'PHUC_VU') && <PaymentPage canCollect={user.role !== 'PHUC_VU'} />}
