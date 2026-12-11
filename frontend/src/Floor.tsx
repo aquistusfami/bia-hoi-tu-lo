@@ -42,7 +42,12 @@ export function FloorPlan({ onChange }: { onChange: () => void }) {
       setError((e as Error).message)
     }
   }, [])
-  useEffect(() => { void load() }, [load])
+  // Backend chưa phát sự kiện khi bàn đổi trạng thái nên tải lại mỗi 15 giây, như danh sách thu ngân (PaymentPage).
+  useEffect(() => {
+    void load()
+    const timer = setInterval(() => void load(), 15_000)
+    return () => clearInterval(timer)
+  }, [load])
   useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
 
   async function run(path: string, body: unknown) {
