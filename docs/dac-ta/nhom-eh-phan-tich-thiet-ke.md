@@ -142,7 +142,10 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | `POST /api/invoices/{id}/payments` | UC-E02 bước 3–9, A1.1, A2, A4 | `collect` |
 | `POST /api/payments/{id}/confirm` | UC-E02 A1.3: đã nhận tiền chuyển khoản | `collect` |
 | `POST /api/payments/{id}/fail` | UC-E02 A1.4: khách đổi phương thức | `collect` |
-| `POST /api/sessions/{sessionId}/prebill` | UC-E01: kiểm đồ, tạm tính | `prebill`: phục vụ, thu ngân |
+| `GET /api/checkout/sessions` | UC-E01, UC-E02 bước 1: phiên Đang phục vụ, Chờ thanh toán | `prebill`: phục vụ, thu ngân |
+| `GET /api/checkout/seller` | Thông tin người bán (P19) in trên phiếu | `prebill` |
+| `POST /api/sessions/{sessionId}/request-payment` | UC-E01 bước 1–3: phiên sang Chờ thanh toán, trả các dòng chưa phục vụ (BR-E01) | `prebill` |
+| `POST /api/sessions/{sessionId}/prebill` | UC-E01: kiểm đồ, tạm tính; còn món chưa phục vụ: 409 `UNSERVED_LINES` | `prebill`: phục vụ, thu ngân |
 | `GET`, `POST /api/tax-rates`; `GET /api/reports/revenue-by-tax` | UC-H01 | `manageTax`: chỉ quản ca |
 
 Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src/auth/role.policy.ts`). Phục vụ thu hộ chưa có quyền cho tới khi chốt mục 4 điểm 9 của `nhom-eh.md`.
@@ -153,6 +156,7 @@ Quản ca qua mọi quyền bằng `before()` như `AccountPolicy` (`backend/src
 | --- | --- | --- | --- |
 | session | `getForBilling(sessionId, tx)` *(dự kiến)* → `BillingSnapshot(status, lineVersion, lines)` | Khóa hàng phiên (`FOR UPDATE`), đọc trạng thái, `lineVersion` và số lượng các dòng món | BR-E01, BR-E05 |
 | session | `markPaid(sessionId, tx)` *(dự kiến)* | Phiên sang Đã thanh toán, bàn vẫn Có khách | BR-E14 |
+| session | `markAwaitingPayment(sessionId, tx)`, `getUnservedLines(sessionId, tx)`, `listForCheckout()` | Yêu cầu thanh toán, dòng chưa phục vụ, danh sách phiên cho thu ngân | BR-E01 |
 | catalog | `getSaleUnits(ids)` *(dự kiến)* → `SaleUnitInfo(name, bottlesPerUnit, refundPerBottle, taxGroupId)` | Quy cách két, giá hoàn mỗi chai, nhóm thuế | BR-E04, BR-H01 |
 | common (`ShiftModule` cài đặt) | `CurrentShift.require(staffId, tx?)` → `OpenShift` (#64); inject thẳng, không import `ShiftModule` | Kiểm đang trong ca (chưa nhận ca: 403), lấy `shiftId` | BR-F01, BR-F06 |
 | audit | `record(entry, tx)` | Nhật ký mở hóa đơn, ghi, xác nhận, hủy giao dịch | BR-G05 |

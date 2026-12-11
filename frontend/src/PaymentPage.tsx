@@ -1,0 +1,380 @@
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { api, ApiError } from './api'
+import { createIdempotencyKey, useRealtimeEvent } from './realtime'
+
+// UC-E01 Tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
+interface Session { id: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
+interface Unserved { orderLineId: number; item: string; qty: number; status: string }
+interface Line { orderLineId: number; name: string | null; quantity: number; unitPrice: number; amount: number }
+interface TaxLine { taxGroupId: number; rate: number; taxAmount: number; netAmount: number }
+interface Bill { lines: Line[]; subtotal: number; discountAmount: number; amountDue: number; paid: number; remaining: number; taxLines: TaxLine[] | null }
+interface PreBill extends Bill { at: string }
+interface Payment {
+  id: number
+  method: 'CASH' | 'BANK_TRANSFER' | 'CARD'
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED'
+  amount: number
+  excessAmount: number
+  tenderedAmount: number | null
+  changeAmount: number | null
+}
+interface Invoice extends Bill {
+  id: number
+  code: string
+  status: 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'WRITTEN_OFF'
+  version: number
+  issuedAt: string | null
+  payments: Payment[]
+}
+interface PaymentResult { invoice: Invoice; change: number }
+interface Seller { name: string; address: string; taxCode: string }
+
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
+const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
+const methodName = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ' }
+const paymentStatus = { PENDING: 'chờ xác nhận', SUCCEEDED: 'đã nhận', FAILED: 'thất bại' }
+const invoiceStatus = { OPEN: 'Chưa trả', PARTIALLY_PAID: 'Trả một phần', PAID: 'Đã thanh toán', WRITTEN_OFF: 'Thất thu' }
+const lineStatus: Record<string, string> = { SENT: 'chờ làm', IN_PROGRESS: 'đang làm', READY: 'sẵn sàng, chưa mang ra' }
+const tableNames = (s: Session) => `Bàn ${s.tables.join(', ')}`
+
+// canCollect: thu ngân, quản ca. Phục vụ chỉ yêu cầu thanh toán và xem tạm tính (BR-G01, kiểm lại ở backend).
+export function PaymentPage({ canCollect }: { canCollect: boolean }) {
+  const [sessions, setSessions] = useState<Session[] | null>(null)
+  const [selected, setSelected] = useState<Session | null>(null)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    api<Session[]>('/checkout/sessions')
+      .then((r) => { setSessions(r); setError('') })
+      .catch((e: Error) => setError(e.message))
+  }, [])
+
+  // Bàn mới mở không có sự kiện riêng cho thu ngân nên danh sách tự tải lại mỗi 15 giây.
+  useEffect(() => {
+    if (selected) return
+    load()
+    const timer = setInterval(load, 15_000)
+    return () => clearInterval(timer)
+  }, [load, selected])
+  useRealtimeEvent('session.awaiting_payment', load)
+  useRealtimeEvent('reconnected', load)
+
+  if (selected) return <Checkout key={selected.id} session={selected} canCollect={canCollect} onBack={() => setSelected(null)} />
+
+  const group = (title: string, status: Session['status'], empty: string) => {
+    const list = sessions?.filter((s) => s.status === status) ?? []
+    return (
+      <div>
+        <h3>{title} ({list.length})</h3>
+        {list.length === 0 && <p>{empty}</p>}
+        <div className="tiles">
+          {list.map((s) => (
+            <button key={s.id} className={status === 'SERVING' ? 'secondary' : ''} onClick={() => setSelected(s)}>
+              {tableNames(s)}
+              <small>{s.guestCount} khách, từ {new Date(s.openedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <section className="pay">
+      <h2>Thanh toán</h2>
+      {error && <p className="error" role="alert">{error}</p>}
+      {sessions && group('Chờ thanh toán', 'AWAITING_PAYMENT', 'Chưa có bàn nào yêu cầu thanh toán.')}
+      {sessions && group('Đang phục vụ', 'SERVING', 'Không có bàn đang phục vụ.')}
+    </section>
+  )
+}
+
+function Checkout({ session, canCollect, onBack }: { session: Session; canCollect: boolean; onBack: () => void }) {
+  const [requested, setRequested] = useState(session.status === 'AWAITING_PAYMENT')
+  const [unserved, setUnserved] = useState<Unserved[]>([])
+  const [bill, setBill] = useState<PreBill | null>(null)
+  const [invoices, setInvoices] = useState<Invoice[] | null>(null)
+  const [seller, setSeller] = useState<Seller | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { api<Seller>('/checkout/seller').then(setSeller).catch(() => {}) }, [])
+
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+
+  // UC-E01 bước 1–3, 8: sang Chờ thanh toán, hết món chưa phục vụ thì tính tạm tính.
+  const request = useCallback(() => run(async () => {
+    const r = await api<{ unserved: Unserved[] }>(`/sessions/${session.id}/request-payment`, { method: 'POST' })
+    setRequested(true)
+    setUnserved(r.unserved)
+    setBill(r.unserved.length ? null : await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST' }))
+  }), [run, session.id])
+
+  useEffect(() => { if (session.status === 'AWAITING_PAYMENT') void request() }, [request, session.status])
+
+  // UC-E02 bước 1–2.
+  const openInvoices = () => run(async () => {
+    setInvoices((await api<{ invoices: Invoice[] }>(`/sessions/${session.id}/invoice`, { method: 'POST' })).invoices)
+  })
+  const replace = (inv: Invoice) => setInvoices((list) => list?.map((i) => (i.id === inv.id ? inv : i)) ?? null)
+
+  return (
+    <section className="pay">
+      <div className="row">
+        <button className="secondary" onClick={onBack}>Danh sách bàn</button>
+        <h2>{tableNames(session)}</h2>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {!requested && (
+        <>
+          <p>Khách muốn trả tiền thì chọn yêu cầu thanh toán. Khách gọi thêm thì bàn tự về Đang phục vụ.</p>
+          <button disabled={busy} onClick={request}>Yêu cầu thanh toán</button>
+        </>
+      )}
+
+      {unserved.length > 0 && (
+        <div>
+          <p className="error">Còn món chưa phục vụ, cần mang ra hoặc hủy trước khi tính tiền:</p>
+          <ul>{unserved.map((l) => <li key={l.orderLineId}>{l.qty} × {l.item}: {lineStatus[l.status] ?? l.status}</li>)}</ul>
+          <button disabled={busy} onClick={request}>Kiểm tra lại</button>
+        </div>
+      )}
+
+      {bill && !invoices && (
+        <>
+          <p>Tạm tính lúc {dateTime(bill.at)}, chưa thu tiền.</p>
+          <BillTable bill={bill} />
+          <div className="row">
+            {canCollect && bill.lines.length > 0 && <button disabled={busy} onClick={openInvoices}>Thanh toán {vnd(bill.remaining)}</button>}
+            <button className="secondary" disabled={busy} onClick={request}>Tính lại</button>
+            <PrintButton label="In tạm tính">
+              <SellerHeader seller={seller} />
+              <h1>TẠM TÍNH – CHƯA THU TIỀN</h1>
+              <p>{tableNames(session)}. {dateTime(bill.at)}</p>
+              <BillTable bill={bill} />
+            </PrintButton>
+          </div>
+        </>
+      )}
+
+      {invoices?.map((inv) => (
+        <InvoicePanel key={inv.id} invoice={inv} session={session} seller={seller} onChange={replace} onReopen={openInvoices} />
+      ))}
+      {invoices && invoices.length > 0 && invoices.every((i) => i.status === 'PAID') && (
+        <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi phục vụ xác nhận khách đã rời.</p>
+      )}
+      {invoices?.length === 0 && <p>Bàn không còn món nào cần thu tiền.</p>}
+    </section>
+  )
+}
+
+// UC-E02 bước 3–9, A1, A3, A4, A6, A7 cho một hóa đơn.
+function InvoicePanel({ invoice, session, seller, onChange, onReopen }: {
+  invoice: Invoice
+  session: Session
+  seller: Seller | null
+  onChange: (i: Invoice) => void
+  onReopen: () => Promise<void>
+}) {
+  const [method, setMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH')
+  const [amount, setAmount] = useState('')
+  const [change, setChange] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const requestKey = useRef<string | null>(null)
+
+  const pending = invoice.payments.filter((p) => p.status === 'PENDING')
+  // Khoản chuyển đang chờ chưa tính vào số đã thu (A4); trừ ra để không thu hai lần cùng một khoản.
+  const toCollect = Math.max(0, invoice.remaining - pending.reduce((s, p) => s + p.amount, 0))
+  const value = amount === '' ? 0 : Number(amount)
+  const short = value > 0 && value < toCollect
+
+  async function send(path: string, body?: object) {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await api<PaymentResult>(path, { method: 'POST', body: body && JSON.stringify(body) })
+      requestKey.current = null
+      onChange(r.invoice)
+      return r
+    } catch (err) {
+      const e = err as Error
+      // BR-E12: mất mạng hoặc máy chủ lỗi thì chưa biết đã ghi hay chưa, lần bấm sau gửi lại cùng mã chống trùng.
+      const answered = e instanceof ApiError && e.status < 500
+      if (answered) requestKey.current = null
+      setError(answered ? e.message : 'Chưa nhận được phản hồi của máy chủ. Bấm lại để gửi lại, hệ thống không ghi trùng.')
+      // A6, A7: người khác vừa cập nhật hóa đơn hoặc món vừa đổi thì tải lại số mới.
+      if (e instanceof ApiError && e.status === 409) {
+        if (e.code === 'LINES_CHANGED') await onReopen()
+        else await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
+      }
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    requestKey.current ??= createIdempotencyKey()
+    const common = { invoiceVersion: invoice.version, requestKey: requestKey.current }
+    const r = await send(`/invoices/${invoice.id}/payments`, method === 'CASH' ? { method, tendered: value, ...common } : { method, amount: value, ...common })
+    if (r) {
+      setChange(method === 'CASH' ? r.change : null)
+      setAmount('')
+    }
+  }
+
+  return (
+    <div className="invoice">
+      <h3>Hóa đơn {invoice.code}: {invoiceStatus[invoice.status]}</h3>
+      <BillTable bill={invoice} />
+      {invoice.payments.length > 0 && (
+        <ul>
+          {invoice.payments.map((p) => (
+            <li key={p.id}>
+              {methodName[p.method]} {vnd(p.amount)}: {paymentStatus[p.status]}
+              {p.excessAmount > 0 && `, dư ${vnd(p.excessAmount)} chờ hoàn (đã báo quản ca)`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {change !== null && <p className="due" role="status">Tiền thối: {vnd(change)}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {pending.map((p) => (
+        <PendingTransfer
+          key={p.id}
+          payment={p}
+          code={invoice.code}
+          busy={busy}
+          onConfirm={(receivedAmount) => send(`/payments/${p.id}/confirm`, { receivedAmount })}
+          onFail={() => send(`/payments/${p.id}/fail`)}
+        />
+      ))}
+
+      {(invoice.status === 'OPEN' || invoice.status === 'PARTIALLY_PAID') && toCollect > 0 && (
+        <form className="card-inner" onSubmit={submit}>
+          <div className="row" role="group" aria-label="Phương thức">
+            {(['CASH', 'BANK_TRANSFER'] as const).map((m) => (
+              <button type="button" key={m} aria-pressed={method === m} className={method === m ? '' : 'secondary'} disabled={busy} onClick={() => { setMethod(m); setAmount(m === 'CASH' ? '' : String(toCollect)) }}>
+                {methodName[m]}
+              </button>
+            ))}
+          </div>
+          <label>
+            {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
+            <input required type="number" min={1} max={method === 'CASH' ? undefined : toCollect} step={1} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          {method === 'CASH' && <button type="button" className="secondary" onClick={() => setAmount(String(toCollect))}>Khách đưa đủ {vnd(toCollect)}</button>}
+          {method === 'CASH' && value >= toCollect && <p>Tiền thối: {vnd(value - toCollect)}</p>}
+          {short && <p className="error">Còn thiếu {vnd(toCollect - value)}. Tiếp tục thì ghi là trả một phần.</p>}
+          <button disabled={busy || value <= 0}>
+            {busy ? 'Đang ghi…' : method === 'BANK_TRANSFER' ? 'Tạo yêu cầu chuyển khoản' : short ? `Thu một phần ${vnd(value)}` : 'Xác nhận thu tiền'}
+          </button>
+        </form>
+      )}
+
+      {invoice.status === 'PAID' && (
+        <PrintButton label="In hóa đơn">
+          <SellerHeader seller={seller} />
+          <h1>HÓA ĐƠN {invoice.code}</h1>
+          <p>{tableNames(session)}. {invoice.issuedAt && dateTime(invoice.issuedAt)}</p>
+          <BillTable bill={invoice} />
+          {invoice.payments.filter((p) => p.status === 'SUCCEEDED').map((p) => (
+            <p key={p.id}>
+              {methodName[p.method]}: {vnd(p.tenderedAmount ?? p.amount)}
+              {p.changeAmount ? `, tiền thối ${vnd(p.changeAmount)}` : ''}
+              {p.excessAmount > 0 && `, dư ${vnd(p.excessAmount)} chờ hoàn`}
+            </p>
+          ))}
+          <p>Cảm ơn quý khách!</p>
+        </PrintButton>
+      )}
+    </div>
+  )
+}
+
+// A1 (BR-E11): chỉ xác nhận khi thấy tiền về tài khoản quán, không dựa vào ảnh chụp của khách.
+function PendingTransfer({ payment, code, busy, onConfirm, onFail }: {
+  payment: Payment
+  code: string
+  busy: boolean
+  onConfirm: (received: number) => void
+  onFail: () => void
+}) {
+  const [received, setReceived] = useState(String(payment.amount))
+  return (
+    <form className="card-inner transfer" onSubmit={(e) => { e.preventDefault(); onConfirm(Number(received)) }}>
+      <p>Khách chuyển <strong>{vnd(payment.amount)}</strong>, nội dung <strong>{code}</strong></p>
+      <p>Chỉ xác nhận khi tiền đã về tài khoản quán, không dựa vào ảnh chụp của khách.</p>
+      <label>
+        Số tiền thực nhận (đồng)
+        <input required type="number" min={1} step={1} inputMode="numeric" value={received} onChange={(e) => setReceived(e.target.value)} />
+      </label>
+      {Number(received) > payment.amount && <p className="error">Khách chuyển dư: phần dư ghi Chờ hoàn và báo quản ca.</p>}
+      <div className="row">
+        <button disabled={busy}>Đã nhận tiền</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { if (confirm('Đánh dấu chuyển khoản này thất bại để khách trả cách khác?')) onFail() }}>Khách đổi cách trả</button>
+      </div>
+    </form>
+  )
+}
+
+function BillTable({ bill }: { bill: Bill }) {
+  return (
+    <>
+      <table>
+        <thead><tr><th>Món</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th></tr></thead>
+        <tbody>
+          {bill.lines.map((l) => (
+            <tr key={l.orderLineId}><td>{l.name}</td><td className="num">{l.quantity}</td><td className="num">{vnd(l.unitPrice)}</td><td className="num">{vnd(l.amount)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="totals">
+        {bill.discountAmount > 0 && <><dt>Tổng tiền hàng</dt><dd>{vnd(bill.subtotal)}</dd><dt>Giảm giá</dt><dd>-{vnd(bill.discountAmount)}</dd></>}
+        <dt>Phải trả (đã gồm thuế)</dt><dd>{vnd(bill.amountDue)}</dd>
+        {bill.taxLines?.map((t) => (
+          <div key={t.taxGroupId}><dt>Thuế GTGT {t.rate}% trên {vnd(t.netAmount)}</dt><dd>{vnd(t.taxAmount)}</dd></div>
+        ))}
+        {bill.paid > 0 && <><dt>Đã thu</dt><dd>{vnd(bill.paid)}</dd></>}
+        <dt className="due">Còn phải trả</dt><dd className="due">{vnd(bill.remaining)}</dd>
+      </dl>
+    </>
+  )
+}
+
+function SellerHeader({ seller }: { seller: Seller | null }) {
+  if (!seller) return null
+  return <p><strong>{seller.name}</strong><br />{seller.address}<br />MST: {seller.taxCode}</p>
+}
+
+// InvoicePrinter: in bằng trình duyệt, khổ 80 mm (CSS .receipt trong index.css).
+function PrintButton({ label, children }: { label: string; children: ReactNode }) {
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    if (!printing) return
+    const done = () => setPrinting(false)
+    window.addEventListener('afterprint', done)
+    window.print()
+    return () => window.removeEventListener('afterprint', done)
+  }, [printing])
+  return (
+    <>
+      <button type="button" className="secondary" onClick={() => setPrinting(true)}>{label}</button>
+      {printing && createPortal(<div className="receipt">{children}</div>, document.body)}
+    </>
+  )
+}

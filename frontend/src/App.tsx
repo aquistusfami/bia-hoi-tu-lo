@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { api, getToken, roleName, setToken, type User } from './api'
 import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
+import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 
 
@@ -108,7 +109,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
   const [ending, setEnding] = useState(false)
   const [ended, setEnded] = useState<number | null>(null)
-  const [view, setView] = useState<'home' | 'accounts' | 'params' | 'audit'>('home')
+  const [view, setView] = useState<'home' | 'payment' | 'accounts' | 'params' | 'audit'>('home')
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const wsStatus = useRealtimeStatus()
@@ -141,14 +142,14 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   if (ending && user.role === 'THU_NGAN') return <CashClosing onDone={done} onCancel={() => setEnding(false)} />
   if (ending) return <EndShift onDone={done} onCancel={() => setEnding(false)} />
   return (
-    <div className={view === 'home' ? 'card' : 'card wide'}>
+    <div className="card wide">
       <h1>{roleName[user.role]}</h1>
       <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}. ({wsStatusLabel[wsStatus]})</p>
       {user.role === 'QUAN_CA' && (
         <nav className="row">
-          {(['home', 'accounts', 'params', 'audit'] as const).map((v) => (
+          {(['home', 'payment', 'accounts', 'params', 'audit'] as const).map((v) => (
             <button key={v} className={view === v ? '' : 'secondary'} onClick={() => setView(v)}>
-              {{ home: 'Ca', accounts: 'Tài khoản', params: 'Tham số', audit: 'Nhật ký' }[v]}
+              {{ home: 'Ca', payment: 'Thanh toán', accounts: 'Tài khoản', params: 'Tham số', audit: 'Nhật ký' }[v]}
             </button>
           ))}
         </nav>
@@ -158,6 +159,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
       {view === 'home' && <PendingHandovers user={user} />}
       {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
+      {(view === 'payment' || user.role === 'THU_NGAN' || user.role === 'PHUC_VU') && <PaymentPage canCollect={user.role !== 'PHUC_VU'} />}
       <button className="secondary" onClick={() => setEnding(true)}>{user.role === 'THU_NGAN' ? 'Chốt ca' : 'Kết thúc ca'}</button>
       {logout}
     </div>
