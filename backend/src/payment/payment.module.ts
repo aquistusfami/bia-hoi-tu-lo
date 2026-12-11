@@ -7,6 +7,7 @@ import { SessionService } from '../session/session.service.js';
 import { BillingCalculator } from './billing-calculator.js';
 import { InvoiceRepository } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
+import { OverdueTransferJob } from './overdue-transfer.job.js';
 import { PaymentController } from './payment.controller.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { PaymentRepository } from './payment.repository.js';
@@ -38,6 +39,7 @@ import { TaxRateService } from './tax-rate.service.js';
     PaymentRepository,
     InvoiceService,
     PaymentService,
+    OverdueTransferJob,
     RevenueReportService,
     { provide: SESSION_BILLING, useExisting: SessionService },
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },

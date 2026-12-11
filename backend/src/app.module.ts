@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Logger, Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
@@ -28,6 +29,7 @@ function jwtKey(): string {
       refreshToken: false,
     }),
     AuthorizationModule.forRoot(),
+    ScheduleModule.forRoot(), // việc định kỳ: OverdueTransferJob (BR-E11)
     CommonModule,
     AuthModule,
     AuditModule,
@@ -39,4 +41,4 @@ function jwtKey(): string {
     ShiftModule,
   ],
 })
-export class AppModule {}
+export class AppModule { }
