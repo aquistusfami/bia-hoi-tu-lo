@@ -33,4 +33,4 @@ export class SessionTransferController {
   ) {
     return this.transfers.transfer(sessionId, body, user, device);
   }
-}  
+}
