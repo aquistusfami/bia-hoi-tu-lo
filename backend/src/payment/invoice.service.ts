@@ -135,6 +135,16 @@ export class InvoiceService {
     @Inject(SALE_UNIT_CATALOG) private readonly catalog: SaleUnitCatalog,
   ) {}
 
+  /** Cho module shift (UC-F02, BR-F05): hóa đơn chưa trả và phần chuyển khoản dư Chờ hoàn của các phiên; chỉ đọc. */
+  async getUnsettledForSessions(sessionIds: number[], tx?: DbTx) {
+    if (!sessionIds.length) return { unpaidInvoices: [], pendingExcess: [] };
+    const rows = await this.invoices.findUnsettledBySessions(sessionIds, tx);
+    return {
+      unpaidInvoices: rows.filter((i) => i.status === 'OPEN' || i.status === 'PARTIALLY_PAID').map(({ id, code, sessionId, status }) => ({ id, code, sessionId, status })),
+      pendingExcess: rows.flatMap((i) => i.payments.map((p) => ({ paymentId: p.id, invoiceId: i.id, amount: p.excessAmount }))),
+    };
+  }
+
   /** UC-E02 bước 2: lập hoặc mở hóa đơn của phiên Chờ thanh toán. */
   async openForSession(
     user: AuthUser,
@@ -149,6 +159,7 @@ export class InvoiceService {
           'SESSION_NOT_AWAITING_PAYMENT',
           'Phiên chưa ở Chờ thanh toán, yêu cầu thanh toán trước',
         );
+      await this.requireAllServed(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const open = all.find((i) => i.status === 'OPEN');
@@ -235,6 +246,7 @@ export class InvoiceService {
           'SESSION_NOT_BILLABLE',
           'Phiên đã thanh toán hoặc đã đóng, không lập tạm tính',
         );
+      await this.requireAllServed(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const unpaid = all.filter((i) => i.status !== 'PAID');
@@ -332,6 +344,16 @@ export class InvoiceService {
       payments: payments.map(paymentView),
       taxLines,
     };
+  }
+
+  /** BR-E01, UC-E01 A1: còn món chưa phục vụ thì chưa lập tạm tính, hóa đơn. */
+  private async requireAllServed(sessionId: number, tx: DbTx): Promise<void> {
+    const lines = await this.session.getUnservedLines(sessionId, tx);
+    if (lines.length)
+      throw conflict(
+        'UNSERVED_LINES',
+        `Còn món chưa phục vụ: ${lines.map((l) => `${l.qty} × ${l.item}`).join(', ')}`,
+      );
   }
 
   private async rebuild(

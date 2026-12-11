@@ -1,16 +1,20 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { CatalogService } from '../catalog/catalog.service.js';
+import { SessionModule } from '../session/session.module.js';
+import { SessionService } from '../session/session.service.js';
 import { BillingCalculator } from './billing-calculator.js';
+import { CheckoutService } from './checkout.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
+import { OverdueTransferJob } from './overdue-transfer.job.js';
 import { PaymentController } from './payment.controller.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { PaymentRepository } from './payment.repository.js';
 import { PaymentService } from './payment.service.js';
 import {
-  LogRoleNotifier,
-  PendingSaleUnitCatalog,
-  PendingSessionBilling,
+  RealtimeRoleNotifier,
   ROLE_NOTIFIER,
   SALE_UNIT_CATALOG,
   SESSION_BILLING,
@@ -25,10 +29,11 @@ import { TaxRateService } from './tax-rate.service.js';
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, CatalogModule, SessionModule],
   controllers: [TaxRateController, ReportController, PaymentController],
   providers: [
     BillingCalculator,
+    CheckoutService,
     PaymentPolicy,
     TaxRateRepository,
     TaxRateService,
@@ -36,13 +41,12 @@ import { TaxRateService } from './tax-rate.service.js';
     PaymentRepository,
     InvoiceService,
     PaymentService,
+    OverdueTransferJob,
     RevenueReportService,
-    // Chờ ghép (mục 6.2, mục 9 điểm 3). Khi có service thật thì import module đó và đổi thành
-    // { provide: SESSION_BILLING, useExisting: SessionService }, { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
-    // { provide: ROLE_NOTIFIER, useExisting: RealtimeGateway }.
-    { provide: SESSION_BILLING, useClass: PendingSessionBilling },
-    { provide: SALE_UNIT_CATALOG, useClass: PendingSaleUnitCatalog },
-    { provide: ROLE_NOTIFIER, useClass: LogRoleNotifier },
+    { provide: SESSION_BILLING, useExisting: SessionService },
+    { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
+    { provide: ROLE_NOTIFIER, useClass: RealtimeRoleNotifier },
   ],
+  exports: [InvoiceService, PaymentService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02), sổ thu của ca (UC-F03)
 })
-export class PaymentModule {}
+export class PaymentModule { }

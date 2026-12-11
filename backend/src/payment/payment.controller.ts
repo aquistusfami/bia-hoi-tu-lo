@@ -14,6 +14,7 @@ import { Can } from '@nestjs/authorization';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
 import { BillingErrorFilter } from './billing-error.filter.js';
+import { CheckoutService } from './checkout.service.js';
 import { InvoiceService } from './invoice.service.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { PaymentService } from './payment.service.js';
@@ -46,6 +47,7 @@ export class PaymentController {
   constructor(
     private readonly invoices: InvoiceService,
     private readonly payments: PaymentService,
+    private readonly checkout: CheckoutService,
   ) {}
 
   @Post('sessions/:sessionId/invoice')
@@ -97,6 +99,32 @@ export class PaymentController {
     @Headers('user-agent') device?: string,
   ) {
     return this.payments.markFailed(user, id, device);
+  }
+
+  // UC-E01, UC-E02 bước 1: phiên Đang phục vụ, Chờ thanh toán.
+  @Get('checkout/sessions')
+  @Can(PaymentPolicy, 'prebill')
+  checkoutSessions() {
+    return this.checkout.listSessions();
+  }
+
+  // P19 in trên phiếu; chỉ đọc, sửa tham số ở UC-G03.
+  @Get('checkout/seller')
+  @Can(PaymentPolicy, 'prebill')
+  seller() {
+    return this.checkout.seller();
+  }
+
+  // UC-E01 bước 1–3 (BR-E01).
+  @Post('sessions/:sessionId/request-payment')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'prebill')
+  requestPayment(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.checkout.requestPayment(user, sessionId, device);
   }
 
   // UC-E01 bước 8–9, A9: chỉ tính, không ghi (BR-E05).

@@ -1,5 +1,12 @@
 // Gọi API backend. Token đăng nhập giữ trong sessionStorage: đóng tab là phải đăng nhập lại.
 export type Role = 'PHUC_VU' | 'BEP' | 'QUAY_BIA' | 'THU_NGAN' | 'QUAN_CA'
+export const roleName: Record<Role, string> = {
+  PHUC_VU: 'Phục vụ',
+  BEP: 'Bếp',
+  QUAY_BIA: 'Quầy bia',
+  THU_NGAN: 'Thu ngân',
+  QUAN_CA: 'Quản ca',
+}
 export interface User { id: number; username: string; fullName: string; role: Role }
 
 const TOKEN = 'token'
@@ -12,6 +19,17 @@ export function setToken(token: string | null) {
   try { token ? sessionStorage.setItem(TOKEN, token) : sessionStorage.removeItem(TOKEN) } catch { /* bỏ qua */ }
 }
 
+// status, code (mã lỗi nghiệp vụ, ví dụ INVOICE_CHANGED) để màn hình biết cách xử lý tiếp.
+export class ApiError extends Error {
+  readonly status: number
+  readonly code?: string
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken()
   const res = await fetch(`/api${path}`, {
@@ -21,7 +39,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const msg = Array.isArray(body.message) ? body.message[0].replace(/^\w+: /, '') : body.message
-    throw new Error(msg ?? `Lỗi ${res.status}`)
+    throw new ApiError(msg ?? `Lỗi ${res.status}`, res.status, body.code)
   }
   return body as T
 }

@@ -19,7 +19,8 @@ import type { InvoiceWithLines } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
 import type { NewPayment } from './payment.repository.js';
 import { PaymentService, type RecordPaymentInput } from './payment.service.js';
-import type { BillingSnapshot, RealtimeEvent } from './ports.js';
+import { CheckoutService } from './checkout.service.js';
+import type { BillingSnapshot, RealtimeEvent, UnservedLine } from './ports.js';
 import { RevenueReportService } from './revenue-report.service.js';
 import { TaxRateService } from './tax-rate.service.js';
 import { localDate } from './tax-schedule.js';
@@ -61,6 +62,7 @@ function setup() {
     payments: [] as Payment[],
     audit: [] as AuditEntry[],
     markPaid: 0,
+    unserved: [] as UnservedLine[],
     shiftOpen: true,
     notified: [] as { role: Role; event: RealtimeEvent }[],
   };
@@ -163,13 +165,22 @@ function setup() {
       db.session.status = 'PAID';
       db.markPaid++;
     },
+    async markAwaitingPayment() {
+      db.session.status = 'AWAITING_PAYMENT';
+    },
+    getUnservedLines: async () => clone(db.unserved),
+    listForCheckout: async () => [],
   };
   const catalog = { getSaleUnits: async (ids: number[]) => units.filter((u) => ids.includes(u.id)) };
   const notifier = { notifyRole: (role: Role, event: RealtimeEvent) => void db.notified.push({ role, event }) };
   const currentShift = {
+    async findOpen(staffId: number) {
+      return db.shiftOpen ? { id: 7, staffId, supervisorId: 9, areaIds: [] } : null;
+    },
     async require(staffId: number) {
-      if (!db.shiftOpen) throw new ForbiddenException('Bạn chưa nhận ca');
-      return { id: 7, staffId, supervisorId: 9 };
+      const shift = await this.findOpen(staffId);
+      if (!shift) throw new ForbiddenException('Bạn chưa nhận ca');
+      return shift;
     },
   };
   const params = { get: async () => ({ minutes: 5 }) };
@@ -186,7 +197,8 @@ function setup() {
       params as never, session, notifier, shift,
     );
   const reports = new RevenueReportService(prisma as never, invoiceRepo as never, invoices, taxRates, calc, session);
-  return { db, invoices, payments: makePayments(currentShift), makePayments, reports };
+  const checkout = new CheckoutService(prisma as never, audit as never, params as never, currentShift, session, notifier);
+  return { db, invoices, payments: makePayments(currentShift), makePayments, reports, checkout };
 }
 
 /** CHECK payment_amount_check (migration 20261205120000_domain_model). */
@@ -212,6 +224,42 @@ async function rejects(p: Promise<unknown>, type: new (...a: never[]) => Error, 
   expect(e).toBeInstanceOf(type);
   if (code) expect((e as ConflictException).getResponse()).toMatchObject({ code });
 }
+
+describe('CheckoutService.requestPayment (UC-E01 bước 1–3)', () => {
+  const pending: UnservedLine = { orderLineId: 9, item: 'Nem chua rán (đĩa)', qty: 2, status: 'IN_PROGRESS' };
+
+  it('BR-E01: phiên sang Chờ thanh toán, ghi nhật ký và báo thu ngân; gọi lại không ghi thêm', async () => {
+    const { db, checkout } = setup();
+    db.session.status = 'SERVING';
+    expect(await checkout.requestPayment(cashier, SESSION)).toEqual({ sessionId: SESSION, unserved: [] });
+    await checkout.requestPayment(cashier, SESSION);
+    expect(db.session.status).toBe('AWAITING_PAYMENT');
+    expect(db.audit.map((a) => a.action)).toEqual(['PAYMENT_REQUESTED']);
+    expect(db.notified).toEqual([
+      { role: 'THU_NGAN', event: { type: 'session.awaiting_payment', sessionId: SESSION } },
+    ]);
+  });
+
+  it('A1: còn món chưa phục vụ thì liệt kê, chưa cho lập tạm tính và hóa đơn (BR-E01)', async () => {
+    const { db, checkout, invoices } = setup();
+    db.session.status = 'SERVING';
+    db.unserved = [pending];
+    expect((await checkout.requestPayment(cashier, SESSION)).unserved).toEqual([pending]);
+    await rejects(invoices.prebill(SESSION), ConflictException, 'UNSERVED_LINES');
+    await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'UNSERVED_LINES');
+    expect(db.invoices).toEqual([]);
+  });
+
+  it('phiên đã thanh toán thì 409; chưa nhận ca thì 403 (BR-F01)', async () => {
+    const { db, checkout } = setup();
+    db.session.status = 'PAID';
+    await rejects(checkout.requestPayment(cashier, SESSION), ConflictException, 'SESSION_NOT_BILLABLE');
+    db.session.status = 'SERVING';
+    db.shiftOpen = false;
+    await rejects(checkout.requestPayment(cashier, SESSION), ForbiddenException);
+    expect(db.session.status).toBe('SERVING');
+  });
+});
 
 describe('InvoiceService.openForSession (UC-E02 bước 1–2)', () => {
   it('lập hóa đơn Mở từ các dòng có thành tiền > 0, ghi basedOnLineVersion (BR-E05) và nhật ký', async () => {
