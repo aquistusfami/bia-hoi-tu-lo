@@ -68,6 +68,34 @@ export class SessionService implements OnModuleInit {
     return this.sessions.markPaid(sessionId, tx).then(() => undefined);
   }
 
+  // BR-E01: yêu cầu thanh toán (UC-E01 bước 2). Nơi gọi đã khóa hàng phiên và kiểm trạng thái.
+  markAwaitingPayment(sessionId: number, tx: DbTx): Promise<void> {
+    return this.sessions.markAwaitingPayment(sessionId, tx).then(() => undefined);
+  }
+
+  // UC-E01 bước 3, A1: dòng đã gửi nhưng chưa phục vụ đủ.
+  async getUnservedLines(sessionId: number, tx: DbTx) {
+    const lines = await this.sessions.findUnservedLines(sessionId, tx);
+    return lines.map((l) => ({
+      orderLineId: l.id,
+      item: `${l.saleUnit.menuItem.name} (${l.saleUnit.name})`,
+      qty: l.qtyOrdered - l.qtyCancelled - l.qtyServed,
+      status: l.status,
+    }));
+  }
+
+  // Phiên Đang phục vụ, Chờ thanh toán cho màn hình thu ngân (UC-E01, UC-E02 bước 1).
+  async listForCheckout() {
+    const rows = await this.sessions.findForCheckout();
+    return rows.map((s) => ({
+      id: s.id,
+      status: s.status,
+      guestCount: s.guestCount,
+      openedAt: s.openedAt,
+      tables: s.tables.map((t) => t.table.code),
+    }));
+  }
+
   // BR-F04, BR-F05: phiên chưa đóng do nhân viên phụ trách trong các khu vực của ca (không có khu vực thì mọi phiên do người đó phụ trách).
   async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {
     const sessions = await tx.serviceSession.findMany({

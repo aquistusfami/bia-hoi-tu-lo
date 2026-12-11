@@ -54,11 +54,11 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 24 | Hai thu ngân thao tác trên cùng hóa đơn | Bắt buộc | TV4 | | | | | |
 | 25 | Thanh toán xong chưa rời bàn, gọi thêm | Bắt buộc | TV4 | | | | | |
 | 26 | Phát hiện sai hóa đơn sau khi thanh toán | Mở rộng | TV4 | Đặc tả | | | | |
-| 27 | Nhân viên hết ca nhưng khách vẫn đang ăn | Bắt buộc | TV1 | | | | | |
-| 28 | Ca sau tiếp nhận yêu cầu chưa xử lý | Bắt buộc | TV1 | | | | | |
+| 27 | Nhân viên hết ca nhưng khách vẫn đang ăn | Bắt buộc | TV1 | API (CSDL seed mới, phiên 1 bàn A01 còn món và hóa đơn OPEN) | 10/12/2026 | 6d38f62 | Đạt | phucvu01 gửi bàn giao không chọn người nhận → 400 (BR-F04); chọn phucvu02 → lập biên bản, ca sang Đã bàn giao; phiên vẫn SERVING, dòng món và hóa đơn không đổi (BR-F03) |
+| 28 | Ca sau tiếp nhận yêu cầu chưa xử lý | Bắt buộc | TV1 | API | 10/12/2026 | 6d38f62 | Đạt | Biên bản có bàn, dòng món theo trạng thái (Sẵn sàng chưa mang, Đang làm, Đã gửi), hóa đơn chưa trả, chuyển khoản dư Chờ hoàn, yêu cầu hủy chờ xử lý (BR-F05); phucvu02 nhận ca khu vực 1 → biên bản xác nhận, phiên chuyển phụ trách (BR-F02); quản ca duyệt → ca Đã đóng. Khoản thu hộ, chênh lệch tiền của thu ngân đi theo chốt ca (UC-F03, kịch bản 31) |
 | 29 | Mất mạng trong lúc gửi order | Bắt buộc | TV3 | | | | | |
 | 30 | Gửi lại yêu cầu không tạo order trùng | Bắt buộc | TV3 | | | | | |
-| 31 | Quản ca kiểm tra lịch sử hủy món, chênh lệch tiền | Bắt buộc (nhật ký); Nên có (chốt ca) | TV1 | | | | | |
+| 31 | Quản ca kiểm tra lịch sử hủy món, chênh lệch tiền | Bắt buộc (nhật ký); Nên có (chốt ca) | TV1 | API | 10/12/2026 | 6d38f62 | Đạt | Nhật ký: chỉ quản ca xem (phục vụ 403), có người thực hiện, người duyệt, giờ máy chủ, thiết bị, trước/sau, lý do; sửa bằng SQL bị trigger chặn (BR-G05, BR-G10). Chốt ca: dư 600.000đ > P09 không giải trình → 400, có giải trình → lưu, quản ca xem và duyệt (BR-F06, F07). Chưa đủ BR-F08: báo cáo chưa có hủy món, miễn tiền vì UC-C02 chưa cài |
 
 ## 4. Tổng hợp
 

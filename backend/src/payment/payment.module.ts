@@ -5,14 +5,16 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { SessionModule } from '../session/session.module.js';
 import { SessionService } from '../session/session.service.js';
 import { BillingCalculator } from './billing-calculator.js';
+import { CheckoutService } from './checkout.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
+import { OverdueTransferJob } from './overdue-transfer.job.js';
 import { PaymentController } from './payment.controller.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { PaymentRepository } from './payment.repository.js';
 import { PaymentService } from './payment.service.js';
 import {
-  LogRoleNotifier,
+  RealtimeRoleNotifier,
   ROLE_NOTIFIER,
   SALE_UNIT_CATALOG,
   SESSION_BILLING,
@@ -31,6 +33,7 @@ import { TaxRateService } from './tax-rate.service.js';
   controllers: [TaxRateController, ReportController, PaymentController],
   providers: [
     BillingCalculator,
+    CheckoutService,
     PaymentPolicy,
     TaxRateRepository,
     TaxRateService,
@@ -38,11 +41,12 @@ import { TaxRateService } from './tax-rate.service.js';
     PaymentRepository,
     InvoiceService,
     PaymentService,
+    OverdueTransferJob,
     RevenueReportService,
     { provide: SESSION_BILLING, useExisting: SessionService },
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
-    { provide: ROLE_NOTIFIER, useClass: LogRoleNotifier },
+    { provide: ROLE_NOTIFIER, useClass: RealtimeRoleNotifier },
   ],
   exports: [InvoiceService, PaymentService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02), sổ thu của ca (UC-F03)
 })
-export class PaymentModule {}
+export class PaymentModule { }
