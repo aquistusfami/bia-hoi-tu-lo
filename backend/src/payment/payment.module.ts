@@ -3,7 +3,9 @@ import { AuditModule } from '../audit/audit.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { SessionModule } from '../session/session.module.js';
+import { ReturnRequestService } from '../session/return-request.service.js';
 import { SessionService } from '../session/session.service.js';
+import { BilledLineModule } from './billed-line.module.js';
 import { BillingCalculator } from './billing-calculator.js';
 import { CheckoutService } from './checkout.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
@@ -14,6 +16,7 @@ import { PaymentPolicy } from './payment.policy.js';
 import { PaymentRepository } from './payment.repository.js';
 import { PaymentService } from './payment.service.js';
 import {
+  PENDING_RETURNS,
   RealtimeRoleNotifier,
   ROLE_NOTIFIER,
   SALE_UNIT_CATALOG,
@@ -29,7 +32,7 @@ import { TaxRateService } from './tax-rate.service.js';
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  imports: [AuditModule, CatalogModule, SessionModule],
+  imports: [AuditModule, BilledLineModule, CatalogModule, SessionModule],
   controllers: [TaxRateController, ReportController, PaymentController],
   providers: [
     BillingCalculator,
@@ -44,6 +47,7 @@ import { TaxRateService } from './tax-rate.service.js';
     OverdueTransferJob,
     RevenueReportService,
     { provide: SESSION_BILLING, useExisting: SessionService },
+    { provide: PENDING_RETURNS, useExisting: ReturnRequestService }, // UC-E01 A5
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
     { provide: ROLE_NOTIFIER, useClass: RealtimeRoleNotifier },
   ],
