@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ConflictException, Injectable, Optional } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { TableService } from '../catalog/table.service.js';
 import { CurrentShift } from '../common/current-shift.js';
@@ -18,7 +18,7 @@ export class SessionLifecycleService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionLifecycleRepository,
     private readonly tables: TableService,
-    @Optional() private readonly currentShift?: CurrentShift,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   /** UC-A04 luồng chính (khách vãng lai): mở phiên Đang phục vụ trên các bàn Trống, một giao dịch. */
@@ -26,7 +26,7 @@ export class SessionLifecycleService {
     const tableIds = [...new Set(input.tableIds)];
     try {
       return await this.prisma.$transaction(async (tx) => {
-        if (this.currentShift) await this.currentShift.require(user.id, tx); // BR-F01
+        await this.currentShift.require(user.id, tx); // BR-F01
         await this.tables.occupy(tableIds, tx); // BR-A10: khóa hàng, mọi bàn phải đang Trống
         const qrToken = randomBytes(24).toString('base64url'); // BR-B12: mã ngẫu nhiên, không đoán được
         return this.sessions.create({ guestCount: input.guestCount, assignedStaffId: user.id, qrToken }, tableIds, tx);
