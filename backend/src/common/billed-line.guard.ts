@@ -9,8 +9,8 @@ export abstract class BilledLineGuard {
   abstract lockedLineIds(orderLineIds: number[], tx?: DbTx): Promise<number[]>;
 }
 
-// Bản mặc định: chưa khóa dòng nào. SessionModule đăng ký bản này cho tới khi payment (TV4) cài bản thật
-// (invoice_line ⨝ invoice có status PARTIALLY_PAID, PAID) và thay useClass trong SessionModule.
+// Bản không khóa dòng nào, dùng trong unit test. Bản thật: payment/invoice-billed-line.guard.ts,
+// cung cấp toàn cục qua BilledLineModule (BR-E08).
 @Injectable()
 export class NoBilledLineGuard extends BilledLineGuard {
   lockedLineIds(_orderLineIds: number[], _tx?: DbTx): Promise<number[]> {

@@ -66,10 +66,9 @@ export class TaxRateService {
     device?: string,
   ): Promise<TaxGroupSchedule> {
     const today = localDate(this.clock.now());
-    let change;
     try {
       // Serializable: hai quản ca cùng thêm cho một nhóm thì một người bị 409, bảng không bị chồng.
-      change = await this.prisma.$transaction(
+      await this.prisma.$transaction(
         async (tx) => {
           const existing = await this.rates.findByGroup(input.taxGroupId, tx);
           // A3 (thêm nhóm thuế) cần module catalog, chưa cài: nhóm phải đã có ít nhất một mức.
@@ -91,7 +90,23 @@ export class TaxRateService {
             plan,
             tx,
           );
-          return { plan, created };
+          // Bước 7, BR-G05, BR-H13: nhật ký "đổi tham số" P13 ghi cùng giao dịch: trước/sau từng mức thay đổi và lý do.
+          const t = plan.truncate;
+          await this.audit.record(
+            {
+              action: 'PARAM_CHANGED',
+              actorId: user.id,
+              device,
+              target: `P13:tax_group:${input.taxGroupId}`,
+              before: t ? { truncated: { id: t.id, validTo: t.oldValidTo } } : {},
+              after: {
+                truncated: t ? { id: t.id, validTo: t.newValidTo } : null,
+                created: created.map(({ taxGroupId: _, ...r }) => r),
+              },
+              reason: input.reason,
+            },
+            tx,
+          );
         },
         { isolationLevel: 'Serializable' },
       );
@@ -104,22 +119,6 @@ export class TaxRateService {
         );
       throw e;
     }
-
-    // Bước 7, BR-G05, BR-H13: nhật ký "đổi tham số" P13, trước/sau từng mức thay đổi và lý do.
-    // TODO khi #64 merge: truyền tx để nhật ký ghi cùng giao dịch (AuditService.record(entry, tx)).
-    const t = change.plan.truncate;
-    await this.audit.record({
-      action: 'PARAM_CHANGED',
-      actorId: user.id,
-      device,
-      target: `P13:tax_group:${input.taxGroupId}`,
-      before: t ? { truncated: { id: t.id, validTo: t.oldValidTo } } : {},
-      after: {
-        truncated: t ? { id: t.id, validTo: t.newValidTo } : null,
-        created: change.created.map(({ taxGroupId: _, ...r }) => r),
-      },
-      reason: input.reason,
-    });
 
     return (await this.list()).find((g) => g.taxGroupId === input.taxGroupId)!;
   }

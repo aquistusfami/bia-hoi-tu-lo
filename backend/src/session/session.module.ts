@@ -2,10 +2,6 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
-import {
-  BilledLineGuard,
-  NoBilledLineGuard,
-} from '../common/billed-line.guard.js';
 import { DispatchPolicy } from '../dispatch/dispatch.policy.js';
 import { CancelRequestController } from './cancel-request.controller.js';
 import { CancelRequestRepository } from './cancel-request.repository.js';
@@ -30,6 +26,7 @@ import { SessionService } from './session.service.js';
 // Phiên & order: phiên phục vụ, order, dòng món, trạng thái bàn (UC-A04, B01, B04, B05, C01, C02, D01–D03, E01 trả đồ, F04, F05). TV2, TV3, TV5.
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
+// BilledLineGuard (BR-E08) inject từ BilledLineModule toàn cục của payment, không import PaymentModule (tránh vòng payment → session).
 @Module({
   imports: [AuditModule, AuthModule, CatalogModule],
   controllers: [
@@ -40,8 +37,6 @@ import { SessionService } from './session.service.js';
     ServeController,
   ],
   providers: [
-    // UC-C02: BilledLineGuard bản mặc định không khóa dòng nào; payment (TV4) thay useClass bằng bản thật (BR-E08).
-    { provide: BilledLineGuard, useClass: NoBilledLineGuard },
     CancelRequestRepository,
     CancelRequestService,
     DispatchPolicy, // route bếp/quầy trả lời yêu cầu hủy (CancelRequestController)

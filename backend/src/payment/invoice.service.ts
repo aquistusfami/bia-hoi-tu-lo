@@ -29,6 +29,8 @@ import { InvoiceRepository, type InvoiceWithLines } from './invoice.repository.j
 import { PaymentRepository } from './payment.repository.js';
 import {
   type BillingSnapshot,
+  PENDING_RETURNS,
+  type PendingReturns,
   SALE_UNIT_CATALOG,
   type SaleUnitCatalog,
   SESSION_BILLING,
@@ -133,6 +135,7 @@ export class InvoiceService {
     private readonly clock: ClockService,
     @Inject(SESSION_BILLING) private readonly session: SessionBilling,
     @Inject(SALE_UNIT_CATALOG) private readonly catalog: SaleUnitCatalog,
+    @Inject(PENDING_RETURNS) private readonly returns: PendingReturns,
   ) {}
 
   /** Cho module shift (UC-F02, BR-F05): hóa đơn chưa trả và phần chuyển khoản dư Chờ hoàn của các phiên; chỉ đọc. */
@@ -160,6 +163,7 @@ export class InvoiceService {
           'Phiên chưa ở Chờ thanh toán, yêu cầu thanh toán trước',
         );
       await this.requireAllServed(sessionId, tx);
+      await this.requireNoPendingReturns(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const open = all.find((i) => i.status === 'OPEN');
@@ -247,6 +251,7 @@ export class InvoiceService {
           'Phiên đã thanh toán hoặc đã đóng, không lập tạm tính',
         );
       await this.requireAllServed(sessionId, tx);
+      await this.requireNoPendingReturns(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const unpaid = all.filter((i) => i.status !== 'PAID');
@@ -353,6 +358,15 @@ export class InvoiceService {
       throw conflict(
         'UNSERVED_LINES',
         `Còn món chưa phục vụ: ${lines.map((l) => `${l.qty} × ${l.item}`).join(', ')}`,
+      );
+  }
+
+  /** UC-E01 A5, BR-E02: còn yêu cầu trả đồ chờ quầy bia xác nhận thì chưa lập tạm tính, hóa đơn (số trả chưa chốt). */
+  private async requireNoPendingReturns(sessionId: number, tx: DbTx): Promise<void> {
+    if (await this.returns.hasPending(sessionId, tx))
+      throw conflict(
+        'RETURN_PENDING',
+        'Chờ quầy bia xác nhận đồ trả; rút yêu cầu trả nếu khách giữ lại đồ',
       );
   }
 
