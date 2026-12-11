@@ -122,11 +122,42 @@ export class SessionRepository {
   }
 
   async verifyQrToken(qrToken: string, tx?: DbTx): Promise<boolean> {
-    const session = await this.prisma.client(tx).serviceSession.findUnique({
-      where: { qrToken },
+    const session = await this.prisma.client(tx).serviceSession.findFirst({
+      where: { qrToken, status: { not: 'CLOSED' } },
       select: { id: true },
     });
     return session != null;
+  }
+
+  findQrTracking(qrToken: string, tx?: DbTx) {
+    return this.prisma.client(tx).serviceSession.findFirst({
+      where: { qrToken, status: { not: 'CLOSED' } },
+      select: {
+        tables: {
+          where: { detachedAt: null },
+          select: { table: { select: { code: true, area: { select: { name: true } } } } },
+        },
+        orders: {
+          where: { sentAt: { not: null } },
+          orderBy: { sentAt: 'asc' },
+          select: {
+            lines: {
+              where: { status: { not: 'NOT_SENT' } },
+              orderBy: { id: 'asc' },
+              select: {
+                id: true,
+                status: true,
+                qtyOrdered: true,
+                qtyCancelled: true,
+                saleUnit: {
+                  select: { name: true, menuItem: { select: { name: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
   }
 
   findOpenByStaffAndAreas(staffId: number, areaIds: number[], tx?: DbTx) {

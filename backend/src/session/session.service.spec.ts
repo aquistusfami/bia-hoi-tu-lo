@@ -1,6 +1,50 @@
+import { NotFoundException } from '@nestjs/common';
 import { SessionService } from './session.service.js';
 
 describe('SessionService billing integration', () => {
+  it('returns only public session and order data for an active QR token (BR-B12)', async () => {
+    const sessions = {
+      findQrTracking: vi.fn().mockResolvedValue({
+        tables: [{ table: { code: 'A01', area: { name: 'Sân trước' } } }],
+        orders: [
+          {
+            lines: [
+              {
+                id: 45,
+                status: 'READY',
+                qtyOrdered: 2,
+                qtyCancelled: 1,
+                saleUnit: { name: 'Cốc', menuItem: { name: 'Bia hơi' } },
+              },
+            ],
+          },
+        ],
+      }),
+    };
+    const service = new SessionService({} as never, sessions as never, {} as never);
+
+    await expect(service.getQrTracking('active-token')).resolves.toEqual({
+      tables: [{ code: 'A01', area: 'Sân trước' }],
+      lines: [
+        {
+          id: 45,
+          menuItemName: 'Bia hơi',
+          saleUnitName: 'Cốc',
+          qty: 1,
+          status: 'READY',
+        },
+      ],
+    });
+    expect(sessions.findQrTracking).toHaveBeenCalledWith('active-token');
+  });
+
+  it('rejects invalid or closed QR tokens (BR-B12)', async () => {
+    const sessions = { findQrTracking: vi.fn().mockResolvedValue(null) };
+    const service = new SessionService({} as never, sessions as never, {} as never);
+
+    await expect(service.getQrTracking('expired-token')).rejects.toThrow(NotFoundException);
+  });
+
   it('locks the session and returns billable lines in orderLineId shape', async () => {
     const tx = {};
     const sessions = {
