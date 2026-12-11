@@ -3,6 +3,7 @@ import { api, getToken, roleName, setToken, type User } from './api'
 import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { ServeScreen } from './Serve'
 
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
@@ -156,6 +157,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       {view === 'accounts' && <Accounts />}
       {view === 'params' && <Params />}
       {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+      {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <ServeScreen areaIds={shift.areas.map((a) => a.areaId)} />}
       {view === 'home' && <PendingHandovers user={user} />}
       {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
       <button className="secondary" onClick={() => setEnding(true)}>{user.role === 'THU_NGAN' ? 'Chốt ca' : 'Kết thúc ca'}</button>
