@@ -1,13 +1,53 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { TableStatus } from '../generated/prisma/client.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import { canTransition, statusLabel } from './table-state.js';
 import { type FloorPlanArea, TableRepository } from './table.repository.js';
 
 // Danh mục khu vực, bàn (UC-G03 phần TV2) và sơ đồ bàn (UC-A04).
 @Injectable()
 export class TableService {
-  constructor(private readonly tables: TableRepository) {}
+  constructor(
+    private readonly tables: TableRepository,
+    private readonly prisma: PrismaService,
+  ) {}
 
   /** UC-A04 bước 1: các bàn theo khu vực kèm trạng thái. */
   floorPlan(): Promise<FloorPlanArea[]> {
     return this.tables.listAreasWithTables();
+  }
+
+  /** Bàn sang Có khách: mở phiên, bàn đích khi chuyển hoặc ghép (BR-A10, BR-D01, BR-D03). */
+  occupy(tableIds: number[], tx?: DbTx): Promise<void> {
+    return this.transition(tableIds, 'OCCUPIED', tx);
+  }
+
+  /** Bàn sang Chờ dọn: kết thúc phiên, bàn nguồn khi chuyển (BR-D01, BR-E14). */
+  release(tableIds: number[], tx?: DbTx): Promise<void> {
+    return this.transition(tableIds, 'NEEDS_CLEANING', tx);
+  }
+
+  /** Bàn về Trống sau khi nhân viên xác nhận đã dọn (BR-F10). */
+  markCleaned(tableIds: number[], tx?: DbTx): Promise<void> {
+    return this.transition(tableIds, 'AVAILABLE', tx);
+  }
+
+  // Khóa hàng, kiểm vòng đời rồi ghi trạng thái mới; hoặc đổi hết hoặc không đổi bàn nào.
+  // Có tx thì dùng giao dịch của nơi gọi, không tự mở giao dịch mới.
+  private async transition(tableIds: number[], to: TableStatus, tx?: DbTx): Promise<void> {
+    if (!tx) return this.prisma.$transaction((t) => this.transition(tableIds, to, t));
+    const ids = [...new Set(tableIds)];
+    if (ids.length === 0) return;
+
+    const rows = await this.tables.lockByIds(ids, tx);
+    if (rows.length !== ids.length) throw new NotFoundException('Có bàn không tồn tại');
+    for (const t of rows) {
+      if (!canTransition(t.status, to)) {
+        throw new ConflictException(
+          `Bàn ${t.code} đang ${statusLabel[t.status]}, không thể chuyển sang ${statusLabel[to]}`,
+        );
+      }
+    }
+    await this.tables.setStatus(ids, to, tx);
   }
 }
