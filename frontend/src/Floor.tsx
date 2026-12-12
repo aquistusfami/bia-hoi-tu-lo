@@ -9,7 +9,7 @@ interface Table { id: number; code: string; capacity: number; status: TableStatu
 interface Area { id: number; name: string; tables: Table[] }
 interface MySession { id: number; status: string; tables: { id: number; code: string }[] }
 // /checkout/sessions (phục vụ, thu ngân, quản ca) cho số khách, giờ vào; /ready-lines (phục vụ) cho món chờ mang.
-interface BusyInfo { status: string; guestCount: number; openedAt: string; tables: string[] }
+interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[] }
 interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number }
 
 const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
@@ -29,8 +29,8 @@ const reasons = {
   OTHER: 'Khác',
 } as const
 
-// onOrder: chạm bàn đang có khách của mình để gọi thêm món (UC-B01); không truyền thì ô bàn có khách chỉ để xem.
-export function FloorPlan({ onChange, onOrder }: { onChange: () => void; onOrder?: (sessionId: number) => void }) {
+// onOpenSession: chạm bàn đang có khách để mở phiên đó (phục vụ: gọi món UC-B01, thu ngân/quản ca: thanh toán UC-E01).
+export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; onOpenSession?: (sessionId: number) => void }) {
   const [areas, setAreas] = useState<Area[]>([])
   const [sessions, setSessions] = useState<MySession[]>([])
   const [busyInfo, setBusyInfo] = useState<BusyInfo[]>([])
@@ -117,24 +117,27 @@ export function FloorPlan({ onChange, onOrder }: { onChange: () => void; onOrder
             {area.tables.map((t) => {
               const info = t.status === 'OCCUPIED' ? infoOf(t.code) : undefined
               const mine = t.status === 'OCCUPIED' ? mineOf(t.id) : undefined
-              const canOrder = !!onOrder && !!mine // BR-B01: phiên Đã thanh toán, khách chưa rời vẫn gọi thêm được
+              // mine có cả phiên Đã thanh toán (BR-B01); info (/checkout/sessions) có phiên của mọi người (BR-B07).
+              const sid = mine?.id ?? info?.id
+              const st = mine?.status ?? info?.status
               const waiting = t.status === 'OCCUPIED' ? readyAt(t.code) : 0
               return (
                 <button
                   key={t.id}
-                  className={`table-tile ${t.status}${mine && sessionText[mine.status] ? ' pay' : ''}`}
-                  disabled={busy || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || canOrder)}
+                  className={`table-tile ${t.status}${st && sessionText[st] ? ' pay' : ''}`}
+                  disabled={busy || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || (!!onOpenSession && !!sid))}
                   aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
                   onClick={() => {
                     if (t.status === 'AVAILABLE') toggle(t.id)
                     else if (t.status === 'NEEDS_CLEANING') void run(`/tables/${t.id}/cleaned`, {})
-                    else if (mine && onOrder) onOrder(mine.id)
+                    else if (sid && onOpenSession) onOpenSession(sid)
                   }}
                 >
                   <span className="code">{t.code}</span>
-                  <span className="st">{(mine && sessionText[mine.status]) || statusText[t.status]}</span>
+                  <span className="st">{(st && sessionText[st]) || statusText[t.status]}</span>
                   <span className="meta">
                     {t.status === 'NEEDS_CLEANING' ? 'Chạm khi đã dọn'
+                      : t.status === 'OUT_OF_SERVICE' ? 'Không nhận khách'
                       : info ? `${info.guestCount} khách · ${minutesSince(info.openedAt)} phút`
                       : `${t.capacity} chỗ`}
                   </span>

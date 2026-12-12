@@ -55,6 +55,13 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
         api<OpenSession[]>('/sessions/open'),
         api<MenuItem[]>('/menu'),
       ])
+      // BR-B07: chạm bàn của phục vụ khác trên sơ đồ thì vẫn gọi món được, bằng order nháp riêng của mình.
+      if (initialSessionId && !open.some((s) => s.id === initialSessionId)) {
+        const other = await api<{ session: { id: number; status: string; qrToken: string; tables: { table: OpenSession['tables'][number] }[] } }>(
+          `/sessions/${initialSessionId}/orders`,
+        ).then((r) => ({ ...r.session, tables: r.session.tables.map((t) => t.table) })).catch(() => null)
+        if (other) open.push(other)
+      }
       setSessions(open)
       // Phiên đã đóng không còn trong /sessions/open thì bỏ chọn. Phiên Đã thanh toán vẫn gọi thêm được (BR-B01).
       setSessionId((cur) => (open.some((s) => String(s.id) === cur) ? cur : ''))

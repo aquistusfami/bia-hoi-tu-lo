@@ -174,7 +174,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         {current === 'floor' && (
           <FloorPlan
             onChange={() => setFloorRev((n) => n + 1)}
-            onOrder={views.includes('order') ? (id) => { setOrderSession(id); setView('order') } : undefined}
+            onOpenSession={(id) => { setOrderSession(id); setView(views.includes('order') ? 'order' : 'payment') }}
           />
         )}
         {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
@@ -186,7 +186,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
         {current === 'station' && <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />}
         {current === 'returns' && <ReturnConfirmPanel />}
-        {current === 'payment' && <PaymentPage canCollect={user.role !== 'PHUC_VU'} />}
+        {current === 'payment' && <PaymentPage key={orderSession} canCollect={user.role !== 'PHUC_VU'} initialSessionId={views.includes('order') ? undefined : orderSession} />}
         {current === 'menu' && <MenuAdmin />}
         {current === 'accounts' && <Accounts />}
         {current === 'params' && <Params />}

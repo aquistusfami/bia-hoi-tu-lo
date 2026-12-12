@@ -40,14 +40,22 @@ const lineStatus: Record<string, string> = { SENT: 'chờ làm', IN_PROGRESS: '�
 const tableNames = (s: Session) => `Bàn ${s.tables.join(', ')}`
 
 // canCollect: thu ngân, quản ca. Phục vụ chỉ yêu cầu thanh toán và xem tạm tính (BR-G01, kiểm lại ở backend).
-export function PaymentPage({ canCollect }: { canCollect: boolean }) {
+// initialSessionId: mở từ sơ đồ bàn khi thu ngân/quản ca chạm bàn đang có khách.
+export function PaymentPage({ canCollect, initialSessionId }: { canCollect: boolean; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [selected, setSelected] = useState<Session | null>(null)
   const [error, setError] = useState('')
+  const pending = useRef(initialSessionId)
 
   const load = useCallback(() => {
     api<Session[]>('/checkout/sessions')
-      .then((r) => { setSessions(r); setError('') })
+      .then((r) => {
+        setSessions(r)
+        setError('')
+        const s = r.find((x) => x.id === pending.current)
+        pending.current = undefined
+        if (s) setSelected(s)
+      })
       .catch((e: Error) => setError(e.message))
   }, [])
 
