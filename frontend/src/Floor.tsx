@@ -87,20 +87,26 @@ export function FloorPlan({ onChange }: { onChange: () => void }) {
   return (
     <section>
       <h2>Sơ đồ bàn</h2>
+      <div className="legend" aria-hidden="true">
+        {(['AVAILABLE', 'OCCUPIED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE'] as const).map((st) => (
+          <span key={st}><i className={`swatch ${st}`} />{statusText[st]}</span>
+        ))}
+      </div>
       {areas.map((area) => (
-        <div key={area.id}>
+        <div key={area.id} className="area">
           <h3>{area.name}</h3>
-          <div className="tiles">
+          <div className="table-grid">
             {area.tables.map((t) => (
               <button
                 key={t.id}
-                className={picked.includes(t.id) ? '' : 'secondary'}
+                className={`table-tile ${t.status}`}
                 disabled={busy || (t.status !== 'AVAILABLE' && t.status !== 'NEEDS_CLEANING')}
                 aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
                 onClick={() => (t.status === 'AVAILABLE' ? toggle(t.id) : void run(`/tables/${t.id}/cleaned`, {}))}
               >
-                {t.code}
-                <small>{statusText[t.status]} · {t.capacity} chỗ{t.status === 'NEEDS_CLEANING' ? ' · bấm khi đã dọn' : ''}</small>
+                <span className="code">{t.code}</span>
+                <span className="st">{statusText[t.status]}</span>
+                <span className="meta">{t.status === 'NEEDS_CLEANING' ? 'Bấm khi đã dọn' : `${t.capacity} chỗ`}</span>
               </button>
             ))}
           </div>
@@ -108,21 +114,20 @@ export function FloorPlan({ onChange }: { onChange: () => void }) {
       ))}
 
       {picked.length > 0 && (
-        <div className="row">
+        <div className="opener">
+          <span className="opener-title">Mở phiên {areas.flatMap((a) => a.tables).filter((t) => picked.includes(t.id)).map((t) => t.code).join(', ')}</span>
           <label>
             Số khách
             <input type="number" min={1} inputMode="numeric" value={guests} onChange={(e) => setGuests(e.target.value)} />
           </label>
-          <button disabled={busy || !guests} onClick={() => void open()}>
-            Mở phiên bàn {areas.flatMap((a) => a.tables).filter((t) => picked.includes(t.id)).map((t) => t.code).join(', ')}
-          </button>
+          <button disabled={busy || !guests} onClick={() => void open()}>Mở phiên</button>
           <button className="secondary" onClick={() => setPicked([])}>Bỏ chọn</button>
         </div>
       )}
 
       {sessions.length > 0 && <h3>Phiên tôi phụ trách</h3>}
       {sessions.map((s) => (
-        <div key={s.id} className="row">
+        <div key={s.id} className="row session-row">
           <span>Phiên {s.id} · bàn {s.tables.map((t) => t.code).join(', ')} · {s.status === 'PAID' ? 'Đã thanh toán' : s.status === 'AWAITING_PAYMENT' ? 'Chờ thanh toán' : 'Đang phục vụ'}</span>
           <button className="secondary" disabled={busy} onClick={() => setMoving({ sessionId: s.id, from: s.tables[0]?.id ?? 0, to: '', reason: 'CUSTOMER_CHANGED_MIND', note: '' })}>
             Chuyển bàn

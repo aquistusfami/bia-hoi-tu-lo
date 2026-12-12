@@ -244,25 +244,34 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   return (
     <section>
       <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'}</h2>
-      {tickets.length === 0 && <p>Không có phiếu đang chờ.</p>}
-      {tickets.map((line) => (
-        <div className="ticket" key={line.lineId}>
-          <div className="row">
-            <strong>Bàn {line.tableCodes.join(', ')}</strong>
-            <span>{line.waitingMinutes} phút{line.isLate ? ' - CHẬM' : ''}</span>
-          </div>
-          <div>{line.qtyOrdered - line.qtyPrepared}/{line.qtyOrdered} × {line.menuItemName} ({line.saleUnitName})</div>
-          {line.note && <div>Ghi chú: {line.note}</div>}
-          <div className="row">
-            {line.status === 'SENT' && (
-              <button disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'START')}>Bắt đầu làm</button>
-            )}
-            {line.status !== 'READY' && (
-              <button disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'READY', line.remainingToPrepare)}>Làm xong</button>
-            )}
-          </div>
-        </div>
-      ))}
+      {tickets.length === 0 && <p className="muted">Không có phiếu đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
+      <div className="tickets">
+        {tickets.map((line) => (
+          <article className={`ticket${line.isLate ? ' late' : ''}`} key={line.lineId}>
+            <header>
+              <span className="code">{line.tableCodes.join(', ')}</span>
+              <span className="age">{line.waitingMinutes} phút{line.isLate ? ' · chậm' : ''}</span>
+            </header>
+            <div className="ticket-line">
+              <span className="qty">{line.qtyOrdered - line.qtyPrepared}</span>
+              <span>
+                <strong>{line.menuItemName}</strong> ({line.saleUnitName})
+                {line.qtyPrepared > 0 && <span className="muted"> · đã xong {line.qtyPrepared}/{line.qtyOrdered}</span>}
+                {line.status === 'IN_PROGRESS' && <span className="muted"> · đang làm</span>}
+              </span>
+            </div>
+            {line.note && <p className="note">Ghi chú: {line.note}</p>}
+            <div className="row">
+              {line.status === 'SENT' && (
+                <button className="secondary" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'START')}>Bắt đầu làm</button>
+              )}
+              {line.status !== 'READY' && (
+                <button className="ok" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'READY', line.remainingToPrepare)}>Làm xong</button>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
@@ -279,9 +288,9 @@ export function ReadyLines() {
   return (
     <section>
       <h2>Món sẵn sàng</h2>
-      {lines.length === 0 && <p>Chưa có món chờ mang ra.</p>}
+      {lines.length === 0 && <p className="muted">Chưa có món chờ mang ra.</p>}
       {lines.map((line) => (
-        <div className="ticket" key={line.id}>
+        <div className="ready-line" key={line.id}>
           Bàn {line.tables.map((t) => t.code).join(', ')} - {line.qtyReadyToServe} × {line.menuItemName} ({line.saleUnitName})
         </div>
       ))}
