@@ -1,6 +1,6 @@
 # Phân công công việc
 
-5 thành viên, quy trình RUP rút gọn lặp theo tuần. **Hoàn thành toàn bộ trước 13/12/2026**, hạn nộp 18/12/2026; 14–17/12 chỉ dành để rà soát, sửa lỗi và tập demo. Tên TV1–TV5 là tạm thời, nhóm thay bằng tên thật.
+5 thành viên, quy trình RUP rút gọn lặp theo tuần. **Hoàn thành toàn bộ trước 13/12/2026**, hạn nộp 18/12/2026; 14–17/12 chỉ dành để rà soát và sửa lỗi. Tên TV1–TV5 là tạm thời, nhóm thay bằng tên thật.
 
 ## Nguyên tắc chia việc
 
@@ -27,9 +27,9 @@
 | --- | --- | --- |
 | 30/11–02/12 | Elaboration (dùng chung) | Chốt use case, mô hình miền, kiến trúc, tech stack; khung dự án và đăng nhập chạy được |
 | 03/12–06/12 | Elaboration (từng người) | Đặc tả, phân tích, thiết kế use case chính; CSDL chạy được; bắt đầu code luồng chính song song từ 04/12 |
-| 07/12–10/12 | Construction vòng 1 | Đủ tầng "Bắt buộc"; 10/12 demo nội bộ luồng đón khách → thanh toán |
-| 11/12–13/12 | Construction vòng 2 + Transition | Một số mục "Nên có" ưu tiên, kiểm thử, ghép báo cáo, kịch bản demo |
-| 14/12–17/12 | Dự phòng | Rà soát báo cáo, sửa lỗi, tập demo; nộp 18/12 |
+| 07/12–10/12 | Construction vòng 1 | Đủ tầng "Bắt buộc"; 10/12 chạy được luồng đón khách → thanh toán |
+| 11/12–13/12 | Construction vòng 2 + Transition | Một số mục "Nên có" ưu tiên, kiểm thử, ghép báo cáo |
+| 14/12–17/12 | Dự phòng | Rà soát báo cáo, sửa lỗi; nộp 18/12 |
 
 **Rút phạm vi để kịp 13/12:**
 
@@ -53,22 +53,20 @@ Tiến độ thật cập nhật trên doc / GitHub Projects; bảng dưới là
 | 8 | ERD, lược đồ quan hệ, migration, dữ liệu mẫu | TV5 | Script tạo CSDL chạy được | 05/12/2026 | Chưa làm |
 | 9 | Cơ chế WebSocket dùng chung | TV3 | Module thời gian thực các phần khác gọi được | 05/12/2026 | Chưa làm |
 | 10 | Code tầng "Bắt buộc" phần mình | Mỗi người | Chức năng chạy được, đã merge | 10/12/2026 | Chưa làm |
-| 11 | Demo nội bộ luồng đón khách → thanh toán | Cả nhóm | Danh sách lỗi cần sửa | 10/12/2026 | Chưa làm |
 | 12 | Mục "Nên có" theo thứ tự ưu tiên | Người phụ trách mục đó | Chức năng chạy được, đã merge | 12/12/2026 | Chưa làm |
 | 13 | Kiểm thử theo 31 kịch bản nghiệm thu | TV5 điều phối, mỗi người chạy kịch bản nhóm mình | Bảng kết quả kiểm thử | 12/12/2026 | Chưa làm |
 | 14 | Hoàn thiện phần báo cáo nhóm nghiệp vụ của mình | Mỗi người | Mục báo cáo kèm biểu đồ | 12/12/2026 | Chưa làm |
 | 15 | Ghép báo cáo, thống nhất thuật ngữ và mã NV | TV1 | Báo cáo hoàn chỉnh | 13/12/2026 | Chưa làm |
-| 16 | Kịch bản demo và slide (đoàn khách đặt bàn → thanh toán) | Cả nhóm | Kịch bản demo, slide | 13/12/2026 | Chưa làm |
 
 ## Cách phối hợp
 
-- **Họp ngắn 15 phút** vào thứ Hai, thứ Tư và thứ Sáu: mỗi người nói đã làm gì, sắp làm gì, đang vướng gì. Cuối tuần (Chủ nhật) demo nội bộ phần đã xong.
+- **Họp ngắn 15 phút** vào thứ Hai, thứ Tư và thứ Sáu: mỗi người nói đã làm gì, sắp làm gì, đang vướng gì.
 - **GitHub:** mỗi việc là một issue trên GitHub Projects; mỗi chức năng một nhánh `feature/<tên>`; merge vào `main` qua pull request, ít nhất một người khác review.
 - **Review chéo theo cặp** vì phần việc phụ thuộc nhau: TV2 ↔ TV3 (phiên và order), TV4 ↔ TV5 (dòng món và tính tiền), TV1 review các thay đổi chạm kiến trúc hoặc CSDL chung.
 - **Đổi mô hình chung** (lớp miền, bảng CSDL, giao diện module) phải báo cả nhóm và để TV5 hoặc TV1 cập nhật, không ai tự sửa một mình.
 - **Biểu đồ:** vẽ bằng PlantUML, file `.puml` lưu trong thư mục `docs/uml/` của repo; cùng quy ước đặt tên và màu swimlane như mẫu NV05.
 - **Báo cáo:** mỗi người viết phần nhóm nghiệp vụ của mình theo mẫu tài liệu Đăng nhập (đặc tả → phân tích → thiết kế → mã → kiểm thử); TV1 ghép và thống nhất.
-- **Trễ việc:** đổi trạng thái sang "Trễ" và báo ngay trong nhóm, không để tới buổi họp; hai mốc kiểm tra quan trọng nhất là 06/12 (thiết kế xong) và 10/12 (demo nội bộ chạy được); trễ mốc nào thì cắt bớt mục "Nên có" ngay, không lấn vào thời gian dự phòng.
+- **Trễ việc:** đổi trạng thái sang "Trễ" và báo ngay trong nhóm, không để tới buổi họp; hai mốc kiểm tra quan trọng nhất là 06/12 (thiết kế xong) và 10/12 (luồng đón khách → thanh toán chạy được); trễ mốc nào thì cắt bớt mục "Nên có" ngay, không lấn vào thời gian dự phòng.
 
 ---
 _Xuất từ Claude Doc: https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf (tab Phân công) — doc là bản gốc; sửa ở doc rồi xuất lại._
