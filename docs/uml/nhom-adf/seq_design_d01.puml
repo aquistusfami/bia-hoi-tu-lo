@@ -1,0 +1,45 @@
+@startuml
+' UC-D01 luồng chính, mức thiết kế. Route, phương thức DỰ KIẾN: đối chiếu code PR trước khi nộp.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as PV
+boundary ":TransferDialog" as F
+control ":SessionController" as C
+control ":SessionService" as SS
+participant ":CurrentShift" as SH <<common>>
+participant ":TableRepository" as TR <<catalog>>
+participant ":ReservationService" as RS <<reservation>>
+participant ":SessionRepository" as SR
+participant ":OrderLineService" as OL
+participant ":AuditService" as AU <<audit>>
+participant ":RealtimeGateway" as RT <<common>>
+
+PV -> F : 1: chọn bàn Có khách → "Chuyển bàn"
+F -> C : 2: GET /api/sessions/{id}/transfer-targets
+C -> SS : 3: listTransferTargets(user, sessionId)
+SS -> TR : 4: findAvailable(minCapacity = guestCount)
+SS -> RS : 5: findHeldTables(now, now + P04)
+SS --> C : bàn đích hợp lệ (BR-D01)
+C --> F : 6: 200 danh sách bàn
+PV -> F : 7: chọn bàn đích, lý do, xác nhận
+F -> C : 8: POST /api/sessions/{id}/transfer-table {fromTableId, toTableId, reason}
+C -> SS : 9: transferTable(user, dto)
+SS -> SH : 10: require(staffId)
+group tx = prisma.$transaction
+  SS -> SR : 11: lockSession(sessionId, tx)
+  note right of SR : phiên Đã đóng hoặc bàn không thuộc phiên → 409 (A6)
+  SS -> TR : 12: lockByIds([toTableId], tx)
+  note right of TR : status ≠ AVAILABLE → 409 (A2, A4);\nbị giữ cho lượt đặt sắp tới → 409 TABLE_HELD (A3)
+  SS -> SR : 13: detachTable(sessionId, fromTableId, tx)
+  SS -> SR : 14: attachTable(sessionId, toTableId, tx)
+  note right of SR : giữ nguyên order, mã QR (BR-D02, BR-B12);\nUNIQUE từng phần chặn trùng (BR-D09)
+  SS -> TR : 15: setStatus(toTableId, OCCUPIED, tx)
+  SS -> TR : 16: setStatus(fromTableId, NEEDS_CLEANING, tx)
+  SS -> OL : 17: listUnservedLines(sessionId, tx)
+  SS -> AU : 18: record({action: "TABLE_TRANSFERRED", before, after, reason}, tx)
+end
+SS -> RT : 19: notifyRole(KITCHEN/BAR, "session.moved", {sessionId, newTable, lines})
+SS -> RT : 20: broadcast("table.changed", [fromTableId, toTableId])
+SS --> C : SessionView
+C --> F : 21: 200 SessionView
+F --> PV : 22: cập nhật sơ đồ bàn
+@enduml

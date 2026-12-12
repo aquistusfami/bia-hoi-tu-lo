@@ -1,0 +1,52 @@
+@startuml
+' UC-D01 VOPC (lớp tham gia).
+!include ../mau-dang-nhap/style.iuml
+class TransferForm <<boundary>> {
+// hiện bàn đích()
+// chọn bàn đích và lý do()
+// xác nhận chuyển()
+}
+class StationScreen <<boundary>> {
+// hiện vị trí mới()
+}
+class TransferController <<control>> {
+// lấy bàn đích hợp lệ()
+// chuyển bàn()
+}
+class ServiceSession <<entity>> {
+status
+}
+class SessionTable <<entity>> {
+attachedAt
+detachedAt
+// bỏ khỏi phiên()
+}
+class Table <<entity>> {
+status
+// sang Có khách()
+// sang Chờ dọn()
+}
+class OrderLine <<entity>> {
+status
+}
+class Reservation <<entity>> {
+arrivalTime
+}
+class AuditLog <<entity>> {
+action
+before
+after
+reason
+}
+TransferForm --> TransferController
+TransferController --> StationScreen
+TransferController --> ServiceSession
+TransferController --> SessionTable
+TransferController --> Table
+TransferController --> OrderLine
+TransferController --> Reservation
+TransferController --> AuditLog
+ServiceSession "1" -- "1..*" SessionTable
+Table "1" -- "0..*" SessionTable
+ServiceSession "1" -- "0..*" OrderLine
+@enduml

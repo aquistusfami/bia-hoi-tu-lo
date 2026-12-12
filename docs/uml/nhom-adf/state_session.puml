@@ -1,0 +1,19 @@
+@startuml
+' Biểu đồ trạng thái Phiên phục vụ (ServiceSession, SessionStatus), phần TV2 chịu trách nhiệm: mở, chuyển/ghép bàn, kết thúc.
+!include ../mau-dang-nhap/style.iuml
+state "Đang phục vụ (SERVING)" as PhucVu
+state "Chờ thanh toán (AWAITING_PAYMENT)" as ChoTT
+state "Đã thanh toán (PAID)" as DaTT
+state "Đã đóng (CLOSED)" as DaDong
+
+[*] --> PhucVu : đón khách, mở phiên [bàn Trống, số khách ≥ 1] (BR-A10)
+PhucVu --> PhucVu : chuyển bàn, ghép thêm bàn [phiên chưa đóng] (BR-D01, BR-D03)
+PhucVu --> ChoTT : yêu cầu thanh toán (BR-E01)
+ChoTT --> PhucVu : khách gọi thêm
+ChoTT --> DaTT : hóa đơn thanh toán đủ (BR-E14)
+DaTT --> DaTT : chuyển bàn khi khách chưa rời (BR-D01)
+DaTT --> DaDong : kết thúc phiên, bàn sang Chờ dọn (UC-F04)
+PhucVu --> DaDong : gộp vào phiên khác, lý do "đã gộp" (BR-D05)
+PhucVu --> DaDong : khách bỏ về, thất thu [quản ca duyệt PIN] (BR-E16)
+DaDong --> [*]
+@enduml
