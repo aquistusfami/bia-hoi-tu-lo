@@ -8,6 +8,11 @@ type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'NEEDS_CLEANING' | 'OUT_OF_SERVICE
 interface Table { id: number; code: string; capacity: number; status: TableStatus }
 interface Area { id: number; name: string; tables: Table[] }
 interface MySession { id: number; status: string; tables: { id: number; code: string }[] }
+// /checkout/sessions (phục vụ, thu ngân, quản ca) cho số khách, giờ vào; /ready-lines (phục vụ) cho món chờ mang.
+interface BusyInfo { status: string; guestCount: number; openedAt: string; tables: string[] }
+interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number }
+
+const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
 
 const statusText: Record<TableStatus, string> = {
   AVAILABLE: 'Trống',
@@ -24,9 +29,12 @@ const reasons = {
   OTHER: 'Khác',
 } as const
 
-export function FloorPlan({ onChange }: { onChange: () => void }) {
+// onOrder: chạm bàn đang có khách của mình để gọi thêm món (UC-B01); không truyền thì ô bàn có khách chỉ để xem.
+export function FloorPlan({ onChange, onOrder }: { onChange: () => void; onOrder?: (sessionId: number) => void }) {
   const [areas, setAreas] = useState<Area[]>([])
   const [sessions, setSessions] = useState<MySession[]>([])
+  const [busyInfo, setBusyInfo] = useState<BusyInfo[]>([])
+  const [ready, setReady] = useState<ReadyLine[]>([])
   const [picked, setPicked] = useState<number[]>([])
   const [guests, setGuests] = useState('')
   const [moving, setMoving] = useState<{ sessionId: number; from: number; to: string; reason: keyof typeof reasons; note: string } | null>(null)
@@ -38,6 +46,10 @@ export function FloorPlan({ onChange }: { onChange: () => void }) {
       const [plan, mine] = await Promise.all([api<Area[]>('/floor-plan'), api<MySession[]>('/sessions/open')])
       setAreas(plan)
       setSessions(mine)
+      // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.
+      const [info, lines] = await Promise.allSettled([api<BusyInfo[]>('/checkout/sessions'), api<ReadyLine[]>('/ready-lines')])
+      setBusyInfo(info.status === 'fulfilled' ? info.value : [])
+      setReady(lines.status === 'fulfilled' ? lines.value : [])
     } catch (e) {
       setError((e as Error).message)
     }
@@ -81,6 +93,11 @@ export function FloorPlan({ onChange }: { onChange: () => void }) {
       setMoving(null)
   }
 
+  const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))
+  const mineOf = (id: number) => sessions.find((s) => s.tables.some((t) => t.id === id))
+  const readyAt = (code: string) => ready.filter((l) => l.tables.some((t) => t.code === code)).reduce((n, l) => n + l.qtyReadyToServe, 0)
+  const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
+
   const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE')
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
@@ -96,19 +113,34 @@ export function FloorPlan({ onChange }: { onChange: () => void }) {
         <div key={area.id} className="area">
           <h3>{area.name}</h3>
           <div className="table-grid">
-            {area.tables.map((t) => (
-              <button
-                key={t.id}
-                className={`table-tile ${t.status}`}
-                disabled={busy || (t.status !== 'AVAILABLE' && t.status !== 'NEEDS_CLEANING')}
-                aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
-                onClick={() => (t.status === 'AVAILABLE' ? toggle(t.id) : void run(`/tables/${t.id}/cleaned`, {}))}
-              >
-                <span className="code">{t.code}</span>
-                <span className="st">{statusText[t.status]}</span>
-                <span className="meta">{t.status === 'NEEDS_CLEANING' ? 'Bấm khi đã dọn' : `${t.capacity} chỗ`}</span>
-              </button>
-            ))}
+            {area.tables.map((t) => {
+              const info = t.status === 'OCCUPIED' ? infoOf(t.code) : undefined
+              const mine = t.status === 'OCCUPIED' ? mineOf(t.id) : undefined
+              const canOrder = !!onOrder && !!mine && mine.status !== 'PAID'
+              const waiting = t.status === 'OCCUPIED' ? readyAt(t.code) : 0
+              return (
+                <button
+                  key={t.id}
+                  className={`table-tile ${t.status}${mine && sessionText[mine.status] ? ' pay' : ''}`}
+                  disabled={busy || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || canOrder)}
+                  aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
+                  onClick={() => {
+                    if (t.status === 'AVAILABLE') toggle(t.id)
+                    else if (t.status === 'NEEDS_CLEANING') void run(`/tables/${t.id}/cleaned`, {})
+                    else if (mine && onOrder) onOrder(mine.id)
+                  }}
+                >
+                  <span className="code">{t.code}</span>
+                  <span className="st">{(mine && sessionText[mine.status]) || statusText[t.status]}</span>
+                  <span className="meta">
+                    {t.status === 'NEEDS_CLEANING' ? 'Chạm khi đã dọn'
+                      : info ? `${info.guestCount} khách · ${minutesSince(info.openedAt)} phút`
+                      : `${t.capacity} chỗ`}
+                  </span>
+                  {waiting > 0 && <span className="flag">{waiting} món chờ</span>}
+                </button>
+              )
+            })}
           </div>
         </div>
       ))}

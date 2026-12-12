@@ -36,9 +36,11 @@ interface SessionOrder {
   lines: DraftLine[]
 }
 
-export function WaiterOrder() {
+// initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
+export function WaiterOrder({ initialSessionId }: { initialSessionId?: number }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
-  const [sessionId, setSessionId] = useState('')
+  const [sessionId, setSessionId] = useState(initialSessionId ? String(initialSessionId) : '')
+  const [group, setGroup] = useState<'ALL' | 'BAR' | 'KITCHEN'>('ALL')
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [orders, setOrders] = useState<SessionOrder[]>([])
   const [error, setError] = useState('')
@@ -85,7 +87,10 @@ export function WaiterOrder() {
     setBusy(true)
     setError('')
     try {
-      await api(`/sessions/${sessionId}/draft-lines`, {
+      // Chạm lại món đã có trong giỏ thì tăng số lượng dòng nháp, để bếp nhận một dòng "2 × Lạc rang".
+      const same = draftLines.find((l) => l.saleUnit.id === saleUnitId && l.status === 'NOT_SENT' && !l.note)
+      if (same) await api(`/order-lines/${same.id}`, { method: 'PATCH', body: JSON.stringify({ qtyOrdered: same.qtyOrdered + 1 }) })
+      else await api(`/sessions/${sessionId}/draft-lines`, {
         method: 'POST',
         body: JSON.stringify({ saleUnitId, qtyOrdered: 1 }),
       })
@@ -121,7 +126,8 @@ export function WaiterOrder() {
 
   async function removeDraft(line: DraftLine) {
     try {
-      await api(`/order-lines/${line.id}`, { method: 'DELETE' })
+      if (line.qtyOrdered > 1) await api(`/order-lines/${line.id}`, { method: 'PATCH', body: JSON.stringify({ qtyOrdered: line.qtyOrdered - 1 }) })
+      else await api(`/order-lines/${line.id}`, { method: 'DELETE' })
       const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
       setOrders(r.orders)
     } catch (err) {
@@ -130,63 +136,81 @@ export function WaiterOrder() {
   }
 
   const draftLines = orders.flatMap((o) => o.sentAt ? [] : o.lines)
+  // Mỗi lần chạm thêm một dòng số lượng 1; giỏ gộp theo đơn vị bán cho dễ đọc lại với khách.
+  const byUnit = new Map<number, DraftLine[]>()
+  for (const l of draftLines) byUnit.set(l.saleUnit.id, [...(byUnit.get(l.saleUnit.id) ?? []), l])
+  const cart = [...byUnit.values()].map((lines) => ({
+    unit: lines[0].saleUnit,
+    qty: lines.reduce((n, l) => n + l.qtyOrdered, 0),
+    removable: lines.filter((l) => l.status === 'NOT_SENT'),
+  }))
+  const qtyInCart = (unitId: number) => cart.find((c) => c.unit.id === unitId)?.qty ?? 0
+  const groups = { ALL: 'Tất cả', BAR: 'Bia, đồ uống', KITCHEN: 'Món bếp' } as const
+  const shown = menu.filter((m) => m.active && !m.soldOut && (group === 'ALL' || m.station === group))
 
   return (
-    <section>
+    <section className="order">
       <h2>Gọi món</h2>
-      <label>
-        Phiên / bàn
-        <select value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-          <option value="">Chọn bàn đang phục vụ</option>
-          {sessions.map((s) => (
-            <option key={s.id} value={s.id}>Bàn {s.tables.map((t) => t.code).join(', ')} - Phiên {s.id}</option>
-          ))}
-        </select>
-      </label>
+      {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở phiên ở Sơ đồ bàn trước.</p>}
+      <div className="chips" role="group" aria-label="Bàn">
+        {sessions.map((s) => (
+          <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} onClick={() => setSessionId(String(s.id))}>
+            {s.tables.map((t) => t.code).join(', ')}
+          </button>
+        ))}
+      </div>
       {selectedSession && (
-        <div className="qr-share">
-          <strong>Khách theo dõi món (BR-B12)</strong>
+        <details className="qr-share">
+          <summary>Mã QR cho khách theo dõi món (BR-B12)</summary>
           <QRCodeSVG value={`${window.location.origin}/qr/${encodeURIComponent(selectedSession.qrToken)}`} size={180} />
           <a href={`/qr/${encodeURIComponent(selectedSession.qrToken)}`} target="_blank" rel="noreferrer">
             Mở trang theo dõi
           </a>
-        </div>
+        </details>
       )}
-      <div className="row">
-        {menu.filter((m) => m.active && !m.soldOut).map((item) => (
-          <div className="menu-item" key={item.id}>
-            <strong>{item.name}</strong>
-            {item.saleUnits.map((unit) => (
-              <button key={unit.id} className="secondary" disabled={busy} onClick={() => void addLine(unit.id)}>
-                {unit.name} - {unit.price.toLocaleString('vi-VN')}đ
-              </button>
-            ))}
-          </div>
+      <div className="chips" role="group" aria-label="Nhóm món">
+        {(Object.keys(groups) as (keyof typeof groups)[]).map((g) => (
+          <button key={g} type="button" className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{groups[g]}</button>
         ))}
       </div>
-      {draftLines.length > 0 && (
-        <>
-          <h3>Order chưa gửi</h3>
-          <table>
-            <tbody>
-              {draftLines.map((line) => (
-                <tr key={line.id}>
-                  <td>{line.qtyOrdered} × {line.saleUnit.menuItem.name} ({line.saleUnit.name})</td>
-                  <td className="actions">
-                    {line.status === 'NOT_SENT' && <button className="secondary" onClick={() => void removeDraft(line)}>Xóa</button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-      <label className="inline">
-        <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-        Đã đọc lại order cho khách
-      </label>
-      <button disabled={busy} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
+      <div className="menu-grid">
+        {shown.flatMap((item) => item.saleUnits.map((unit) => (
+          <button key={unit.id} type="button" className="menu-tile" disabled={busy || !sessionId} onClick={() => void addLine(unit.id)}>
+            <span className="name">{item.name}</span>
+            <span className="unit">{unit.name}</span>
+            <span className="price">{unit.price.toLocaleString('vi-VN')}đ</span>
+            {qtyInCart(unit.id) > 0 && <span className="in-cart" aria-label={`Đã chọn ${qtyInCart(unit.id)}`}>{qtyInCart(unit.id)}</span>}
+          </button>
+        )))}
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {selectedSession && (
+        <div className="cart">
+          <div className="cart-head">
+            <strong>Bàn {selectedSession.tables.map((t) => t.code).join(', ')}</strong>
+            <span>{cart.length === 0 ? 'Chưa chọn món' : `${cart.reduce((n, c) => n + c.qty, 0)} phần chưa gửi`}</span>
+          </div>
+          {cart.length > 0 && (
+            <ul className="cart-lines">
+              {cart.map((c) => (
+                <li key={c.unit.id}>
+                  <span><b>{c.qty}</b> × {c.unit.menuItem.name} ({c.unit.name})</span>
+                  {c.removable.length > 0 && (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => void removeDraft(c.removable[c.removable.length - 1])}>Bớt 1</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="row">
+            <label className="inline">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              Đã đọc lại order cho khách
+            </label>
+            <button disabled={busy || cart.length === 0} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -241,36 +265,46 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
     }
   }
 
+  // Một phiếu cho một lượt gửi của một bàn (cùng orderId), giữ thứ tự cũ nhất trước như backend trả về.
+  const byOrder = new Map<number, TicketLine[]>()
+  for (const t of tickets) byOrder.set(t.orderId, [...(byOrder.get(t.orderId) ?? []), t])
+  const orders = [...byOrder.values()]
+
   return (
     <section>
       <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'}</h2>
       {tickets.length === 0 && <p className="muted">Không có phiếu đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
       <div className="tickets">
-        {tickets.map((line) => (
-          <article className={`ticket${line.isLate ? ' late' : ''}`} key={line.lineId}>
-            <header>
-              <span className="code">{line.tableCodes.join(', ')}</span>
-              <span className="age">{line.waitingMinutes} phút{line.isLate ? ' · chậm' : ''}</span>
-            </header>
-            <div className="ticket-line">
-              <span className="qty">{line.qtyOrdered - line.qtyPrepared}</span>
-              <span>
-                <strong>{line.menuItemName}</strong> ({line.saleUnitName})
-                {line.qtyPrepared > 0 && <span className="muted"> · đã xong {line.qtyPrepared}/{line.qtyOrdered}</span>}
-                {line.status === 'IN_PROGRESS' && <span className="muted"> · đang làm</span>}
-              </span>
-            </div>
-            {line.note && <p className="note">Ghi chú: {line.note}</p>}
-            <div className="row">
-              {line.status === 'SENT' && (
-                <button className="secondary" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'START')}>Bắt đầu làm</button>
-              )}
-              {line.status !== 'READY' && (
-                <button className="ok" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'READY', line.remainingToPrepare)}>Làm xong</button>
-              )}
-            </div>
-          </article>
-        ))}
+        {orders.map((lines) => {
+          const late = lines.some((l) => l.isLate)
+          return (
+            <article className={`ticket${late ? ' late' : ''}`} key={lines[0].orderId}>
+              <header>
+                <span className="code">{lines[0].tableCodes.join(', ')}</span>
+                <span className="age">{Math.max(...lines.map((l) => l.waitingMinutes))} phút{late ? ' · chậm' : ''}</span>
+              </header>
+              {lines.map((line) => (
+                <div className="ticket-line" key={line.lineId}>
+                  <span className="qty">{line.qtyOrdered - line.qtyPrepared}</span>
+                  <div className="what">
+                    <strong>{line.menuItemName}</strong> <span className="muted">{line.saleUnitName}</span>
+                    {line.qtyPrepared > 0 && <span className="muted"> · đã xong {line.qtyPrepared}/{line.qtyOrdered}</span>}
+                    {line.status === 'IN_PROGRESS' && <span className="doing"> · đang làm</span>}
+                    {line.note && <p className="note">Ghi chú: {line.note}</p>}
+                  </div>
+                  <div className="acts">
+                    {line.status === 'SENT' && (
+                      <button className="secondary" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'START')}>Bắt đầu</button>
+                    )}
+                    {line.status !== 'READY' && (
+                      <button className="ok" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'READY', line.remainingToPrepare)}>Xong</button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </article>
+          )
+        })}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </section>

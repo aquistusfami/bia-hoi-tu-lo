@@ -63,29 +63,35 @@ export function PaymentPage({ canCollect }: { canCollect: boolean }) {
 
   if (selected) return <Checkout key={selected.id} session={selected} canCollect={canCollect} onBack={() => setSelected(null)} />
 
-  const group = (title: string, status: Session['status'], empty: string) => {
-    const list = sessions?.filter((s) => s.status === status) ?? []
-    return (
-      <div>
-        <h3>{title} ({list.length})</h3>
-        {list.length === 0 && <p>{empty}</p>}
-        <div className="tiles">
-          {list.map((s) => (
-            <button key={s.id} className={status === 'SERVING' ? 'secondary' : ''} onClick={() => setSelected(s)}>
-              {tableNames(s)}
-              <small>{s.guestCount} khách, từ {new Date(s.openedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-    )
-  }
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  // Chờ thanh toán lên đầu, rồi theo giờ vào.
+  const list = [...(sessions ?? [])].sort((a, b) => (a.status === b.status ? a.openedAt.localeCompare(b.openedAt) : a.status === 'AWAITING_PAYMENT' ? -1 : 1))
+  const waiting = list.filter((s) => s.status === 'AWAITING_PAYMENT').length
   return (
     <section className="pay">
       <h2>Thanh toán</h2>
       {error && <p className="error" role="alert">{error}</p>}
-      {sessions && group('Chờ thanh toán', 'AWAITING_PAYMENT', 'Chưa có bàn nào yêu cầu thanh toán.')}
-      {sessions && group('Đang phục vụ', 'SERVING', 'Không có bàn đang phục vụ.')}
+      {sessions && list.length === 0 && <p className="muted">Không có bàn đang phục vụ.</p>}
+      {list.length > 0 && (
+        <>
+          <p className="muted">{waiting > 0 ? `${waiting} bàn chờ thanh toán` : 'Chưa có bàn nào yêu cầu thanh toán.'}</p>
+          <table className="session-table">
+            <thead>
+              <tr><th>Bàn</th><th>Trạng thái</th><th className="num">Khách</th><th className="num">Vào lúc</th></tr>
+            </thead>
+            <tbody>
+              {list.map((s) => (
+                <tr key={s.id} className={s.status === 'AWAITING_PAYMENT' ? 'due-row' : ''}>
+                  <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => setSelected(s)}>{tableNames(s)}</button></td>
+                  <td>{s.status === 'AWAITING_PAYMENT' ? <strong>Chờ thanh toán</strong> : 'Đang phục vụ'}</td>
+                  <td className="num">{s.guestCount}</td>
+                  <td className="num">{time(s.openedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   )
 }

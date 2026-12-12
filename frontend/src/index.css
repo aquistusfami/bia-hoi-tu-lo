@@ -93,7 +93,8 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .workspace { grid-area: work; min-width: 0; padding: 16px; display: grid; gap: 16px; align-content: start; }
-.workspace > section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.workspace > section + section { border-top: 1px solid var(--line-strong); padding-top: 16px; }
+.workspace table { background: var(--surface); border: 1px solid var(--line); }
 
 @media (max-width: 420px) { .brand span { display: none; } }
 @media (min-width: 700px) {
@@ -121,6 +122,9 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .table-tile.AVAILABLE[aria-pressed='true'] { background: var(--accent-soft); border: 2px solid var(--accent); padding: 9px 11px; }
 .OCCUPIED { background: var(--accent-soft); border-color: #93c5fd; }
 .table-tile.OCCUPIED .st { color: var(--accent-strong); }
+.table-tile.OCCUPIED:not(:disabled):hover { border-color: var(--accent); background: #dbeafe; }
+.table-tile.OCCUPIED.pay .st { color: #b45309; }
+.table-tile .flag { margin-top: 4px; padding: 1px 8px; border-radius: 6px; background: var(--ok); color: #fff; font-size: 0.8125rem; font-weight: 600; }
 .NEEDS_CLEANING { background: var(--warn-soft); border-color: #fcd34d; }
 .table-tile.NEEDS_CLEANING .st { color: var(--warn); }
 .table-tile.NEEDS_CLEANING:hover { background: #fde68a; }
@@ -146,27 +150,54 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .ticket header .age { margin-left: auto; font-weight: 600; color: var(--muted); }
 .ticket.late header { background: var(--error-soft); }
 .ticket.late header .age { color: var(--error); }
-.ticket-line { display: flex; gap: 12px; align-items: baseline; font-size: 1.0625rem; }
-.ticket-line .qty { font-size: 1.5rem; font-weight: 700; min-width: 1.5ch; }
+.ticket { gap: 0; padding-bottom: 0; }
+.ticket header { margin-bottom: 0; }
+.ticket-line { display: grid; grid-template-columns: 2.2ch 1fr; gap: 4px 10px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 1.0625rem; }
+.ticket-line:last-child { border-bottom: 0; }
+.ticket-line .qty { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.ticket-line .what { line-height: 1.35; padding-top: 3px; }
+.ticket-line .doing { color: var(--accent-strong); font-weight: 600; }
+.ticket-line .acts { grid-column: 2; display: flex; gap: 8px; }
+.ticket-line .acts button { flex: 1; min-height: 48px; }
 .ticket .note { color: var(--error); font-weight: 600; }
-.ticket .row button { flex: 1; min-height: 52px; }
 
 /* ---------- Gọi món, mang món, trả đồ ---------- */
 .ready-line { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); font-weight: 500; }
-.menu-item { min-width: 170px; flex: 1 1 170px; display: grid; gap: 6px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.chip { flex: none; min-width: 64px; background: var(--surface); color: var(--text); border-color: var(--line-strong); font-weight: 700; }
+.chip:hover { background: var(--well); }
+.chip[aria-pressed='true'] { background: var(--text); color: #fff; border-color: var(--text); }
+.menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.menu-tile { position: relative; display: grid; align-content: start; justify-items: start; gap: 2px; min-height: 84px; padding: 10px 12px; text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); font-weight: 400; }
+.menu-tile:hover { background: var(--accent-soft); border-color: var(--accent); }
+.menu-tile:active { background: #dbeafe; }
+.menu-tile:disabled { opacity: 1; color: var(--muted); }
+.menu-tile .name { font-weight: 700; line-height: 1.25; padding-right: 28px; }
+.menu-tile .unit { font-size: 0.875rem; color: var(--muted); }
+.menu-tile .price { font-weight: 600; margin-top: auto; }
+.menu-tile .in-cart { position: absolute; top: 8px; right: 8px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: var(--accent); color: #fff; font-size: 0.875rem; font-weight: 700; display: grid; place-items: center; }
+.cart { position: sticky; bottom: 72px; z-index: 2; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(17, 24, 39, 0.18); }
+.cart-head { display: flex; justify-content: space-between; gap: 8px; }
+.cart-head span { color: var(--muted); }
+.cart-lines { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 30dvh; overflow-y: auto; }
+.cart-lines li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cart .row { justify-content: space-between; }
+@media (min-width: 700px) { .cart { bottom: 16px; } }
 .serve-line { display: grid; grid-template-columns: 1fr 5.5em auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .serve-line input { width: 100%; }
 button.pick { text-align: left; }
 .return-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .return-line input { width: 5.5em; }
-.qr-share { width: fit-content; display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.qr-share { width: fit-content; display: grid; justify-items: start; gap: 8px; }
+.qr-share summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent-strong); font-weight: 600; }
 .qr-share svg { background: #fff; padding: 8px; }
 
 /* ---------- Thanh toán (PaymentPage.tsx) ---------- */
 .pay .num, .receipt .num { text-align: right; white-space: nowrap; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.tiles button { display: grid; justify-items: start; gap: 2px; min-height: 72px; padding: 10px 14px; text-align: left; font-size: 1.125rem; font-weight: 700; }
-.tiles small { display: block; font-size: 0.8125rem; font-weight: 400; }
+.session-table { max-width: 960px; }
+.session-table td { vertical-align: middle; }
+.session-table td button { min-width: 7em; text-align: left; }
+.session-table tr.due-row td { background: var(--warn-soft); }
 .totals { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0; }
 .totals > div { display: contents; }
 .totals dt { color: var(--muted); }

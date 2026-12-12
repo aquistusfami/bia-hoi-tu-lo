@@ -118,6 +118,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
+  const [orderSession, setOrderSession] = useState<number | undefined>()
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
@@ -170,8 +171,13 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         ))}
       </nav>
       <div className="workspace">
-        {current === 'floor' && <FloorPlan onChange={() => setFloorRev((n) => n + 1)} />}
-        {current === 'order' && <WaiterOrder key={floorRev} />}
+        {current === 'floor' && (
+          <FloorPlan
+            onChange={() => setFloorRev((n) => n + 1)}
+            onOrder={views.includes('order') ? (id) => { setOrderSession(id); setView('order') } : undefined}
+          />
+        )}
+        {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} initialSessionId={orderSession} />}
         {current === 'serve' && (
           <>
             <ServeScreen areaIds={areaIds} />
