@@ -132,6 +132,28 @@ export class InvoiceRepository {
     });
   }
 
+  /**
+   * BR-E08: trong orderLineIds, các dòng thuộc hóa đơn đã có giao dịch thành công (Trả một phần, Đã thanh toán,
+   * hoặc có giao dịch SUCCEEDED, kể cả hóa đơn thất thu đã thu được một phần).
+   */
+  async findBilledLineIds(orderLineIds: number[], tx: DbTx = this.prisma): Promise<number[]> {
+    if (!orderLineIds.length) return [];
+    const rows = await tx.invoiceLine.findMany({
+      where: {
+        orderLineId: { in: orderLineIds },
+        invoice: {
+          OR: [
+            { status: { in: ['PARTIALLY_PAID', 'PAID'] } },
+            { payments: { some: { status: 'SUCCEEDED' } } },
+          ],
+        },
+      },
+      select: { orderLineId: true },
+      distinct: ['orderLineId'],
+    });
+    return rows.map((r) => r.orderLineId);
+  }
+
   /** BR-E14: mọi hóa đơn của phiên đã thanh toán. */
   async allPaidForSession(sessionId: number, tx: DbTx): Promise<boolean> {
     const unpaid = await tx.invoice.count({

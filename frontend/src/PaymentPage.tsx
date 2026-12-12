@@ -2,10 +2,11 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import { createPortal } from 'react-dom'
 import { api, ApiError } from './api'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
+import { ReturnEntryPanel } from './Returns'
 import { SplitEditor } from './SplitBill'
 import { mergeInvoices, splittable } from './split-bill'
 
-// UC-E01 Tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
+// UC-E01 Kiểm đồ, tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
 interface Session { id: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
 interface Unserved { orderLineId: number; item: string; qty: number; status: string }
 interface Line { orderLineId: number; name: string | null; quantity: number; unitPrice: number; amount: number }
@@ -95,6 +96,8 @@ export function PaymentPage({ canCollect }: { canCollect: boolean }) {
 function Checkout({ session, canCollect, onBack }: { session: Session; canCollect: boolean; onBack: () => void }) {
   const [requested, setRequested] = useState(session.status === 'AWAITING_PAYMENT')
   const [unserved, setUnserved] = useState<Unserved[]>([])
+  // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
+  const [checked, setChecked] = useState(false)
   const [bill, setBill] = useState<PreBill | null>(null)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
   const [splitting, setSplitting] = useState(false) // UC-E03
@@ -116,15 +119,42 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
     }
   }, [])
 
-  // UC-E01 bước 1–3, 8: sang Chờ thanh toán, hết món chưa phục vụ thì tính tạm tính.
-  const request = useCallback(() => run(async () => {
+  // UC-E01 bước 8–9. A5: còn đồ trả chờ quầy bia (409 RETURN_PENDING) thì quay lại bước kiểm đồ.
+  const prebill = useCallback(async () => {
+    try {
+      setBill(await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST' }))
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'RETURN_PENDING') {
+        setChecked(false)
+        setBill(null)
+      }
+      throw err
+    }
+  }, [session.id])
+
+  // UC-E01 bước 1–3: sang Chờ thanh toán; hết món chưa phục vụ và đã kiểm đồ thì tính tạm tính.
+  const request = useCallback((afterCheck = checked) => run(async () => {
     const r = await api<{ unserved: Unserved[] }>(`/sessions/${session.id}/request-payment`, { method: 'POST' })
     setRequested(true)
     setUnserved(r.unserved)
-    setBill(r.unserved.length ? null : await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST' }))
-  }), [run, session.id])
+    if (r.unserved.length || !afterCheck) setBill(null)
+    else await prebill()
+  }), [run, session.id, checked, prebill])
 
-  useEffect(() => { if (session.status === 'AWAITING_PAYMENT') void request() }, [request, session.status])
+  // Chỉ chạy khi mở bàn: request đổi theo checked, không để effect gọi lại.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (session.status === 'AWAITING_PAYMENT') void request() }, [session.status])
+
+  const onChecked = useCallback(() => {
+    setChecked(true)
+    void run(prebill)
+  }, [run, prebill])
+
+  // Khách mang thêm đồ ra trả sau khi đã có tạm tính: kiểm đồ lại, tạm tính cũ bỏ.
+  const recheck = () => {
+    setChecked(false)
+    setBill(null)
+  }
 
   // UC-E02 bước 1–2.
   const openInvoices = () => run(async () => {
@@ -146,7 +176,7 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
       {!requested && (
         <>
           <p>Khách muốn trả tiền thì chọn yêu cầu thanh toán. Khách gọi thêm thì bàn tự về Đang phục vụ.</p>
-          <button disabled={busy} onClick={request}>Yêu cầu thanh toán</button>
+          <button disabled={busy} onClick={() => request()}>Yêu cầu thanh toán</button>
         </>
       )}
 
@@ -154,8 +184,12 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
         <div>
           <p className="error">Còn món chưa phục vụ, cần mang ra hoặc hủy trước khi tính tiền:</p>
           <ul>{unserved.map((l) => <li key={l.orderLineId}>{l.qty} × {l.item}: {lineStatus[l.status] ?? l.status}</li>)}</ul>
-          <button disabled={busy} onClick={request}>Kiểm tra lại</button>
+          <button disabled={busy} onClick={() => request()}>Kiểm tra lại</button>
         </div>
+      )}
+
+      {requested && unserved.length === 0 && !checked && !invoices && (
+        <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} />
       )}
 
       {bill && !invoices && (
@@ -164,7 +198,8 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
           <BillTable bill={bill} />
           <div className="row">
             {canCollect && bill.lines.length > 0 && <button disabled={busy} onClick={openInvoices}>Thanh toán {vnd(bill.remaining)}</button>}
-            <button className="secondary" disabled={busy} onClick={request}>Tính lại</button>
+            <button className="secondary" disabled={busy} onClick={() => request()}>Tính lại</button>
+            <button className="secondary" disabled={busy} onClick={recheck}>Kiểm đồ lại</button>
             <PrintButton label="In tạm tính">
               <SellerHeader seller={seller} />
               <h1>TẠM TÍNH – CHƯA THU TIỀN</h1>

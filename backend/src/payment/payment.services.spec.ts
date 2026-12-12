@@ -63,6 +63,7 @@ function setup() {
     audit: [] as AuditEntry[],
     markPaid: 0,
     unserved: [] as UnservedLine[],
+    pendingReturns: false,
     shiftOpen: true,
     notified: [] as { role: Role; event: RealtimeEvent }[],
   };
@@ -194,7 +195,7 @@ function setup() {
   const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never);
   const invoices = new InvoiceService(
     prisma as never, invoiceRepo as never, paymentRepo as never, calc, taxRates, audit as never, clock as never,
-    session, catalog,
+    session, catalog, { hasPending: async () => db.pendingReturns },
   );
   const makePayments = (shift: CurrentShift | undefined) =>
     new PaymentService(
@@ -354,6 +355,16 @@ describe('InvoiceService.prebill (UC-E01 bước 8–9)', () => {
     const { db, invoices } = setup();
     db.session.status = 'PAID';
     await rejects(invoices.prebill(SESSION), ConflictException, 'SESSION_NOT_BILLABLE');
+  });
+
+  it('A5: còn đồ trả chờ quầy bia xác nhận thì chưa lập tạm tính, hóa đơn (BR-C08, BR-E02)', async () => {
+    const { db, invoices } = setup();
+    db.pendingReturns = true;
+    await rejects(invoices.prebill(SESSION), ConflictException, 'RETURN_PENDING');
+    await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'RETURN_PENDING');
+    expect(db.invoices).toEqual([]);
+    db.pendingReturns = false; // quầy đã xác nhận hoặc nhân viên rút yêu cầu
+    expect((await invoices.prebill(SESSION)).amountDue).toBe(1_000_000);
   });
 });
 
