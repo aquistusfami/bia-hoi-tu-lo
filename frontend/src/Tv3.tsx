@@ -31,13 +31,14 @@ interface DraftLine {
 }
 interface SessionOrder {
   id: number
+  createdById: number
   sentAt: string | null
   requestKey: string
   lines: DraftLine[]
 }
 
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
-export function WaiterOrder({ initialSessionId }: { initialSessionId?: number }) {
+export function WaiterOrder({ userId, initialSessionId }: { userId: number; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
   const [sessionId, setSessionId] = useState(initialSessionId ? String(initialSessionId) : '')
   const [group, setGroup] = useState<'ALL' | 'BAR' | 'KITCHEN'>('ALL')
@@ -54,7 +55,10 @@ export function WaiterOrder({ initialSessionId }: { initialSessionId?: number })
         api<OpenSession[]>('/sessions/open'),
         api<MenuItem[]>('/menu'),
       ])
-      setSessions(open)
+      // Phiên đã thanh toán không gọi thêm được (BR-B01); bỏ phiên đã chọn nếu nó không còn mở.
+      const orderable = open.filter((s) => s.status !== 'PAID')
+      setSessions(orderable)
+      setSessionId((cur) => (orderable.some((s) => String(s.id) === cur) ? cur : ''))
       setMenu(items)
     } catch (err) {
       setError((err as Error).message)
@@ -135,7 +139,8 @@ export function WaiterOrder({ initialSessionId }: { initialSessionId?: number })
     }
   }
 
-  const draftLines = orders.flatMap((o) => o.sentAt ? [] : o.lines)
+  // BR-B07: mỗi nhân viên một order nháp; giỏ và Bớt 1 chỉ đụng dòng của chính mình.
+  const draftLines = orders.flatMap((o) => (o.sentAt || o.createdById !== userId ? [] : o.lines))
   // Mỗi lần chạm thêm một dòng số lượng 1; giỏ gộp theo đơn vị bán cho dễ đọc lại với khách.
   const byUnit = new Map<number, DraftLine[]>()
   for (const l of draftLines) byUnit.set(l.saleUnit.id, [...(byUnit.get(l.saleUnit.id) ?? []), l])
@@ -225,6 +230,7 @@ interface TicketLine {
   qtyOrdered: number
   qtyPrepared: number
   remainingToPrepare: number
+  effectiveQty: number
   status: 'SENT' | 'IN_PROGRESS' | 'READY'
   sentAt: string
   waitingMinutes: number
@@ -285,10 +291,10 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
               </header>
               {lines.map((line) => (
                 <div className="ticket-line" key={line.lineId}>
-                  <span className="qty">{line.qtyOrdered - line.qtyPrepared}</span>
+                  <span className="qty">{line.remainingToPrepare}</span>
                   <div className="what">
                     <strong>{line.menuItemName}</strong> <span className="muted">{line.saleUnitName}</span>
-                    {line.qtyPrepared > 0 && <span className="muted"> · đã xong {line.qtyPrepared}/{line.qtyOrdered}</span>}
+                    {line.qtyPrepared > 0 && <span className="muted"> · đã xong {line.qtyPrepared}/{line.effectiveQty}</span>}
                     {line.status === 'IN_PROGRESS' && <span className="doing"> · đang làm</span>}
                     {line.note && <p className="note">Ghi chú: {line.note}</p>}
                   </div>

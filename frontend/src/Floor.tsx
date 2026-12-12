@@ -43,7 +43,8 @@ export function FloorPlan({ onChange, onOrder }: { onChange: () => void; onOrder
 
   const load = useCallback(async () => {
     try {
-      const [plan, mine] = await Promise.all([api<Area[]>('/floor-plan'), api<MySession[]>('/sessions/open')])
+      // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
+      const [plan, mine] = await Promise.all([api<Area[]>('/floor-plan'), api<MySession[]>('/sessions/open').catch(() => [])])
       setAreas(plan)
       setSessions(mine)
       // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.

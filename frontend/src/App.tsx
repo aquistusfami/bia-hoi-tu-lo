@@ -177,7 +177,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
             onOrder={views.includes('order') ? (id) => { setOrderSession(id); setView('order') } : undefined}
           />
         )}
-        {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} initialSessionId={orderSession} />}
+        {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
         {current === 'serve' && (
           <>
             <ServeScreen areaIds={areaIds} />
@@ -215,7 +215,7 @@ const viewsFor: Record<User['role'], View[]> = {
   PHUC_VU: ['floor', 'order', 'serve', 'payment', 'shift'],
   BEP: ['station', 'shift'],
   QUAY_BIA: ['station', 'returns', 'shift'],
-  THU_NGAN: ['payment', 'shift'],
+  THU_NGAN: ['payment', 'floor', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
   QUAN_CA: ['floor', 'serve', 'payment', 'returns', 'menu', 'accounts', 'params', 'audit', 'shift'],
 }
 const viewInfo: Record<View, { label: string; icon: IconName }> = {
