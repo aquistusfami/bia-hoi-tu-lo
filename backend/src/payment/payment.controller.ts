@@ -40,6 +40,26 @@ const recordSchema = z.discriminatedUnion('method', [
 
 const confirmSchema = z.object({ receivedAmount: money });
 
+// UC-E03: các hóa đơn Mở client đang xem kèm phiên bản (BR-E12).
+const invoiceRefs = z
+  .array(z.object({ id: z.number().int().positive(), version: z.number().int().min(0) }))
+  .min(1);
+const splitSchema = z.object({
+  invoices: invoiceRefs,
+  parts: z
+    .array(
+      z.array(
+        z.object({
+          orderLineId: z.number().int().positive(),
+          quantity: z.number().int().min(0),
+        }),
+      ),
+    )
+    .min(2, 'Tách thành ít nhất 2 hóa đơn')
+    .max(20),
+});
+const mergeSchema = z.object({ invoices: invoiceRefs });
+
 // Thanh toán (UC-E02) và tạm tính (UC-E01); mục 6.2 nhom-eh-phan-tich-thiet-ke.md. Kiểm quyền ở backend (BR-G01).
 @Controller()
 @UseFilters(BillingErrorFilter)
@@ -59,6 +79,32 @@ export class PaymentController {
     @Headers('user-agent') device?: string,
   ) {
     return this.invoices.openForSession(user, sessionId, device);
+  }
+
+  // UC-E03 tách theo món (BR-E07). Quyền "Tách hóa đơn, thu tiền" (BR-G01).
+  @Post('sessions/:sessionId/invoices/split')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'collect')
+  split(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Body({ schema: splitSchema }) body: z.infer<typeof splitSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.invoices.splitByItem(user, sessionId, body, device);
+  }
+
+  // UC-E03 A4: gộp lại.
+  @Post('sessions/:sessionId/invoices/merge')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'collect')
+  merge(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Body({ schema: mergeSchema }) body: z.infer<typeof mergeSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.invoices.mergeSplit(user, sessionId, body.invoices, device);
   }
 
   @Get('invoices/:id')
