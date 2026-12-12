@@ -140,7 +140,7 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | `POST /api/sessions/{sessionId}/invoice` | UC-E02 bước 1–2: lập hoặc mở hóa đơn | `collect`: thu ngân |
 | `GET /api/invoices/{id}` | Xem hóa đơn, còn phải trả | `collect` |
 | `POST /api/sessions/{sessionId}/invoices/split` `{invoices:[{id,version}], parts:[[{orderLineId,quantity}]]}` | UC-E03 tách theo món (BR-E07); 400 `INVALID_SPLIT_QUANTITY`, `LINE_NOT_DIVISIBLE`, `EMPTY_SPLIT_PART`…; 409 `INVOICE_HAS_PAYMENT` (A3), `INVOICE_CHANGED` (BR-E12) | `collect` |
-| `POST /api/sessions/{sessionId}/invoices/merge` `{invoices:[{id,version}]}` | UC-E03 A4: gộp lại một hóa đơn; 409 `NOT_SPLIT` | `collect` |
+| `POST /api/sessions/{sessionId}/invoices/merge` `{invoices:[{id,version}]}` | UC-E03 A4: gộp lại một hóa đơn; 409 `NOT_SPLIT`, `INVOICE_HAS_PAYMENT` (A3: hóa đơn tách khác đã thu), `INVOICE_CHANGED` (BR-E12) | `collect` |
 | `POST /api/invoices/{id}/payments` | UC-E02 bước 3–9, A1.1, A2, A4 | `collect` |
 | `POST /api/payments/{id}/confirm` | UC-E02 A1.3: đã nhận tiền chuyển khoản | `collect` |
 | `POST /api/payments/{id}/fail` | UC-E02 A1.4: khách đổi phương thức | `collect` |

@@ -276,7 +276,12 @@ export class InvoiceService {
     return this.prisma.$transaction(async (tx) => {
       const ctx = await this.splittable(sessionId, invoices, tx);
       if (ctx.open.length < 2)
-        throw conflict('NOT_SPLIT', 'Hóa đơn chưa tách, không có gì để gộp');
+        throw ctx.all.length > ctx.open.length
+          ? conflict(
+              'INVOICE_HAS_PAYMENT',
+              'Các hóa đơn tách khác đã thu tiền, không gộp được; thu tiếp hóa đơn còn lại (A3)',
+            )
+          : conflict('NOT_SPLIT', 'Hóa đơn chưa tách, không có gì để gộp');
       await this.saveSplit(user, ctx, [ctx.pool], 'NONE', 'INVOICE_MERGED', tx, device);
       return this.sessionInvoices(sessionId, ctx.snap, ctx.priced, tx);
     });
@@ -475,6 +480,13 @@ export class InvoiceService {
           `Hóa đơn ${inv.code} có giảm giá; bỏ giảm giá rồi tách, sau đó giảm giá trên từng hóa đơn`,
         );
     }
+    // A3: client gửi kèm hóa đơn đã thu (một phần hoặc đủ) thì báo rõ lý do, không lẫn với BR-E12.
+    const billed = all.find((i) => i.status !== 'OPEN' && seen.some((s) => s.id === i.id));
+    if (billed)
+      throw conflict(
+        'INVOICE_HAS_PAYMENT',
+        `Hóa đơn ${billed.code} đã thu tiền, không tách hay gộp được; chỉ tách, gộp các hóa đơn còn Mở (A3)`,
+      );
     const versions = new Map(seen.map((i) => [i.id, i.version]));
     const changed = () =>
       conflict('INVOICE_CHANGED', 'Hóa đơn vừa được cập nhật, tải lại rồi thao tác lại');

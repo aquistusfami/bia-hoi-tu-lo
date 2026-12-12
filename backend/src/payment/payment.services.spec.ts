@@ -653,6 +653,18 @@ describe('InvoiceService.splitByItem, mergeSplit (UC-E03, BR-E07)', () => {
     expect(db.invoices).toHaveLength(1);
   });
 
+  it('A3: gộp kèm hóa đơn đã thu thì 409 INVOICE_HAS_PAYMENT, không phải INVOICE_CHANGED', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const r = await invoices.splitByItem(cashier, SESSION, { invoices: refs(opened.invoices), parts: fiveBeers });
+    await payments.record(cashier, 2, cash(r.invoices[1].version, 100_000)); // HĐ2 đã thu đủ
+    const now = await invoices.openForSession(cashier, SESSION);
+    // giao diện chỉ gửi hóa đơn còn Mở; gọi API kèm cả hóa đơn đã thu cũng báo cùng mã
+    await rejects(invoices.mergeSplit(cashier, SESSION, refs(now.invoices)), ConflictException, 'INVOICE_HAS_PAYMENT');
+    await rejects(invoices.mergeSplit(cashier, SESSION, refs(r.invoices)), ConflictException, 'INVOICE_HAS_PAYMENT');
+    expect(db.invoices).toHaveLength(2);
+  });
+
   it('giao dịch thất bại không chặn tách; hóa đơn có giao dịch đó được giữ lại khi gộp', async () => {
     const { db, invoices, payments } = setup();
     const opened = await invoices.openForSession(cashier, SESSION);
