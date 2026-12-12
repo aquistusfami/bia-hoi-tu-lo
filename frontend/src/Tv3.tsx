@@ -55,10 +55,9 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
         api<OpenSession[]>('/sessions/open'),
         api<MenuItem[]>('/menu'),
       ])
-      // Phiên đã thanh toán không gọi thêm được (BR-B01); bỏ phiên đã chọn nếu nó không còn mở.
-      const orderable = open.filter((s) => s.status !== 'PAID')
-      setSessions(orderable)
-      setSessionId((cur) => (orderable.some((s) => String(s.id) === cur) ? cur : ''))
+      setSessions(open)
+      // Phiên đã đóng không còn trong /sessions/open thì bỏ chọn. Phiên Đã thanh toán vẫn gọi thêm được (BR-B01).
+      setSessionId((cur) => (open.some((s) => String(s.id) === cur) ? cur : ''))
       setMenu(items)
     } catch (err) {
       setError((err as Error).message)

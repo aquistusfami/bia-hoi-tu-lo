@@ -117,7 +117,7 @@ export function FloorPlan({ onChange, onOrder }: { onChange: () => void; onOrder
             {area.tables.map((t) => {
               const info = t.status === 'OCCUPIED' ? infoOf(t.code) : undefined
               const mine = t.status === 'OCCUPIED' ? mineOf(t.id) : undefined
-              const canOrder = !!onOrder && !!mine && mine.status !== 'PAID'
+              const canOrder = !!onOrder && !!mine // BR-B01: phiên Đã thanh toán, khách chưa rời vẫn gọi thêm được
               const waiting = t.status === 'OCCUPIED' ? readyAt(t.code) : 0
               return (
                 <button
