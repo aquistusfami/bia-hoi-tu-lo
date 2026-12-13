@@ -30,9 +30,9 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Khách đến trực tiếp khi còn bàn | Bắt buộc | TV2 |  |  |  |  |  |
 | 2 | Khách đến khi hết bàn | Bắt buộc | TV2 |  |  |  |  |  |
-| 3 | Đoàn 30 người đặt nhiều bàn | Nên có | TV2 |  |  |  |  |  |
-| 4 | Khách đặt bàn đến muộn hoặc không đến | Nên có | TV2 |  |  |  |  |  |
-| 5 | Khách thay đổi số người | Nên có | TV2 |  |  |  |  |  |
+| 3 | Đoàn 30 người đặt nhiều bàn | Nên có | TV2 | | 13/12/2026 | MÃ_COMMIT | Chưa làm | Module đặt bàn chưa cài đặt (reservation.module.ts rỗng); chỉ có đặc tả UC-A01–A03 |
+| 4 | Khách đặt bàn đến muộn hoặc không đến | Nên có | TV2 | | 13/12/2026 | MÃ_COMMIT | Chưa làm | Như kịch bản 3 (BR-A07) |
+| 5 | Khách thay đổi số người | Nên có | TV2 | | 13/12/2026 | MÃ_COMMIT | Chưa làm | Chưa có đặt bàn và thêm bàn vào phiên đang mở; mở phiên nhiều bàn (UC-A04 A3) đã có |
 | 6 | Hai nhân viên cùng gọi món cho một bàn | Bắt buộc | TV3 |  |  |  |  |  |
 | 7 | Một món chỉ phục vụ được một phần | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Đạt | Ngô chiên 3: làm 1, phục vụ 1; `POST /order-lines/{id}/cancel-requests` 2 phần "Hết món" → bếp `POST /cancel-requests/{id}/station-response` dừng 2 → Đã phục vụ 1, đã hủy 2; tạm tính chỉ tính 1 phần (BR-C01, BR-C03, BR-E03) |
 | 8 | Khách gọi thêm bia nhiều lần | Bắt buộc | TV3 |  |  |  |  |  |
@@ -42,9 +42,9 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 12 | Khách trả lại bia chưa mở | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `return-request.service.spec.ts`, `billing-calculator.spec.ts` V4, V5 (BR-C08, BR-E03, BR-E04) |
 | 13 | Khách quét QR xem món; QR phiên đã đóng | Nên có | TV3 |  |  |  |  |  |
 | 14 | Khách chuyển bàn khi món đang chế biến | Bắt buộc | TV2 |  |  |  |  |  |
-| 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 |  |  |  |  |  |
-| 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 |  |  |  |  |  |
-| 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả |  |  |  |  |
+| 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 | | 13/12/2026 | MÃ_COMMIT | Chưa làm | Ghép thêm bàn vào phiên đang mở chưa cài đặt; mở phiên trên nhiều bàn một lúc đã có (POST /api/sessions) |
+| 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 | | 13/12/2026 | MÃ_COMMIT | Chưa làm | Gộp phiên chưa cài đặt (BR-D04–D06) |
+| 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả | 13/12/2026 | MÃ_COMMIT | Chỉ đặc tả | Đặc tả tách phiên trong nhom-adf.md (BR-D07, BR-D08), không cài đặt |
 | 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Không đạt | Màn thanh toán chưa gắn kiểm đồ, tạm tính lập được khi còn đồ trả chờ (BR-E02); đã sửa ở #94 (đã merge), chờ chạy lại |
 | 19 | Một khách thanh toán trước rồi rời bàn | Nên có | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts` A3: thu một phần, phiên không đóng (BR-E08); tách hóa đơn theo món chờ #95 |
 | 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 |  | 12/12/2026 | 06d4af3 | Chưa làm | Tách theo món trong #95 (chờ merge); chia đều chưa làm (#34) |
