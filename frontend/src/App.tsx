@@ -115,10 +115,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
   const [ending, setEnding] = useState(false)
   const [ended, setEnded] = useState<number | null>(null)
-  const [view, setView] = useState<'home' | 'payment' | 'accounts' | 'params' | 'audit'>('home')
+  const [view, setView] = useState<View>('floor')
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
+  const [orderSession, setOrderSession] = useState<number | undefined>()
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
@@ -133,7 +134,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
     return () => realtimeClient.disconnect()
   }, [user.id])
 
-  const logout = <button onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
+  const logout = <button className="secondary" onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
   if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p><PinApproval shiftId={ended} />{logout}</div>
   if (loadError)
     return (
@@ -148,43 +149,116 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   // UC-F02 A3: thu ngân kết thúc ca bằng chốt ca (UC-F03).
   if (ending && user.role === 'THU_NGAN') return <CashClosing onDone={done} onCancel={() => setEnding(false)} />
   if (ending) return <EndShift onDone={done} onCancel={() => setEnding(false)} />
+  const views = viewsFor[user.role]
+  const current = views.includes(view) ? view : views[0]
+  const areaIds = shift.areas.map((a) => a.areaId)
   return (
-    <div className="card wide">
-      <h1>{roleName[user.role]}</h1>
-      <p>Xin chào {user.fullName}. Ca bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}. ({wsStatusLabel[wsStatus]})</p>
-      {user.role === 'QUAN_CA' && (
-        <nav className="row">
-          {(['home', 'payment', 'accounts', 'params', 'audit'] as const).map((v) => (
-            <button key={v} className={view === v ? '' : 'secondary'} onClick={() => setView(v)}>
-              {{ home: 'Ca', payment: 'Thanh toán', accounts: 'Tài khoản', params: 'Tham số', audit: 'Nhật ký' }[v]}
-            </button>
-          ))}
-        </nav>
-      )}
-      {view === 'accounts' && <Accounts />}
-      {view === 'params' && <Params />}
-      {view === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
-      {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <ServeScreen areaIds={shift.areas.map((a) => a.areaId)} />}
-      {view === 'home' && (user.role === 'PHUC_VU' || user.role === 'QUAN_CA') && <FloorPlan onChange={() => setFloorRev((n) => n + 1)} />}
-      {view === 'home' && user.role === 'PHUC_VU' && (
-        <>
-          <WaiterOrder key={floorRev} />
-          <ReadyLines />
-        </>
-      )}
-      {view === 'home' && user.role === 'THU_NGAN' && <CashierCancel />}
-      {view === 'home' && user.role === 'BEP' && <StationTickets station="KITCHEN" />}
-      {view === 'home' && user.role === 'BEP' && <StationCancelPanel station="KITCHEN" />}
-      {view === 'home' && user.role === 'QUAY_BIA' && <StationTickets station="BAR" />}
-      {view === 'home' && user.role === 'QUAY_BIA' && <StationCancelPanel station="BAR" />}
-      {view === 'home' && (user.role === 'QUAY_BIA' || user.role === 'QUAN_CA') && <ReturnConfirmPanel />}
-      {view === 'home' && user.role === 'QUAN_CA' && <MenuAdmin />}
-      {view === 'home' && <PendingHandovers user={user} />}
-      {view === 'home' && user.role === 'QUAN_CA' && <ApproveShifts />}
-      {(view === 'payment' || user.role === 'THU_NGAN' || user.role === 'PHUC_VU') && <PaymentPage canCollect={user.role !== 'PHUC_VU'} />}
-      <button className="secondary" onClick={() => setEnding(true)}>{user.role === 'THU_NGAN' ? 'Chốt ca' : 'Kết thúc ca'}</button>
-      {logout}
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <b>Bia hơi Tự Lo</b>
+          <span>{roleName[user.role]} · {user.fullName}</span>
+        </div>
+        <span className={`conn ${wsStatus}`} title={`Ca bắt đầu lúc ${new Date(shift.startedAt).toLocaleTimeString('vi-VN')}`}>
+          <span className="dot" aria-hidden="true" />{wsStatusLabel[wsStatus]}
+        </span>
+      </header>
+      <nav className="appnav" aria-label="Chức năng">
+        {views.map((v) => (
+          <button key={v} type="button" aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}>
+            <Icon name={viewInfo[v].icon} />
+            {viewInfo[v].label}
+          </button>
+        ))}
+      </nav>
+      <div className="workspace">
+        {current === 'floor' && (
+          <FloorPlan
+            onChange={() => setFloorRev((n) => n + 1)}
+            onOpenSession={(id) => { setOrderSession(id); setView(views.includes('order') ? 'order' : 'payment') }}
+          />
+        )}
+        {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
+        {current === 'serve' && (
+          <>
+            <ServeScreen areaIds={areaIds} />
+            {user.role === 'PHUC_VU' && <ReadyLines />}
+          </>
+        )}
+        {current === 'station' && (
+          <>
+            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
+            <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
+          </>
+        )}
+        {current === 'returns' && <ReturnConfirmPanel />}
+        {current === 'payment' && <PaymentPage key={orderSession} canCollect={user.role !== 'PHUC_VU'} initialSessionId={views.includes('order') ? undefined : orderSession} />}
+        {current === 'payment' && user.role === 'THU_NGAN' && <CashierCancel />}
+        {current === 'menu' && <MenuAdmin />}
+        {current === 'accounts' && <Accounts />}
+        {current === 'params' && <Params />}
+        {current === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
+        {current === 'shift' && (
+          <>
+            <section>
+              <h2>Ca làm việc</h2>
+              <p className="muted">Bắt đầu lúc {new Date(shift.startedAt).toLocaleTimeString('vi-VN')}.</p>
+              <div className="row">
+                <button onClick={() => setEnding(true)}>{user.role === 'THU_NGAN' ? 'Chốt ca' : 'Kết thúc ca'}</button>
+                {logout}
+              </div>
+            </section>
+            <PendingHandovers user={user} />
+            {user.role === 'QUAN_CA' && <ApproveShifts />}
+          </>
+        )}
+      </div>
     </div>
+  )
+}
+
+type View = 'floor' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'accounts' | 'params' | 'audit' | 'shift'
+const viewsFor: Record<User['role'], View[]> = {
+  PHUC_VU: ['floor', 'order', 'serve', 'payment', 'shift'],
+  BEP: ['station', 'shift'],
+  QUAY_BIA: ['station', 'returns', 'shift'],
+  THU_NGAN: ['payment', 'floor', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
+  QUAN_CA: ['floor', 'serve', 'payment', 'returns', 'menu', 'accounts', 'params', 'audit', 'shift'],
+}
+const viewInfo: Record<View, { label: string; icon: IconName }> = {
+  floor: { label: 'Sơ đồ bàn', icon: 'grid' },
+  order: { label: 'Gọi món', icon: 'note' },
+  serve: { label: 'Mang món', icon: 'bell' },
+  station: { label: 'Phiếu', icon: 'fire' },
+  returns: { label: 'Trả đồ', icon: 'undo' },
+  payment: { label: 'Thanh toán', icon: 'cash' },
+  menu: { label: 'Thực đơn', icon: 'list' },
+  accounts: { label: 'Tài khoản', icon: 'users' },
+  params: { label: 'Tham số', icon: 'sliders' },
+  audit: { label: 'Nhật ký', icon: 'clock' },
+  shift: { label: 'Ca', icon: 'user' },
+}
+
+// Bộ biểu tượng nét 2px, vẽ tay cho đủ các mục điều hướng.
+type IconName = 'grid' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'users' | 'sliders' | 'clock' | 'user'
+const iconPaths: Record<IconName, string> = {
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  fire: 'M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 2s-.5-4 1-7z',
+  undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  cash: 'M3 6h18v12H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 9.5v5M18 9.5v5',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3',
+  sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
+  user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',
+}
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={iconPaths[name]} />
+    </svg>
   )
 }
 
