@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
-import { useRealtimeEvent } from './realtime'
+import { useRealtimeEvent, useRealtimeRooms } from './realtime'
 
 // UC-C02 Đổi, hủy món, xử lý sự cố món (NV10, NV11). Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.2.
 // API: backend/src/session/cancel-request.controller.ts. Backend kiểm lại mọi số lượng và quyền (BR-G01).
@@ -70,7 +70,7 @@ function SupervisorFields({ supervisors }: { supervisors: Supervisor[] }) {
 }
 
 /** CancelItemForm: hủy phần chưa phục vụ, hoặc miễn tiền phần đã phục vụ (cần PIN quản ca). */
-function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClose }: {
+export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClose }: {
   line: Line
   waive: boolean
   supervisors: Supervisor[]
@@ -84,6 +84,9 @@ function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClose }: {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
+    // UC-G04: PIN dùng một lần. Xóa ngay khi đã lấy, kể cả khi gửi thất bại, để lần gửi sau phải nhập lại.
+    const pin = e.currentTarget.elements.namedItem('pin')
+    if (pin instanceof HTMLInputElement) pin.value = ''
     const note = String(f.get('note') ?? '').trim()
     onSubmit({
       quantity: Number(f.get('quantity')),
@@ -258,6 +261,43 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
         )
       })}
       {notice && <p className="notice" role="status">{notice}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+/** Phiên của GET /checkout/sessions (màn thu ngân, PaymentPage của TV4). */
+interface CheckoutSession { id: number; tables: string[] }
+
+/**
+ * Thu ngân gửi yêu cầu hủy (ServiceLinePolicy.cancel: phục vụ, thu ngân). Thu ngân không có quyền phục vụ món
+ * nên không mở ServePanel; chọn phiên từ danh sách của màn thu ngân rồi mở CancelPanel.
+ */
+export function CashierCancel() {
+  const [sessions, setSessions] = useState<CheckoutSession[]>([])
+  const [selected, setSelected] = useState<number | null>(null)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    api<CheckoutSession[]>('/checkout/sessions')
+      .then((r) => { setSessions(r); setError('') })
+      .catch((e: Error) => setError(e.message))
+  }, [])
+  useEffect(() => { load() }, [load])
+  useRealtimeRooms(selected ? [`session:${selected}`] : [])
+  useRealtimeEvent('reconnected', load)
+
+  return (
+    <section aria-label="Hủy món tại quầy thu ngân">
+      <h2>Hủy món, miễn tiền</h2>
+      <div className="row">
+        <select aria-label="Chọn bàn để hủy món" value={selected ?? ''} onFocus={load}
+          onChange={(e) => setSelected(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Chọn bàn</option>
+          {sessions.map((s) => <option key={s.id} value={s.id}>Bàn {s.tables.join(', ')}</option>)}
+        </select>
+      </div>
+      {selected !== null && <CancelPanel key={selected} sessionId={selected} />}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
