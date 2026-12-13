@@ -25,6 +25,13 @@ export interface AreaState {
 export class ShiftRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  cashClosingPeriod(id: number) {
+    return this.prisma.shift.findFirst({
+      where: { id, cashClosing: { isNot: null } },
+      select: { startedAt: true, endedAt: true },
+    });
+  }
+
   findOpenByStaff(staffId: number, db: DbTx = this.prisma) {
     return db.shift.findFirst({ where: { staffId, status: 'OPEN' }, include: { areas: true } });
   }

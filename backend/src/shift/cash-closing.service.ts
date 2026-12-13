@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { ClockService } from '../common/clock.service.js';
@@ -8,7 +8,6 @@ import { PaymentService } from '../payment/payment.service.js';
 import { ShiftRepository } from './shift.repository.js';
 
 // UC-F03 Chốt ca thu ngân, đối soát tiền (NV30). Duyệt / từ chối dùng chung HandoverService.approve/reject.
-// shortcut: báo cáo chưa có hủy món, miễn tiền (BR-F08) vì module session chưa ghi; khi nhóm C cài thì đọc nhật ký mã CANCEL_CONFIRMED, CANCEL_APPROVED, ITEM_WAIVED trong khoảng thời gian ca (đặc tả nhóm C mục 5.4).
 @Injectable()
 export class CashClosingService {
   constructor(
@@ -30,7 +29,8 @@ export class CashClosingService {
     const shift = await this.shifts.findOpenByStaff(user.id, tx);
     if (!shift) throw new ForbiddenException('Bạn chưa nhận ca'); // BR-F01
     const ledger = await this.payments.getShiftLedger(shift.id, tx);
-    return { shiftId: shift.id, ...ledger, diffThreshold: await this.threshold() };
+    const itemAdjustments = await this.audit.itemAdjustments(shift.startedAt, this.clock.now(), tx);
+    return { shiftId: shift.id, itemAdjustments, ...ledger, diffThreshold: await this.threshold() };
   }
 
   // Bước 4–6: nhập tiền mặt thực đếm, tính chênh lệch = thực đếm − sổ sách (BR-F06), lưu, ca sang Đã bàn giao chờ duyệt.
@@ -68,7 +68,10 @@ export class CashClosingService {
 
   // Quản ca xem bản chốt kèm sổ thu khi duyệt (bước 7).
   async detail(shiftId: number) {
+    const shift = await this.shifts.cashClosingPeriod(shiftId);
+    if (!shift?.endedAt) throw new NotFoundException('Không tìm thấy bản chốt ca');
+    const itemAdjustments = await this.audit.itemAdjustments(shift.startedAt, shift.endedAt);
     const ledger = await this.payments.getShiftLedger(shiftId);
-    return { ...ledger, diffThreshold: await this.threshold() };
+    return { itemAdjustments, ...ledger, diffThreshold: await this.threshold() };
   }
 }

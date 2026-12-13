@@ -211,6 +211,7 @@ export function PinApproval({ shiftId }: { shiftId: number }) {
 }
 
 interface Ledger {
+  itemAdjustments: { id: string; at: string; action: string; target: string | null; quantity: number | null; reason: string | null }[]
   byMethod: { CASH: number; BANK_TRANSFER: number; CARD: number }
   pendingTransfers: { paymentId: number; invoiceCode: string; amount: number }[]
   excess: { paymentId: number; invoiceCode: string; amount: number; status: string; refundRef: string | null }[]
@@ -228,6 +229,13 @@ function LedgerView({ l }: { l: Ledger }) {
       <li>Thẻ: {vnd(l.byMethod.CARD)}</li>
       {l.pendingTransfers.map((p) => <li key={`t${p.paymentId}`}><strong>Chuyển khoản chờ xác nhận</strong>: {p.invoiceCode}, {vnd(p.amount)}</li>)}
       {l.excess.map((p) => <li key={`e${p.paymentId}`}>Chuyển khoản dư {vnd(p.amount)} ({p.invoiceCode}): {p.status === 'REFUNDED' ? `đã hoàn, mã ${p.refundRef ?? ''}` : 'chờ hoàn'}</li>)}
+      {l.itemAdjustments?.map((a) => (
+        <li key={`adjustment-${a.id}`}>
+          {new Date(a.at).toLocaleTimeString('vi-VN')} · {a.action === 'ITEM_WAIVED' ? 'Miễn tiền' : 'Hủy món'}
+          {' · Dòng món #'}{a.target?.split(':')[1] ?? '?'}
+          {a.quantity !== null && ` × ${a.quantity}`}{a.reason && ` (${a.reason})`}
+        </li>
+      ))}
       {l.discounts.map((d) => <li key={d.invoiceCode}>Giảm giá {d.invoiceCode}: {vnd(d.amount)}{d.reason && ` (${d.reason})`}</li>)}
     </ul>
   )
