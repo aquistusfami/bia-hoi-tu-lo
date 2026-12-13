@@ -13,23 +13,39 @@ control ":PaymentService" as PS
 participant "<<subsystem>>\nCa và đối soát\n:CurrentShift" as SH
 participant "<<subsystem>>\nPhiên và order\n:SessionBilling" as SB
 participant "<<subsystem>>\nNhật ký\n:AuditService" as AU
-entity ":Invoice, :Payment" as DB
+entity ":Invoice" as INV
+entity ":Payment" as PAY
 
 TN -> C : ghi khoản thu(hóa đơn, tiền khách đưa, version)
+activate C
 C -> PS : record(user, invoiceId, input)
 activate PS
 PS -> SH : require(staffId, tx)
+activate SH
 SH --> PS : ca đang mở (BR-F01)
-PS -> DB : claimVersion(hóa đơn, version) (BR-E12)
+deactivate SH
+PS -> INV : claimVersion(version) (BR-E12)
+activate INV
+INV --> PS : hóa đơn
+deactivate INV
 PS -> SB : getForBilling(sessionId, tx)
+activate SB
 SB --> PS : ảnh chụp phiên, lineVersion (BR-E05)
-PS -> DB : lưu Payment, tiền thừa (BR-E09)
+deactivate SB
+PS -> PAY ** : create(số tiền, tiền thừa) (BR-E09)
 alt hóa đơn đủ và mọi hóa đơn của phiên đã thu đủ
   PS -> SB : markPaid(sessionId, tx)
+  activate SB
+  SB --> PS
+  deactivate SB
   note right of SB : phiên sang Đã thanh toán,\nbàn vẫn Có khách (BR-E14)
 end
 PS -> AU : record(PAYMENT_RECORDED, tx)
+activate AU
+AU --> PS
+deactivate AU
 PS --> C : giao dịch, hóa đơn, tiền thừa
 deactivate PS
 C --> TN : kết quả thu tiền
+deactivate C
 @enduml
