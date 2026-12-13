@@ -1,49 +1,39 @@
-@startuml
-' UC-A04 luồng chính, mức thiết kế. Tên route, phương thức là DỰ KIẾN: đối chiếu với code trong PR #76-#80 trước khi nộp.
+@startuml seq_design_a04
+' UC-A04 luồng chính (khách vãng lai), mức thiết kế. Phân tích: seq_analysis_a04.puml. Đối chiếu code trên main.
 !include ../mau-dang-nhap/style.iuml
-actor ":Phục vụ" as PV
-boundary ":FloorPage" as F
-control ":SessionController" as C
-control ":SessionService" as SS
+actor ":Phục vụ" as NV
+boundary ":FloorPlanPage" as F
+control ":TableController" as TC
+control ":SessionLifecycleController" as C
+control ":SessionLifecycleService" as S
+participant ":TableService" as TS <<catalog>>
 participant ":CurrentShift" as SH <<common>>
-participant ":TableRepository" as TR <<catalog>>
-participant ":ReservationService" as RS <<reservation>>
-participant ":SessionRepository" as SR
-participant ":AuditService" as AU <<audit>>
-participant ":RealtimeGateway" as RT <<common>>
+participant ":SessionLifecycleRepository" as R
 
-== Xem sơ đồ bàn (bước 1-3) ==
-PV -> F : 1: chọn "Đón khách", nhập số khách
-F -> C : 2: GET /api/floor-plan
-C -> SS : 3: getFloorMap(user, guestCount)
-SS -> TR : 4: findAllWithStatus()
-SS -> RS : 5: findHeldTables(now, now + P04)
-RS --> SS : tableIds bị giữ (BR-A04)
-SS --> C : FloorMap(bàn, trạng thái, bàn gợi ý)
-C --> F : 6: 200 FloorMap
+== Xem sơ đồ bàn (bước 1-6) ==
+NV -> F : 1: chọn "Đón khách"
+F -> TC : 2: GET /api/floor-plan
+TC -> TS : 3: floorPlan()
+TS --> TC : khu vực, bàn, trạng thái, sức chứa
+TC --> F : 4: 200 sơ đồ bàn
+F --> NV : 5: hiện bàn theo khu vực
 
-== Mở phiên (bước 4-8) ==
-PV -> F : 7: chọn bàn, xác nhận
-F -> C : 8: POST /api/sessions {guestCount, tableIds, reservationId?}
-C -> SS : 9: open(user, dto)
-SS -> SH : 10: require(staffId)
-note right of SH : chưa nhận ca → 403 (BR-F01)
+== Mở phiên (bước 7-16) ==
+NV -> F : 6: nhập số khách, chọn bàn, xác nhận
+F -> C : 7: POST /api/sessions {guestCount, tableIds}
+note right of C : Zod: guestCount nguyên ≥ 1, tableIds 1..20 phần tử\n@Can(SessionLifecyclePolicy, 'open'): phục vụ, thu ngân
+C -> S : 8: open(input, user)
 group tx = prisma.$transaction
-  SS -> TR : 11: lockByIds(tableIds, tx)
-  note right of TR : SELECT ... FOR UPDATE\ntất cả bàn phải status = AVAILABLE (BR-A10)\nkhông thì 409 TABLE_NOT_AVAILABLE
-  SS -> RS : 12: assertNotHeld(tableIds, now, reservationId?, tx)
-  note right of RS : bàn giữ cho lượt đặt khác từ P04 → 409 TABLE_HELD (BR-A04)\nkhách đã đặt: dùng đủ bàn giữ (BR-A09)
-  SS -> SR : 13: createSession(guestCount, staffId, qrToken, reservationId, tx)
-  SS -> SR : 14: attachTables(sessionId, tableIds, tx)
-  note right of SR : ràng buộc UNIQUE từng phần session_table_open_table_key\nbắt P2002 → 409 TABLE_TAKEN (BR-D09)
-  SS -> TR : 15: setStatus(tableIds, OCCUPIED, tx)
-  opt có reservationId
-    SS -> RS : 16: markCheckedIn(reservationId, tx)
-  end
-  SS -> AU : 17: record({action: "SESSION_OPENED", ...}, tx)
+  S -> SH : 9: require(user.id, tx)
+  note right of SH : chưa nhận ca → 403 (BR-F01)
+  S -> TS : 10: occupy(tableIds, tx)
+  note right of TS : khóa hàng, mọi bàn phải đang Trống,\nsang Có khách; không thì 409 (BR-A10)
+  S -> R : 11: create({guestCount, assignedStaffId, qrToken}, tableIds, tx)
+  note right of R : qrToken = randomBytes(24) base64url (BR-B12);\nphiên SERVING + SessionTable cho từng bàn;\nchỉ mục duy nhất từng phần chặn trùng (BR-D09)
 end
-SS -> RT : 18: broadcast("table.changed", tableIds)
-SS --> C : SessionView
-C --> F : 19: 201 SessionView
-F --> PV : 20: mở màn hình bàn để gọi món
+note over S : bắt lỗi chỉ mục duy nhất → 409\n"Bàn vừa được mở phiên bởi người khác" (A5)
+S --> C : 12: OpenedSession
+C --> F : 13: 201 phiên mới
+F --> NV : 14: mở màn hình bàn để gọi món
+note over S, R : Chưa cài trên main: kiểm bàn giữ cho lượt đặt (BR-A04),\nmở từ lượt đặt (A1, BR-A09). Chờ UC-A01 (#33).
 @enduml

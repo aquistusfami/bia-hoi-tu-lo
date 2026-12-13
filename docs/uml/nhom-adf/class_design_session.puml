@@ -1,0 +1,69 @@
+@startuml class_design_session
+' Biểu đồ lớp thiết kế nhóm A+D (UC-A04, UC-D01, UC-F04, UC-F05) theo code trên main.
+!include ../mau-dang-nhap/style.iuml
+class SessionLifecycleController <<control>> {
++ open(user, body)
+}
+class SessionTransferController <<control>> {
++ transfer(user, sessionId, body)
+}
+class SessionClosingController <<control>> {
++ close(user, sessionId, body)
++ cleaned(user, tableId)
+}
+class TableController <<control>> {
++ floorPlan()
+}
+class SessionLifecycleService {
++ open(input, user) : OpenedSession
+}
+class SessionTransferService {
++ transfer(sessionId, input, user, device) : TransferResult
+}
+class SessionClosingService {
++ close(sessionId, guestsLeft, user)
++ markTableCleaned(tableId, user)
+}
+class TableService {
++ floorPlan()
++ occupy(tableIds, tx) : string[]
++ release(tableIds, tx) : string[]
++ markCleaned(tableIds, tx) : string[]
+}
+class SessionLifecycleRepository {
++ create(data, tableIds, tx)
+}
+class SessionTransferRepository {
++ hasOpenTable(sessionId, tableId, tx)
++ moveTable(sessionId, from, to, at, tx)
+}
+class SessionClosingRepository {
++ lockById(sessionId, tx)
++ openTableIds(sessionId, tx)
++ close(sessionId, closedAt, tx)
+}
+class AuditService {
++ record(entry, tx)
+}
+class DomainEventBus {
++ publish(event, payload)
+}
+class DispatchService {
++ onTableChanged(evt)
+}
+SessionLifecycleController --> SessionLifecycleService
+SessionTransferController --> SessionTransferService
+SessionClosingController --> SessionClosingService
+TableController --> TableService
+SessionLifecycleService --> TableService
+SessionLifecycleService --> SessionLifecycleRepository
+SessionTransferService --> TableService
+SessionTransferService --> SessionTransferRepository
+SessionTransferService --> SessionClosingRepository
+SessionTransferService --> AuditService
+SessionTransferService --> DomainEventBus
+SessionClosingService --> TableService
+SessionClosingService --> SessionClosingRepository
+SessionClosingService --> AuditService
+DomainEventBus ..> DispatchService : session.table_changed
+@enduml

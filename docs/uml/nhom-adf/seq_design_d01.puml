@@ -1,45 +1,43 @@
-@startuml
-' UC-D01 luồng chính, mức thiết kế. Route, phương thức DỰ KIẾN: đối chiếu code PR trước khi nộp.
+@startuml seq_design_d01
+' UC-D01 luồng chính, mức thiết kế. Phân tích: seq_analysis_d01.puml. Đối chiếu code trên main.
 !include ../mau-dang-nhap/style.iuml
-actor ":Phục vụ" as PV
-boundary ":TransferDialog" as F
-control ":SessionController" as C
-control ":SessionService" as SS
+actor ":Phục vụ" as NV
+boundary ":TransferTableDialog" as F
+control ":SessionTransferController" as C
+control ":SessionTransferService" as S
 participant ":CurrentShift" as SH <<common>>
-participant ":TableRepository" as TR <<catalog>>
-participant ":ReservationService" as RS <<reservation>>
-participant ":SessionRepository" as SR
-participant ":OrderLineService" as OL
+participant ":SessionClosingRepository" as SC
+participant ":SessionTransferRepository" as ST
+participant ":TableService" as TS <<catalog>>
 participant ":AuditService" as AU <<audit>>
-participant ":RealtimeGateway" as RT <<common>>
+participant ":DomainEventBus" as EB <<common>>
+participant ":DispatchService" as D <<dispatch>>
+participant ":RealtimeGateway" as G <<common>>
 
-PV -> F : 1: chọn bàn Có khách → "Chuyển bàn"
-F -> C : 2: GET /api/sessions/{id}/transfer-targets
-C -> SS : 3: listTransferTargets(user, sessionId)
-SS -> TR : 4: findAvailable(minCapacity = guestCount)
-SS -> RS : 5: findHeldTables(now, now + P04)
-SS --> C : bàn đích hợp lệ (BR-D01)
-C --> F : 6: 200 danh sách bàn
-PV -> F : 7: chọn bàn đích, lý do, xác nhận
-F -> C : 8: POST /api/sessions/{id}/transfer-table {fromTableId, toTableId, reason}
-C -> SS : 9: transferTable(user, dto)
-SS -> SH : 10: require(staffId)
+NV -> F : 1: chọn bàn Có khách → "Chuyển bàn"; chọn bàn đích, lý do
+F -> C : 2: POST /api/sessions/{id}/transfer-table\n{fromTableId, toTableId, reason, note?}
+note right of C : @Can(SessionLifecyclePolicy, 'transfer'): phục vụ, thu ngân
+C -> S : 3: transfer(sessionId, input, user, device)
+note right of S : trước giao dịch: bàn đích ≠ bàn nguồn → 400;\nlý do OTHER mà không có ghi chú → 400 (BR-G05)
 group tx = prisma.$transaction
-  SS -> SR : 11: lockSession(sessionId, tx)
-  note right of SR : phiên Đã đóng hoặc bàn không thuộc phiên → 409 (A6)
-  SS -> TR : 12: lockByIds([toTableId], tx)
-  note right of TR : status ≠ AVAILABLE → 409 (A2, A4);\nbị giữ cho lượt đặt sắp tới → 409 TABLE_HELD (A3)
-  SS -> SR : 13: detachTable(sessionId, fromTableId, tx)
-  SS -> SR : 14: attachTable(sessionId, toTableId, tx)
-  note right of SR : giữ nguyên order, mã QR (BR-D02, BR-B12);\nUNIQUE từng phần chặn trùng (BR-D09)
-  SS -> TR : 15: setStatus(toTableId, OCCUPIED, tx)
-  SS -> TR : 16: setStatus(fromTableId, NEEDS_CLEANING, tx)
-  SS -> OL : 17: listUnservedLines(sessionId, tx)
-  SS -> AU : 18: record({action: "TABLE_TRANSFERRED", before, after, reason}, tx)
+  S -> SH : 4: require(user.id, tx)
+  S -> SC : 5: lockById(sessionId, tx)
+  note right of SC : không có → 404; phiên CLOSED → 409 (A6);\nPAID vẫn chuyển được (BR-D01)
+  S -> ST : 6: hasOpenTable(sessionId, fromTableId, tx)
+  note right of ST : bàn nguồn không thuộc phiên → 409 (A6)
+  S -> TS : 7: occupy([toTableId], tx)
+  note right of TS : bàn đích không Trống → 409 (A2, A3 khi có đặt bàn); sang Có khách
+  S -> TS : 8: release([fromTableId], tx)
+  note right of TS : bàn nguồn sang Chờ dọn (BR-D01)
+  S -> ST : 9: moveTable(sessionId, from, to, changedAt, tx)
+  note right of ST : giữ nguyên order và qrToken (BR-D02);\nchỉ mục duy nhất chặn trùng (BR-D09)
+  S -> AU : 10: record(SESSION_TABLE_TRANSFERRED, before, after, reason, tx)
 end
-SS -> RT : 19: notifyRole(KITCHEN/BAR, "session.moved", {sessionId, newTable, lines})
-SS -> RT : 20: broadcast("table.changed", [fromTableId, toTableId])
-SS --> C : SessionView
-C --> F : 21: 200 SessionView
-F --> PV : 22: cập nhật sơ đồ bàn
+note over S : bắt lỗi chỉ mục duy nhất → 409 (A4)
+S -> EB : 11: publish("session.table_changed", {sessionId, toTableCodes, changedAt})
+EB -> D : 12: onTableChanged(evt)
+D -> G : 13: notifyStation(KITCHEN / BAR, "ticket.table_changed", payload)
+S --> C : 14: TransferResult
+C --> F : 15: 200 {sessionId, toTableId, toTableCode}
+F --> NV : 16: cập nhật sơ đồ bàn
 @enduml
