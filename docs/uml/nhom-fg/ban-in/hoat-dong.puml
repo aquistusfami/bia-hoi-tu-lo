@@ -1,0 +1,104 @@
+@startuml activity-nhan-ca
+!include style.iuml
+skinparam defaultFontSize 26
+|Nhân viên|
+start
+:Chọn nhận ca;
+|Hệ thống|
+if (Đã có ca mở?) then (có)
+  :Trở về ca hiện tại;
+  stop
+endif
+if (Đã có quản ca hoặc\nngười nhận là quản ca?) then (không)
+  :Báo thiếu quản ca;
+  stop
+endif
+if (Phục vụ hoặc quản ca?) then (có)
+  :Hiện trạng thái khu vực;
+  |Nhân viên|
+  :Chọn khu vực;
+  |Hệ thống|
+  if (Có thể tiếp nhận đủ\nkhu vực đã chọn?) then (không)
+    :Báo khu vực chưa thể nhận;
+    stop
+  endif
+endif
+:Hiện thông tin đầu ca;
+|Nhân viên|
+:Xác nhận nhận ca;
+|Hệ thống|
+:Tạo ca, gắn khu vực và xác nhận\nbiên bản chờ nhận (nếu có);
+:Chuyển phụ trách phiên mở,\nghi nhật ký;
+stop
+@enduml
+
+@startuml activity-ban-giao
+!include style.iuml
+skinparam defaultFontSize 26
+|Nhân viên|
+start
+:Chọn kết thúc ca;
+|Hệ thống|
+if (Là thu ngân?) then (có)
+  :Chốt ca thu ngân;
+  stop
+endif
+repeat
+  |Hệ thống|
+  :Tổng hợp việc dở;
+  |Nhân viên|
+  if (Hủy thao tác?) then (có)
+    |Hệ thống|
+    :Giữ ca đang mở;
+    stop
+  endif
+  if (Còn việc dở?) then (có)
+    :Chọn người nhận;
+  endif
+  :Gửi bàn giao;
+  |Hệ thống|
+  :Đọc lại dữ liệu và kiểm tra người nhận;
+repeat while (Cần xem hoặc chọn lại?) is (có) not (không)
+if (Còn việc dở?) then (có)
+  :Lưu biên bản;
+endif
+:Ghi giờ kết thúc và chuyển ca\nsang Đã bàn giao;
+if (Có biên bản?) then (có)
+  |Người nhận|
+  :Xác nhận tiếp nhận\n(kể cả quản ca nhận thay);
+  |Hệ thống|
+  :Chuyển phụ trách phiên;
+endif
+|Quản ca|
+while (Cần bổ sung biên bản?) is (có)
+  :Ghi lý do từ chối;
+  |Nhân viên|
+  :Gửi phần bổ sung;
+  |Hệ thống|
+  :Lưu riêng phần bổ sung;
+  |Quản ca|
+endwhile (không)
+:Duyệt kết thúc ca;
+|Hệ thống|
+:Chốt ca, ghi nhật ký;
+stop
+@enduml
+
+@startuml state-shift
+!include style.iuml
+skinparam defaultFontSize 26
+state "Mở (OPEN)" as O
+state "Đã bàn giao (HANDED_OVER)" as H
+state "Đã chốt (CLOSED)" as C
+[*] --> O : Nhận ca / ghi giờ bắt đầu
+O : Hủy trước khi gửi → giữ nguyên ca
+O : Nhận thêm khu vực → tiếp quản phiên
+O --> H : Gửi bàn giao\nhoặc bản chốt tiền\n/ ghi giờ kết thúc
+H : Tiếp nhận bàn giao → ghi ca nhận và giờ nhận
+H : Từ chối bàn giao → ghi lý do, chờ bổ sung
+H : Bổ sung → giữ nguyên biên bản gốc
+H --> O : Từ chối chốt tiền\n[thu ngân chưa có ca mới]\n/ đếm lại tiền
+H --> C : Quản ca duyệt [không có biên bản\nhoặc biên bản đã có người nhận]\n/ lưu người duyệt và ghi nhật ký
+C : Dữ liệu bất biến
+C --> [*]
+@enduml

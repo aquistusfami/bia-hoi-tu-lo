@@ -4,6 +4,7 @@
 ' chống race condition giữa người nhận dự kiến và quản ca nhận thay (A4), và truyền tx xuyên tầng.
 ' Issue #17 (TV1). Phụ thuộc module theo docs/uml/kien-truc-goi.puml.
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 
 actor ":Nhân viên / Người nhận / Quản ca" as ACT
 boundary ":ShiftHandoverPage" as UI

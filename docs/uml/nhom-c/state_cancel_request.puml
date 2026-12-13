@@ -11,8 +11,11 @@ state "Chờ quản ca duyệt (AWAITING_APPROVAL)" as Awaiting
 state "Đã duyệt (APPROVED)" as Approved
 state "Không duyệt (DENIED)" as Denied
 
-[*] --> WaitStation : request() [phần chưa làm]\n/ báo bếp/quầy (cancel.requested)
-[*] --> Awaiting : request() [phần đã làm, chưa phục vụ]\n(A4, BR-C04)
+state Rut <<choice>>
+[*] --> Rut : request()
+Rut --> WaitStation : [phần chưa làm]\n/ báo bếp/quầy
+Rut --> Awaiting : [phần đã làm, chưa phục vụ]
+note bottom of Rut : A4, BR-C04; sự kiện cancel.requested
 WaitStation --> Accepted : bếp/quầy trả lời [stoppableQty = quantity]\n/ qtyCancelled += quantity (bước 5–6, A2)
 WaitStation --> WaitGuest : bếp/quầy trả lời [stoppableQty < quantity, chưa xong]\n/ qtyCancelled += stoppableQty (A3)
 WaitStation --> Awaiting : bếp/quầy báo vừa làm xong [finished]\n/ qtyCancelled += stoppableQty (A5)

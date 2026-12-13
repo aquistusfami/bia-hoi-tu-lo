@@ -17,62 +17,118 @@ participant ":ServiceLineRepository" as LR
 participant ":SessionRepository" as SR <<session>>
 participant ":AuditService" as AU <<audit>>
 participant ":DomainEventBus" as EB <<common>>
+participant ":RealtimeGateway" as G <<common>>
 
 == Duyệt hủy món đã làm (A3.2, A4, A5) ==
 QC -> F : 1: chọn tên quản ca, nhập PIN, "Duyệt" / "Không duyệt"
+activate F
 F -> C : 2: POST /api/cancel-requests/{id}/approval {supervisorId, pin, approved}
+activate C
 C -> S : 3: approve(user, id, input, device)
+activate S
 note right of S : yêu cầu chưa ở AWAITING_APPROVAL → 409 ngay, chưa kiểm PIN
 S -> CR : 4: verifySupervisorPin(supervisorId, pin, "cancel_request:{id}", device)
+activate CR
 CR --> S : AuthUser (quản ca)
+deactivate CR
 note right of CR : ngoài giao dịch để lần sai PIN vẫn được lưu;\nsai PIN → 401, khóa/không phải quản ca/chưa nhận ca → 403\n(UC-G04, BR-G03, P11)
 group tx = prisma.$transaction
   S -> OR : 5: findLineWithOrderForUpdate(orderLineId, tx)
+  activate OR
+  deactivate OR
   S -> RR : 6: findByIdForUpdate(id, tx)
+  activate RR
   note right of RR : khóa theo thứ tự dòng món → yêu cầu\nstatus ≠ AWAITING_APPROVAL → 409 CANCEL_STATE_CHANGED
-  S -> BG : 7: lockedLineIds([orderLineId], tx)
-  note right of BG : đã thu tiền dòng này → 409 LINE_BILLED (BR-E08)
+  deactivate RR
   alt approved
+    S -> BG : 7: lockedLineIds([orderLineId], tx)
+    activate BG
+    note right of BG : đã thu tiền dòng này → 409 LINE_BILLED (BR-E08)
+    deactivate BG
     S -> LQ : 8: applyCancel(line, quantity − (stoppableQty ?? 0))
+    activate LQ
     LQ --> S : {qtyCancelled, status}
+    deactivate LQ
     note right of LQ : qtyPrepared giữ nguyên: số bếp/quầy thực làm (BR-C01 bản chốt #55)\nmón đã được phục vụ trong lúc chờ duyệt → 409 CANCEL_QTY_CHANGED
     S -> LR : 9: updateCounts(lineId, line.version, {qtyCancelled, status}, tx)
+    activate LR
+    deactivate LR
     S -> SR : 10: bumpLineVersion(sessionId, tx) (BR-E05)
+    activate SR
+    deactivate SR
     S -> RR : 11: updateIfStatus(id, AWAITING_APPROVAL, {status: APPROVED, approvedById, resolvedAt}, tx)
+    activate RR
+    deactivate RR
     S -> AU : 12: record({action: "CANCEL_APPROVED", actorId: user.id,\napproverId, before, after, reason}, tx)
+    activate AU
+  deactivate AU
   else không duyệt
     S -> RR : 11': updateIfStatus(id, AWAITING_APPROVAL, {status: DENIED, approvedById, resolvedAt}, tx)
+    activate RR
+    deactivate RR
     S -> AU : 12': record({action: "CANCEL_DENIED", actorId: user.id, approverId, ...}, tx)
+    activate AU
     note right of AU : món tiếp tục làm, phục vụ và tính tiền
+  deactivate AU
   end
 end
 S -> EB : 13: publish("cancel.resolved", {cancelRequestId, status, ...});\nRealtimeGateway: "cancel.updated" (phòng phiên, trạm), "cancel.resolved" (người gửi)
+activate EB
 S --> C : 14: CancelRequestView
+deactivate EB
+deactivate S
 C --> F : 15: 200
-F --> NV : 16: hiện kết quả; đổi món thì thêm dòng mới ở order nháp\n(replacesId chưa làm: thuộc file của TV3, ghi trong báo cáo)
+deactivate C
+F --> NV : 16: hiện kết quả; đổi món thì gọi món mới (UC-B01)\nrồi liên kết với dòng cũ (BR-C05)
+deactivate F
 
 == Miễn tiền món lỗi hoặc mang nhầm đã dùng (A7, A8) ==
 NV -> F : 17: chọn dòng đã phục vụ, sự cố "lỗi chất lượng" / "phục vụ nhầm", số lượng
+activate F
+deactivate F
 QC -> F : 18: chọn tên, nhập PIN
+activate F
 F -> C : 19: POST /api/order-lines/{lineId}/waive\n{quantity, reason, supervisorId, pin, version}
+activate C
 C -> S : 20: waive(user, lineId, input, device)
+activate S
 S -> CR : 21: verifySupervisorPin(supervisorId, pin, "order_line:{lineId}", device)
+activate CR
 CR --> S : AuthUser (quản ca)
+deactivate CR
 group tx = prisma.$transaction
   S -> OR : 22: findLineWithOrderForUpdate(lineId, tx)
+  activate OR
   note right of OR : version khác → 409 LINE_CHANGED
+  deactivate OR
   S -> BG : 23: lockedLineIds([lineId], tx)
+  activate BG
+  deactivate BG
   S -> LQ : 24: applyWaive(line, quantity)
+  activate LQ
   LQ --> S : {qtyWaived}
+  deactivate LQ
   note right of LQ : quantity > qtyServed − qtyReturned − qtyWaived → 400\n(CHECK qty_returned + qty_waived ≤ qty_served, BR-E03)
   S -> LR : 25: updateCounts(lineId, version, {qtyWaived}, tx)
+  activate LR
+  deactivate LR
   S -> SR : 26: bumpLineVersion(sessionId, tx) (BR-E05)
+  activate SR
+  deactivate SR
   S -> AU : 27: record({action: "ITEM_WAIVED", actorId: user.id, approverId,\nbefore, after, reason}, tx)
+  activate AU
   note right of AU : ghi riêng người thực hiện và người duyệt (BR-G04, BR-G05)
+deactivate AU
 end
+S -> G : 27': emitToRoom("session:{id}", "line.waived", result);\nnotifyQr(qrToken, "line.status_changed", ...)
+activate G
 S --> C : 28: WaiveResult {lineId, sessionId, qtyWaived, version}
+deactivate G
+deactivate S
 C --> F : 29: 200
+deactivate C
 opt làm lại (A7) hoặc làm lại cho phiên đúng (A8)
-  F -> F : 30: mở order nháp, thêm dòng cùng món\n(POST /api/sessions/{id}/draft-lines, UC-B01; replacesId chưa làm, BR-C05)
+  F -> F : 30: gọi dòng cùng món (UC-B01) rồi liên kết\nPOST /api/order-lines/{lineId}/replaces (BR-C05)
 end
+deactivate F
 @enduml

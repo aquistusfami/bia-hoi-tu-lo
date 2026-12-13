@@ -94,9 +94,11 @@ function setup(
   };
   const line = opts.line === undefined ? lockedLine() : opts.line;
   const orders = {
+    findLineWithOrder: vi.fn().mockResolvedValue({ order: { sessionId: 1 } }),
     findLineWithOrderForUpdate: vi.fn().mockResolvedValue(line),
   };
   const sessions = {
+    findByIdForUpdate: vi.fn(),
     findById: vi.fn().mockResolvedValue({ id: 1 }),
     bumpLineVersion: vi.fn().mockResolvedValue(undefined),
   };

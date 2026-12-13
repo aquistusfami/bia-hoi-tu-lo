@@ -9,16 +9,34 @@ entity ":ServiceSession" as S
 entity ":OrderLine" as L
 boundary ":RealtimeGateway" as G
 NV -> F : 1: // mở phiên của bàn
+activate F
 F -> C : 2: // lấy dòng món chờ phục vụ(phiên)
+activate C
 C -> S : 3: // kiểm tra phiên đang phục vụ hoặc chờ thanh toán
+activate S
+deactivate S
 C -> S : 4: // liệt kê dòng món còn phần đã chuẩn bị chưa phục vụ
+activate S
 C --> F : 5: // danh sách dòng món, số đang chờ
+deactivate S
+deactivate C
 F --> NV : 6: // hiển thị danh sách
+deactivate F
 NV -> F : 7: // chọn dòng món, nhập số lượng, chọn "Đã phục vụ"
+activate F
 F -> C : 8: // ghi nhận phục vụ(dòng món, số lượng)
+activate C
 C -> L : 9: // kiểm tra số phục vụ không vượt số đã chuẩn bị (BR-C01)
+activate L
+deactivate L
 C -> L : 10: // cộng số đã phục vụ, đủ số còn hiệu lực thì sang Đã phục vụ (BR-C02)
+activate L
+deactivate L
 C -> G : 11: // phát cập nhật tới màn hình phục vụ, sơ đồ bàn, trang QR
+activate G
 C --> F : 12: // kết quả
+deactivate G
+deactivate C
 F --> NV : 13: // cập nhật danh sách
+deactivate F
 @enduml

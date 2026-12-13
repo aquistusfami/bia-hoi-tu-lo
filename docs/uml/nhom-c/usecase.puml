@@ -13,13 +13,13 @@ rectangle "Hệ thống phục vụ bàn nhà hàng bia hơi" {
   usecase "UC-G04\nPhê duyệt bằng\nPIN quản ca" as G04
   usecase "UC-C02\nĐổi, hủy món,\nxử lý sự cố món\n--\nĐiểm mở rộng:\nhủy món đã làm (BR-C04),\nmiễn tiền (BR-C10)" as C02
 }
-PV --> C01
-PV --> C02
-TN --> C02
-C02 <-- B
-C02 <-- QB
-C01 <-- QC
-C02 <-- QC
-G04 <-- QC
+PV -- C01
+PV -- C02
+TN -- C02
+C02 -- B
+C02 -- QB
+C01 -- QC
+C02 -- QC
+G04 -- QC
 C02 <.. G04 : <<extend>>
 @enduml

@@ -4,6 +4,7 @@
 ' Thống nhất cơ chế transaction tx, gọi mutation void trước save(shift, tx) và truyền object cho appendAddendum.
 ' Issue #17 (TV1). Phụ thuộc module theo docs/uml/kien-truc-goi.puml.
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 
 actor ":Quản ca / Nhân viên" as ACT
 boundary ":ShiftHandoverPage" as UI

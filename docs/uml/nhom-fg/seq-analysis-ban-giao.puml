@@ -2,6 +2,7 @@
 ' Biểu đồ tuần tự mức phân tích UC-F02 ★ Bàn giao, kết thúc ca (NV17).
 ' Issue #10 (TV1). Đặc tả: docs/dac-ta/nhom-fg.md.
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 
 actor ":Nhân viên" as NV
 actor ":Người nhận" as NN

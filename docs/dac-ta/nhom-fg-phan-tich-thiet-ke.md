@@ -2,7 +2,19 @@
 
 Người phụ trách: TV1 · Việc 6 (issue #10 – Phân tích) và Việc 7 (issue #17 – Thiết kế) · Theo mục 2–5 của [`04-mau-use-case-dang-nhap.md`](../04-mau-use-case-dang-nhap.md).
 
-Mục 1 (đặc tả use case nhóm F+G) nằm tại [`nhom-fg.md`](nhom-fg.md). Tài liệu này thực hiện đầy đủ **Phân tích** rồi **Thiết kế** cho use case chính **UC-F02 ★ Bàn giao, kết thúc ca (NV17)**; **UC-F01 (Nhận ca, nhận khu vực)** chỉ được bổ sung tại điểm nối nhận bàn giao (bước 8 UC-F01 và luồng A8 UC-F02). Phần mã nguồn và kiểm thử (mục 6 mẫu, issue #22) thực hiện sau khi chốt thiết kế và ERD.
+Mục 1 (đặc tả use case nhóm F+G) nằm tại [`nhom-fg.md`](nhom-fg.md). Tài liệu này thực hiện đầy đủ **Phân tích** rồi **Thiết kế** cho use case chính **UC-F02 ★ Bàn giao, kết thúc ca (NV17)**; **UC-F01 (Nhận ca, nhận khu vực)** chỉ được bổ sung tại điểm nối nhận bàn giao (bước 8 UC-F01 và luồng A8 UC-F02). Các phương án dự kiến ở dưới ghi lại giai đoạn thiết kế. Phần đối chiếu sau đây mô tả bản cài đặt ngày 13/12/2026.
+
+### Đối chiếu với mã nguồn và kiểm thử ngày 13/12
+
+| Nghiệp vụ | Cách thực hiện trong mã nguồn |
+| --- | --- |
+| Nhận ca | `ShiftService.receive` khóa khu vực, xác nhận đủ các biên bản và chuyển người phụ trách phiên trong cùng giao dịch. |
+| Gửi bàn giao | `HandoverService.preview` và `submit` dùng `SessionService.getOpenWorkForStaff` và `InvoiceService.getUnsettledForSessions`. Khi mã băm thay đổi, máy chủ trả 409 cùng bản xem trước mới. |
+| Nhận và duyệt | `ShiftRepository` quản lý cả ca và biên bản. Người nhận có thể nhận khi mở ca hoặc qua `HandoverService.confirm`. Quản ca gọi `approve` hoặc `reject`. Duyệt tại chỗ dùng `CredentialsService.verifySupervisorPin(supervisorId, pin, action, device?)`. |
+| Chốt ca thu ngân | `CashClosingService.preview` và `detail` kết hợp `PaymentService.getShiftLedger` theo mã ca và `AuditService.itemAdjustments` theo thời gian ca tại quán. Chỉ lấy các sự kiện CANCEL_CONFIRMED, CANCEL_APPROVED và ITEM_WAIVED. Người xem chỉ nhận thông tin phục vụ đối soát, lý do được che số điện thoại. |
+| Phạm vi | Chưa triển khai thu hộ của phục vụ, đăng nhập nhanh bằng PIN hay tự khóa thiết bị. Đăng nhập dùng mật khẩu. PIN quản ca dùng để duyệt. |
+
+Mô hình lưu trữ hiện hành nằm trong [schema Prisma](../../backend/prisma/schema.prisma). Xem [kết quả nghiệm thu](../06-kiem-thu.md) và [bài kiểm thử liên hoàn](../../backend/test/shift.e2e-spec.ts).
 
 Danh mục biểu đồ PlantUML (tại `docs/uml/nhom-fg/`, dùng chung `!include ../mau-dang-nhap/style.iuml`):
 

@@ -1,0 +1,12 @@
+!include ../../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam nodesep 22
+skinparam ranksep 32
+skinparam ActivityBackgroundColor #E8EEF4
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #8899AA
+skinparam sequenceMessageAlign center
+hide footbox

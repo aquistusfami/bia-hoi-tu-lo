@@ -22,6 +22,7 @@ import {
   maxReturn,
   returnsByBottle,
 } from './line-quantities.js';
+import { findLineLockingSession } from './lock-line.js';
 import { OrderRepository } from './order.repository.js';
 import type {
   ConfirmReturnInput,
@@ -406,7 +407,12 @@ export class ReturnRequestService {
   }
 
   private async lockLine(lineId: number, tx: DbTx): Promise<LockedLine> {
-    const line = await this.orders.findLineWithOrderForUpdate(lineId, tx);
+    const line = await findLineLockingSession(
+      this.orders,
+      this.sessions,
+      lineId,
+      tx,
+    );
     if (!line) throw new NotFoundException('Không tìm thấy dòng món');
     return line;
   }

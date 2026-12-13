@@ -1,0 +1,50 @@
+@startuml usecase
+!include style.iuml
+left to right direction
+actor "Nhân viên" as NV
+actor "Thu ngân" as TN
+actor "Quản ca" as QC
+NV <|-- TN
+NV <|-- QC
+rectangle "Quản lý ca và tài khoản" {
+  usecase "Đăng nhập" as G01
+  usecase "Nhận ca, nhận khu vực" as F01
+  usecase "Bàn giao, kết thúc ca" as F02
+  usecase "Chốt ca thu ngân" as F03
+  usecase "Quản lý tài khoản" as G02
+  usecase "Quản lý tham số" as G03
+  usecase "Duyệt bằng PIN" as G04
+  usecase "Xem nhật ký" as G05
+}
+NV -- G01
+NV -- F01
+NV -- F02
+TN -- F03
+QC -- G02
+QC -- G03
+QC -- G04
+QC -- G05
+@enduml
+
+@startuml usecase-pin
+!include style.iuml
+left to right direction
+skinparam ArrowFontSize 16
+actor "Quản ca" as QC
+rectangle "Bia hơi Tự Lo" {
+usecase "Phê duyệt bằng PIN quản ca" as G04
+usecase "Bàn giao, kết thúc ca" as F02
+usecase "Chốt ca thu ngân" as F03
+usecase "Kết thúc phiên" as F04
+usecase "Đổi, hủy món" as C02
+usecase "Giảm giá" as E04
+usecase "Điều chỉnh, hoàn tiền" as E05
+}
+QC -- G04
+G04 ..> F02 : <<extend>>
+G04 ..> F03 : <<extend>>
+G04 ..> F04 : <<extend>>
+G04 ..> C02 : <<extend>>
+G04 ..> E04 : <<extend>>
+G04 ..> E05 : <<extend>>
+@enduml

@@ -13,21 +13,47 @@ boundary ":PrepCancelScreen" as P
 actor ":Bếp/quầy bia" as B
 boundary ":RealtimeGateway" as G
 NV -> F : 1: // chọn dòng món, chọn Hủy hoặc Đổi
+activate F
+deactivate F
 NV -> F : 2: // nhập số lượng, lý do, món mới nếu đổi
+activate F
 F -> C : 3: // yêu cầu hủy(dòng món, số lượng, lý do)
+activate C
 C -> L : 4: // cho biết trạng thái, số còn hủy được (BR-C04)
+activate L
+deactivate L
 C -> R : 5: // tạo yêu cầu hủy Chờ xác nhận
+activate R
+deactivate R
 C -> P : 6: // gửi yêu cầu hủy tới trạm làm món
+activate P
 P -> B : 7: // hiển thị yêu cầu hủy
+deactivate P
+deactivate C
+deactivate F
 B -> P : 8: // xác nhận chưa làm, đồng ý hủy
+activate P
 P -> C : 9: // xác nhận yêu cầu hủy(số lượng dừng được)
+activate C
 C -> R : 10: // ghi người xác nhận, chuyển Chấp nhận
+activate R
+deactivate R
 C -> L : 11: // cộng số đã hủy, hủy hết thì sang Đã hủy (BR-C07)
+activate L
+deactivate L
 C -> A : 12: // ghi nhật ký: ai, lúc nào, trước/sau, lý do (BR-G05)
+activate A
+deactivate A
 opt đổi món
   C -> O : 13: // thêm dòng món mới liên kết dòng cũ vào order chưa gửi (BR-C05)
+  activate O
+deactivate O
 end
 C -> G : 14: // phát cập nhật tới phục vụ, bếp/quầy, trang QR
+activate G
 C --> F : 15: // kết quả
+deactivate G
+deactivate C
 F --> NV : 16: // hiển thị kết quả; đổi món thì mở order chưa gửi để đọc lại (UC-B01)
+deactivate P
 @enduml

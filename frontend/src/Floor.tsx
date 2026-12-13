@@ -51,6 +51,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       const [info, lines] = await Promise.allSettled([api<BusyInfo[]>('/checkout/sessions'), api<ReadyLine[]>('/ready-lines')])
       setBusyInfo(info.status === 'fulfilled' ? info.value : [])
       setReady(lines.status === 'fulfilled' ? lines.value : [])
+      // Bàn vừa được thiết bị khác mở thì bỏ khỏi danh sách chọn, để nút mở phiên không gửi bàn đã có khách.
+      const free = new Set(plan.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE').map((t) => t.id))
+      setPicked((p) => p.filter((id) => free.has(id)))
     } catch (e) {
       setError((e as Error).message)
     }

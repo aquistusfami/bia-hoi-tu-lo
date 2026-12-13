@@ -14,21 +14,43 @@ boundary ":PrepCancelScreen" as P
 actor ":Bếp/quầy bia" as B
 note over NV, B : Bước 1–7 như luồng chính; dòng món đang ở Đang làm
 B -> P : 8: // báo không dừng được
+activate P
 P -> C : 9: // từ chối dừng(số lượng)
+activate C
 C -> F : 10: // báo bếp/quầy không dừng được
+activate F
 F -> NV : 11: // hỏi khách giữ món hay vẫn hủy
+deactivate F
+deactivate C
+deactivate P
 NV -> F : 12: // khách vẫn hủy
+activate F
 F -> C : 13: // tiếp tục hủy
+activate C
 C -> R : 14: // chuyển Chờ quản ca duyệt
+activate R
 ref over F, C : UC-G04 Phê duyệt bằng PIN quản ca\n(điểm mở rộng "hủy món đã làm")
+deactivate R
 alt quản ca duyệt
   C -> R : 15: // ghi người duyệt, chuyển Đã duyệt
+  activate R
+  deactivate R
   C -> L : 16: // cộng số đã hủy (không tính tiền)
+  activate L
+  deactivate L
   C -> A : 17: // ghi nhật ký, người duyệt riêng người đề nghị (BR-G04)
+  activate A
+deactivate A
 else quản ca không duyệt
   C -> R : 15': // ghi người duyệt, chuyển Không duyệt
+  activate R
+  deactivate R
   C -> A : 16': // ghi nhật ký từ chối
+  activate A
+deactivate A
 end
 C --> F : 18: // kết quả
+deactivate C
 F --> NV : 19: // hiển thị kết quả
+deactivate F
 @enduml
