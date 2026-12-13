@@ -38,7 +38,7 @@ interface CancelRequest {
   requestedBy: { id: number; fullName: string }
 }
 
-interface Supervisor { id: number; fullName: string }
+export interface Supervisor { id: number; fullName: string }
 
 const statusLabel: Record<CancelRequest['status'], string> = {
   PENDING: 'Chờ bếp/quầy xác nhận',
@@ -59,7 +59,7 @@ const waivable = (l: Line) => Math.max(0, l.qtyServed - l.qtyReturned - l.qtyWai
 const post = (path: string, body: unknown) => api(path, { method: 'POST', body: JSON.stringify(body) })
 
 /** Ô chọn quản ca và nhập PIN (UC-G04): phiên đăng nhập không đổi, PIN dùng một lần. */
-function SupervisorFields({ supervisors }: { supervisors: Supervisor[] }) {
+export function SupervisorFields({ supervisors }: { supervisors: Supervisor[] }) {
   return (
     <>
       <select name="supervisorId" required aria-label="Quản ca" defaultValue="">

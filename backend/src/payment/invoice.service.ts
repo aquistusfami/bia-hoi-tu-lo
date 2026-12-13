@@ -593,7 +593,7 @@ export class InvoiceService {
   }
 
   /** BR-E01, UC-E01 A1: còn món chưa phục vụ thì chưa lập tạm tính, hóa đơn. */
-  private async requireAllServed(sessionId: number, tx: DbTx): Promise<void> {
+  async requireAllServed(sessionId: number, tx: DbTx): Promise<void> {
     const lines = await this.session.getUnservedLines(sessionId, tx);
     if (lines.length)
       throw conflict(
@@ -603,7 +603,7 @@ export class InvoiceService {
   }
 
   /** UC-E01 A5, BR-E02: còn yêu cầu trả đồ chờ quầy bia xác nhận thì chưa lập tạm tính, hóa đơn (số trả chưa chốt). */
-  private async requireNoPendingReturns(sessionId: number, tx: DbTx): Promise<void> {
+  async requireNoPendingReturns(sessionId: number, tx: DbTx): Promise<void> {
     if (await this.returns.hasPending(sessionId, tx))
       throw conflict(
         'RETURN_PENDING',

@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, ApiError } from './api'
+import { type Supervisor, SupervisorFields } from './Cancel'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
 import { ReturnEntryPanel } from './Returns'
 import { SplitEditor } from './SplitBill'
@@ -164,6 +165,10 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
   // UC-E03: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới tách, gộp được (A3).
   const canSplit = invoices ? splittable(invoices) : []
   const merge = () => run(async () => setInvoices(await mergeInvoices(session.id, canSplit)))
+  // BR-E16: số còn phải trả nếu khách bỏ về; backend tính lại và từ chối khi khác (WRITE_OFF_AMOUNT_CHANGED).
+  const owed = invoices
+    ? invoices.filter((i) => i.status === 'OPEN' || i.status === 'PARTIALLY_PAID').reduce((s, i) => s + i.remaining, 0)
+    : bill?.remaining ?? 0
 
   return (
     <section className="pay">
@@ -232,7 +237,68 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
         <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi phục vụ xác nhận khách đã rời.</p>
       )}
       {invoices?.length === 0 && <p>Bàn không còn món nào cần thu tiền.</p>}
+
+      {!splitting && owed > 0 && <WriteOffForm sessionId={session.id} amount={owed} onDone={onBack} />}
     </section>
+  )
+}
+
+interface WriteOffResult { writtenOffAmount: number; invoices: { code: string; writtenOff: number }[] }
+
+/**
+ * UC-F04 A3, UC-E02 A9 (BR-E16): khách bỏ về không trả. Nhân viên báo, quản ca nhập PIN duyệt ngay trên máy này
+ * (UC-G04); hóa đơn chưa trả sang Thất thu, phiên đóng, bàn sang Chờ dọn. Không ghi nợ khách.
+ */
+function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount: number; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [supervisors, setSupervisors] = useState<Supervisor[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<WriteOffResult | null>(null)
+
+  useEffect(() => {
+    if (open) api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`))
+  }, [open])
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const f = new FormData(form)
+    const pin = form.elements.namedItem('pin')
+    if (pin instanceof HTMLInputElement) pin.value = '' // PIN dùng một lần, không giữ trên màn hình
+    setBusy(true)
+    setError('')
+    try {
+      setDone(await api<WriteOffResult>(`/sessions/${sessionId}/write-off`, {
+        method: 'POST',
+        body: JSON.stringify({ supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), reason: f.get('reason'), expectedAmount: amount }),
+      }))
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (done) return (
+    <div role="status">
+      <p>Đã đóng phiên thất thu {vnd(done.writtenOffAmount)} ({done.invoices.map((i) => i.code).join(', ')}). Bàn sang Chờ dọn.</p>
+      <button onClick={onDone}>Danh sách bàn</button>
+    </div>
+  )
+  if (!open) return <button className="secondary" onClick={() => setOpen(true)}>Khách bỏ về không trả…</button>
+  return (
+    <form className="card" onSubmit={submit}>
+      <h3>Khách bỏ về: đóng phiên thất thu</h3>
+      <p>Số còn phải trả <strong>{vnd(amount)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN (BR-E16).</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <textarea name="reason" required maxLength={500} aria-label="Lý do, sự cố" placeholder="Mô tả sự cố, ví dụ: khách rời quán lúc 21:30, không liên lạc được" />
+      <SupervisorFields supervisors={supervisors} />
+      <div className="row">
+        <button type="submit" disabled={busy}>Quản ca duyệt thất thu</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setError('') }}>Thôi</button>
+      </div>
+    </form>
   )
 }
 

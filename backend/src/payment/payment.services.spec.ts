@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { AuditEntry } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
@@ -24,6 +25,7 @@ import type { BillingSnapshot, RealtimeEvent, UnservedLine } from './ports.js';
 import { RevenueReportService } from './revenue-report.service.js';
 import { TaxRateService } from './tax-rate.service.js';
 import { localDate } from './tax-schedule.js';
+import { WriteOffService } from './write-off.service.js';
 
 // UC-E01 (tạm tính), UC-E02 (mục 7 nhom-eh-phan-tich-thiet-ke.md), UC-H01 A4. CSDL và module khác giả lập
 // trong bộ nhớ; $transaction hoàn tác mọi thay đổi khi có lỗi như giao dịch CSDL thật.
@@ -66,16 +68,17 @@ function setup() {
     pendingReturns: false,
     shiftOpen: true,
     notified: [] as { role: Role; event: RealtimeEvent }[],
+    closedWrittenOff: null as { sessionId: number; amount: number } | null,
   };
   const clone = <T>(x: T): T => structuredClone(x);
 
   const prisma = {
     async $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
-      const saved = clone({ s: db.session, i: db.invoices, p: db.payments, a: db.audit, m: db.markPaid });
+      const saved = clone({ s: db.session, i: db.invoices, p: db.payments, a: db.audit, m: db.markPaid, w: db.closedWrittenOff });
       try {
         return await fn({});
       } catch (e) {
-        Object.assign(db, { session: saved.s, invoices: saved.i, payments: saved.p, audit: saved.a, markPaid: saved.m });
+        Object.assign(db, { session: saved.s, invoices: saved.i, payments: saved.p, audit: saved.a, markPaid: saved.m, closedWrittenOff: saved.w });
         throw e;
       }
     },
@@ -204,7 +207,25 @@ function setup() {
     );
   const reports = new RevenueReportService(prisma as never, invoiceRepo as never, invoices, taxRates, calc, session);
   const checkout = new CheckoutService(prisma as never, audit as never, params as never, currentShift, session, notifier);
-  return { db, invoices, payments: makePayments(currentShift), makePayments, reports, checkout };
+  // UC-F04 A3 (BR-E16): PIN quản ca và phần đóng phiên của module session giả lập; closeWrittenOff ghi vào db.
+  const credentials = {
+    async verifySupervisorPin(supervisorId: number, pin: string) {
+      if (pin !== '1234') throw new UnauthorizedException('PIN không đúng');
+      return { id: supervisorId, username: 'quanca01', fullName: 'Quản ca', role: 'QUAN_CA' as Role };
+    },
+  };
+  const closing = {
+    async closeWrittenOff(sid: number, amount: number) {
+      db.closedWrittenOff = { sessionId: sid, amount };
+      db.session.status = 'CLOSED';
+      return { sessionId: sid, tableIds: [1] };
+    },
+  };
+  const writeOffs = new WriteOffService(
+    prisma as never, invoiceRepo as never, paymentRepo as never, invoices, closing as never, credentials as never,
+    audit as never, currentShift, session,
+  );
+  return { db, invoices, payments: makePayments(currentShift), makePayments, reports, checkout, writeOffs };
 }
 
 /** CHECK payment_amount_check (migration 20261205120000_domain_model). */
@@ -721,5 +742,94 @@ describe('InvoiceService.splitByItem, mergeSplit (UC-E03, BR-E07)', () => {
     db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [line(1, 10, 300_000, 2, { qtyWaived: 2 }), line(2, 20, 20_000, 20)] };
     const r = await invoices.openForSession(cashier, SESSION);
     expect(r.invoices.map((i) => [i.code, i.amountDue])).toEqual([['HD5N1', 400_000]]);
+  });
+});
+
+describe('WriteOffService.writeOff (UC-F04 A3, UC-E02 A9, BR-E16)', () => {
+  const refs = (list: { id: number; version: number }[]) => list.map(({ id, version }) => ({ id, version }));
+  const fiveBeers = [[], [{ orderLineId: 2, quantity: 5 }]];
+  const approve = (expectedAmount: number, pin = '1234') => ({ supervisorId: 9, pin, reason: 'Khách bỏ về', expectedAmount });
+
+  it('khách bỏ về sau khi trả một phần: hóa đơn sang Thất thu, phiên đóng với số còn phải trả, nhật ký ghi người duyệt (BR-G04)', async () => {
+    const { db, invoices, payments, writeOffs } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    const r1 = await payments.record(cashier, 1, cash(0, 300_000));
+    const r = await writeOffs.writeOff(cashier, SESSION, approve(700_000));
+    expect(r).toMatchObject({ sessionId: SESSION, writtenOffAmount: 700_000, tableIds: [1] });
+    expect(r.invoices).toEqual([{ id: 1, code: 'HD5N1', amountDue: 1_000_000, paid: 300_000, writtenOff: 700_000 }]);
+    expect(db.invoices[0]).toMatchObject({ status: 'WRITTEN_OFF', issuedAt: null });
+    expect(db.closedWrittenOff).toEqual({ sessionId: SESSION, amount: 700_000 });
+    expect(db.audit.at(-1)).toMatchObject({ action: 'SESSION_WRITTEN_OFF', actorId: cashier.id, approverId: 9, reason: 'Khách bỏ về' });
+    // Thất thu là trạng thái cuối: không nhận giao dịch mới (BR-E16).
+    await rejects(payments.record(cashier, 1, cash(r1.invoice.version + 1, 700_000)), ConflictException, 'INVOICE_WRITTEN_OFF');
+  });
+
+  it('phiên Đang phục vụ chưa lập hóa đơn: lập hóa đơn cho phần chưa trả rồi chuyển Thất thu', async () => {
+    const { db, writeOffs } = setup();
+    db.session.status = 'SERVING';
+    const r = await writeOffs.writeOff(cashier, SESSION, approve(1_000_000));
+    expect(r.writtenOffAmount).toBe(1_000_000);
+    expect(db.invoices.map((i) => [i.code, i.status])).toEqual([['HD5N1', 'WRITTEN_OFF']]);
+    expect(db.audit.map((a) => a.action)).toEqual(['INVOICE_OPENED', 'SESSION_WRITTEN_OFF']);
+  });
+
+  it('hóa đơn tách: hóa đơn đã thanh toán giữ nguyên, chỉ hóa đơn chưa trả sang Thất thu', async () => {
+    const { db, invoices, payments, writeOffs } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    await invoices.splitByItem(cashier, SESSION, { invoices: refs(opened.invoices), parts: fiveBeers });
+    const beers = db.invoices.find((i) => i.id === 2)!;
+    await payments.record(cashier, 2, cash(beers.version, 100_000));
+    const r = await writeOffs.writeOff(cashier, SESSION, approve(900_000));
+    expect(r.invoices.map((i) => i.code)).toEqual(['HD5N1']);
+    expect(db.invoices.map((i) => [i.code, i.status])).toEqual([['HD5N1', 'WRITTEN_OFF'], ['HD5N2', 'PAID']]);
+  });
+
+  it('dòng món đổi sau khi lập hóa đơn: lập lại theo dòng mới trước khi tính thất thu (BR-E05)', async () => {
+    const { db, invoices, writeOffs } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [line(1, 10, 300_000, 2, { qtyWaived: 1 }), line(2, 20, 20_000, 20)] };
+    const r = await writeOffs.writeOff(cashier, SESSION, approve(700_000));
+    expect(r.writtenOffAmount).toBe(700_000);
+  });
+
+  it('số quản ca duyệt khác số tính lại thì 409, không đổi gì (BR-E12)', async () => {
+    const { db, invoices, writeOffs } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(900_000)), ConflictException, 'WRITE_OFF_AMOUNT_CHANGED');
+    expect(db.invoices[0].status).toBe('OPEN');
+    expect(db.closedWrittenOff).toBeNull();
+    expect(db.session.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('còn chuyển khoản Chờ xác nhận thì 409 TRANSFER_PENDING (BR-E11)', async () => {
+    const { db, invoices, payments, writeOffs } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, transfer(0, 400_000));
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(1_000_000)), ConflictException, 'TRANSFER_PENDING');
+    expect(db.closedWrittenOff).toBeNull();
+  });
+
+  it('sai PIN thì 401, không ghi gì; còn món chưa phục vụ, phiên đã thanh toán, không còn phải trả thì 409', async () => {
+    const { db, invoices, payments, writeOffs } = setup();
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(1_000_000, '0000')), UnauthorizedException);
+    expect(db.audit).toEqual([]);
+
+    db.unserved = [{ orderLineId: 2, item: 'Bia chai', qty: 2, status: 'IN_PROGRESS' } as UnservedLine];
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(1_000_000)), ConflictException, 'UNSERVED_LINES');
+    db.unserved = [];
+
+    db.session.lines = [line(1, 10, 300_000, 2, { qtyWaived: 2 })];
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(1)), ConflictException, 'NOTHING_TO_WRITE_OFF');
+
+    db.session.lines = v1Lines();
+    await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, cash(0, 1_000_000));
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(1_000_000)), ConflictException, 'SESSION_NOT_WRITABLE_OFF');
+  });
+
+  it('BR-F01: người báo chưa nhận ca thì 403', async () => {
+    const { db, writeOffs } = setup();
+    db.shiftOpen = false;
+    await rejects(writeOffs.writeOff(cashier, SESSION, approve(1_000_000)), ForbiddenException);
   });
 });

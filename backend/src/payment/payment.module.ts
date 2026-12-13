@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { SessionModule } from '../session/session.module.js';
@@ -27,12 +28,13 @@ import { RevenueReportService } from './revenue-report.service.js';
 import { TaxRateController } from './tax-rate.controller.js';
 import { TaxRateRepository } from './tax-rate.repository.js';
 import { TaxRateService } from './tax-rate.service.js';
+import { WriteOffService } from './write-off.service.js';
 
 // Thanh toán: tạm tính, hóa đơn (khóa lạc quan BR-E12), giao dịch, thuế suất (UC-E01–E05, H01). TV4.
 // Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 @Module({
-  imports: [AuditModule, BilledLineModule, CatalogModule, SessionModule],
+  imports: [AuditModule, AuthModule, BilledLineModule, CatalogModule, SessionModule],
   controllers: [TaxRateController, ReportController, PaymentController],
   providers: [
     BillingCalculator,
@@ -46,6 +48,7 @@ import { TaxRateService } from './tax-rate.service.js';
     PaymentService,
     OverdueTransferJob,
     RevenueReportService,
+    WriteOffService, // UC-F04 A3, BR-E16
     { provide: SESSION_BILLING, useExisting: SessionService },
     { provide: PENDING_RETURNS, useExisting: ReturnRequestService }, // UC-E01 A5
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },

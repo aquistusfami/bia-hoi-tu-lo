@@ -10,7 +10,7 @@ Người phụ trách: TV3 · Việc 5 (issue #7)
 | UC-B05 | Theo dõi order tại bàn qua QR | Khách hàng | NV31 | Nên có (ưu tiên 5) |
 | UC-G03 | Quản lý danh mục thực đơn và đơn vị bán (phần của TV3) | Quản ca (quản lý) | – | Bắt buộc |
 
-Biểu đồ: [`uml/nhom-b/groupB-usecase.puml`](../uml/nhom-b/groupB-usecase.puml) (use case), [`activity-goi-mon.puml`](../uml/nhom-b/activity-goi-mon.puml) & [`activity-gui-bep-quay.puml`](../uml/nhom-b/activity-gui-bep-quay.puml) (UC-B01), [`activity-che-bien.puml`](../uml/nhom-b/activity-che-bien.puml) (UC-B02), [`activity-bao-het-mon.puml`](../uml/nhom-b/activity-bao-het-mon.puml) (UC-B03).
+Biểu đồ: [`uml/nhom-b/groupB-usecase.puml`](../uml/nhom-b/groupB-usecase.puml) (use case), [`activity-goi-mon.puml`](../uml/nhom-b/activity-goi-mon.puml) & [`activity-gui-bep-quay.puml`](../uml/nhom-b/activity-gui-bep-quay.puml) (UC-B01), [`activity-che-bien.puml`](../uml/nhom-b/activity-che-bien.puml) (UC-B02), [`activity-bao-het-mon.puml`](../uml/nhom-b/activity-bao-het-mon.puml) (UC-B03), [`seq_analysis_b.puml`](../uml/nhom-b/seq_analysis_b.puml) (tuần tự phân tích), [`vopc_b.puml`](../uml/nhom-b/vopc_b.puml) (VOPC), [`seq_design_b.puml`](../uml/nhom-b/seq_design_b.puml) (tuần tự thiết kế).
 
 Quy ước chung cho cả nhóm:
 
