@@ -18,6 +18,7 @@ import { CheckoutService } from './checkout.service.js';
 import { InvoiceService } from './invoice.service.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { PaymentService } from './payment.service.js';
+import { WriteOffService } from './write-off.service.js';
 
 const money = z.number().int('Số tiền là số nguyên đồng').positive('Số tiền phải lớn hơn 0');
 const common = {
@@ -60,6 +61,14 @@ const splitSchema = z.object({
 });
 const mergeSchema = z.object({ invoices: invoiceRefs });
 
+// UC-F04 A3, BR-E16: quản ca duyệt bằng PIN (UC-G04, BR-G02); lý do bắt buộc (BR-G05).
+const writeOffSchema = z.object({
+  supervisorId: z.number().int().positive(),
+  pin: z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số'),
+  reason: z.string().trim().min(1, 'Nhập lý do, sự cố').max(500),
+  expectedAmount: money,
+});
+
 // Thanh toán (UC-E02) và tạm tính (UC-E01); mục 6.2 nhom-eh-phan-tich-thiet-ke.md. Kiểm quyền ở backend (BR-G01).
 @Controller()
 @UseFilters(BillingErrorFilter)
@@ -68,6 +77,7 @@ export class PaymentController {
     private readonly invoices: InvoiceService,
     private readonly payments: PaymentService,
     private readonly checkout: CheckoutService,
+    private readonly writeOffs: WriteOffService,
   ) {}
 
   @Post('sessions/:sessionId/invoice')
@@ -105,6 +115,19 @@ export class PaymentController {
     @Headers('user-agent') device?: string,
   ) {
     return this.invoices.mergeSplit(user, sessionId, body.invoices, device);
+  }
+
+  // UC-F04 A3 / UC-E02 A9: khách bỏ về, đóng phiên thất thu (BR-E16).
+  @Post('sessions/:sessionId/write-off')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'writeOff')
+  writeOff(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Body({ schema: writeOffSchema }) body: z.infer<typeof writeOffSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.writeOffs.writeOff(user, sessionId, body, device);
   }
 
   @Get('invoices/:id')

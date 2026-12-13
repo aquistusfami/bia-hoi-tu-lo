@@ -26,9 +26,9 @@ note right of DaThanhToan
   Mở rộng, chưa có trong InvoiceStatus.
 end note
 note right of ThatThu
-  Chờ TV5 thêm WRITTEN_OFF vào InvoiceStatus
-  (chốt ở #63). Trạng thái cuối:
-  không nhận giao dịch mới.
+  WriteOffService (mục 7.4). Trạng thái cuối:
+  không nhận giao dịch mới (409 INVOICE_WRITTEN_OFF);
+  còn chuyển khoản Chờ xác nhận thì chưa chuyển được.
 end note
 note left of Mo
   Mỗi lần ghi hóa đơn: version++,
