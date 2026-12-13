@@ -67,11 +67,15 @@ function setup(opts: { line?: LockedLine | null } = {}) {
   };
   // OrderRepository.findLineWithOrderForUpdate, SessionRepository.bumpLineVersion của TV3.
   const orders = {
+    findLineWithOrder: vi.fn().mockResolvedValue({ order: { sessionId: 1 } }),
     findLineWithOrderForUpdate: vi
       .fn()
       .mockResolvedValue(opts.line === undefined ? lockedLine() : opts.line),
   };
-  const sessions = { bumpLineVersion: vi.fn().mockResolvedValue(undefined) };
+  const sessions = {
+    findByIdForUpdate: vi.fn(),
+    bumpLineVersion: vi.fn().mockResolvedValue(undefined),
+  };
   const gateway = {
     emitToRoom: vi.fn(() => void events.push('emit')),
     notifyQr: vi.fn(() => void events.push('qr')),

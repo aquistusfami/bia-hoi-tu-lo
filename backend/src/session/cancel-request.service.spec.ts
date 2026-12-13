@@ -162,11 +162,15 @@ function setup(
   };
   const lines = { updateCounts: vi.fn().mockResolvedValue(1) };
   const orders = {
+    findLineWithOrder: vi.fn().mockResolvedValue({ order: { sessionId: 1 } }),
     findLineWithOrderForUpdate: vi
       .fn()
       .mockResolvedValue(opts.line === undefined ? lockedLine() : opts.line),
   };
-  const sessions = { bumpLineVersion: vi.fn().mockResolvedValue(undefined) };
+  const sessions = {
+    findByIdForUpdate: vi.fn(),
+    bumpLineVersion: vi.fn().mockResolvedValue(undefined),
+  };
   const guard = { lockedLineIds: vi.fn().mockResolvedValue([]) };
   const credentials = {
     verifySupervisorPin: vi.fn().mockResolvedValue({ id: 9, role: 'QUAN_CA' }),
