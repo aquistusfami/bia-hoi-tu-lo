@@ -31,6 +31,7 @@ import {
   SESSION_BILLING,
   type SessionBilling,
 } from './ports.js';
+import { type TransferAccountParam, vietQrPayload } from './vietqr.js';
 
 interface Common {
   invoiceVersion: number; // phiên bản hóa đơn client đang xem (BR-E12)
@@ -48,6 +49,19 @@ export interface PaymentResult {
   invoice: InvoiceView;
   change: number; // tiền thối (tiền mặt)
   qr: { amount: number; content: string } | null; // chuyển khoản Chờ xác nhận: nội dung = mã hóa đơn (BR-E11)
+}
+
+/** Mã QR của một chuyển khoản Chờ xác nhận (BR-E11); demo = true khi P20 còn là tài khoản thử. */
+export interface TransferQrView {
+  paymentId: number;
+  invoiceCode: string;
+  amount: number;
+  content: string;
+  bankBin: string;
+  accountNo: string;
+  accountName: string;
+  demo: boolean;
+  payload: string; // chuỗi VietQR, màn thu ngân vẽ thành mã QR
 }
 
 /** P08 trong bảng param (prisma/seed.ts). */
@@ -391,6 +405,36 @@ export class PaymentService {
         .filter((p) => p.excessStatus)
         .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.excessAmount, status: p.excessStatus!, refundRef: p.excessRefundRef })),
       discounts: [...discounts.values()],
+    };
+  }
+
+  /** UC-E02 A1.1 (BR-E11): mã QR cho chuyển khoản Chờ xác nhận, ghi sẵn số tiền và nội dung là mã hóa đơn, tài khoản theo P20. Chỉ đọc. */
+  async transferQr(paymentId: number): Promise<TransferQrView> {
+    const p = await this.payments.findById(paymentId);
+    if (!p) throw new NotFoundException('Không tìm thấy giao dịch');
+    if (p.method !== 'BANK_TRANSFER')
+      throw conflict('NOT_TRANSFER', 'Chỉ giao dịch chuyển khoản mới có mã QR');
+    if (p.status !== 'PENDING')
+      throw conflict('TRANSFER_NOT_PENDING', 'Giao dịch đã xác nhận hoặc thất bại, không cần mã QR');
+    const inv = await this.invoices.findById(p.invoiceId);
+    if (!inv) throw new NotFoundException('Không tìm thấy hóa đơn');
+    const account = await this.params.get<TransferAccountParam>('P20');
+    let payload: string;
+    try {
+      payload = vietQrPayload({ bankBin: account.bankBin, accountNo: account.accountNo, amount: p.amount, content: inv.code });
+    } catch (e) {
+      throw new BadRequestException(`Không sinh được mã QR, kiểm tra tham số P20: ${(e as Error).message}`);
+    }
+    return {
+      paymentId: p.id,
+      invoiceCode: inv.code,
+      amount: p.amount,
+      content: inv.code,
+      bankBin: account.bankBin,
+      accountNo: account.accountNo,
+      accountName: account.accountName,
+      demo: account.demo,
+      payload,
     };
   }
 

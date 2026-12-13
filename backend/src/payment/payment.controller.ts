@@ -147,6 +147,13 @@ export class PaymentController {
     return this.payments.record(user, id, body, device);
   }
 
+  // UC-E02 A1.1 (BR-E11): mã QR của chuyển khoản Chờ xác nhận, tài khoản theo P20.
+  @Get('payments/:id/transfer-qr')
+  @Can(PaymentPolicy, 'collect')
+  transferQr(@Param('id', ParseIntPipe) id: number) {
+    return this.payments.transferQr(id);
+  }
+
   @Post('payments/:id/confirm')
   @HttpCode(200)
   @Can(PaymentPolicy, 'collect')

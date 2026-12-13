@@ -100,7 +100,7 @@ Quy ước chung cho cả nhóm:
 #### Luồng thay thế
 
 - **A1 – Chuyển khoản** (bước 3; kịch bản 23; BR-E11):
-  1. Thu ngân nhập số tiền cần chuyển (mặc định bằng còn phải trả). Hệ thống sinh mã QR chuyển khoản cho hóa đơn, ghi sẵn số tiền và nội dung là mã hóa đơn; tạo giao dịch chuyển khoản ở **Chờ xác nhận**.
+  1. Thu ngân nhập số tiền cần chuyển (mặc định bằng còn phải trả). Hệ thống sinh mã QR chuyển khoản (chuẩn VietQR) cho hóa đơn, tới tài khoản của quán theo P20, ghi sẵn số tiền và nội dung là mã hóa đơn; tạo giao dịch chuyển khoản ở **Chờ xác nhận**.
   2. Khách chuyển tiền. Thu ngân kiểm tra tiền đã về tài khoản quán (ứng dụng ngân hàng, loa báo), đối chiếu số tiền và nội dung; không dựa vào ảnh chụp của khách.
   3. Thu ngân chọn "Đã nhận tiền" và nhập **số tiền thực nhận** (mặc định bằng số trên mã QR). Hệ thống chuyển giao dịch sang Thành công, ghi đủ số thực nhận và tách: phần phân bổ = min(số thực nhận, còn phải trả); phần dư = số thực nhận − phần phân bổ.
     - Tổng phần phân bổ bằng số phải trả thì tiếp bước 7; nhỏ hơn thì hóa đơn sang **Trả một phần** (theo A4).
