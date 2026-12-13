@@ -1,6 +1,6 @@
 # Kiểm thử theo 31 kịch bản nghiệm thu
 
-Người điều phối: TV5 · Việc 13 (issue #37) · Hạn 12/12/2026 · Cập nhật: 12/12/2026
+Người điều phối: TV5 · Việc 13 (issue #37) · Hạn 12/12/2026 · Cập nhật: 13/12/2026
 
 Kịch bản và kết quả mong đợi: [`01-tong-quan-nghiep-vu.md`](01-tong-quan-nghiep-vu.md) mục 10 (đó là điều kiện đạt, file này không chép lại). Mỗi người chạy các kịch bản thuộc nhóm nghiệp vụ của mình và điền vào bảng ở mục 3.
 
@@ -36,9 +36,9 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 6 | Hai nhân viên cùng gọi món cho một bàn | Bắt buộc | TV3 |  |  |  |  |  |
 | 7 | Một món chỉ phục vụ được một phần | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Đạt | Ngô chiên 3: làm 1, phục vụ 1; `POST /order-lines/{id}/cancel-requests` 2 phần "Hết món" → bếp `POST /cancel-requests/{id}/station-response` dừng 2 → Đã phục vụ 1, đã hủy 2; tạm tính chỉ tính 1 phần (BR-C01, BR-C03, BR-E03) |
 | 8 | Khách gọi thêm bia nhiều lần | Bắt buộc | TV3 |  |  |  |  |  |
-| 9 | Khách đổi món đang chế biến | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Không đạt | Đạt: Đang làm, bếp dừng 1/2 → phần còn lại hỏi khách (`/decision`) → quản ca duyệt (`/approval`); Sẵn sàng → quản ca duyệt, không duyệt thì vẫn phục vụ, tính tiền (BR-C04, BR-C06). Chưa đạt: dòng cũ không liên kết dòng mới (BR-C05, `replacesId` chưa cài). #100 |
-| 10 | Bếp/quầy báo hết món sau khi đã nhận order | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Không đạt | Đạt ở API: `PATCH /menu-items/{id}/availability` → gọi mới 409 (BR-B03), trả danh sách dòng đã gửi chưa làm (BR-B10), hủy "Hết món" được (BR-C03). Chưa đạt: màn phục vụ chưa hiện danh sách dòng bị ảnh hưởng. #100 |
-| 11 | Nhân viên mang nhầm món | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Không đạt | Đạt: không ghi phục vụ cho món mang nhầm, hủy "Phục vụ nhầm" (quản ca duyệt), gọi lại cho bếp làm (BR-C09); miễn tiền qua `POST /order-lines/{id}/waive` (BR-C10). Chưa đạt: chưa chuyển được phần đã dùng sang phiên của bàn nhận nhầm. #100 |
+| 9 | Khách đổi món đang chế biến | Bắt buộc | TV5 | API | 13/12/2026 | 17f4297 | Đạt | Đang làm: bếp dừng 1/2 (`station-response`) → khách vẫn đổi (`/decision`) → quản ca duyệt (`/approval`) → dòng cũ Đã hủy 2; gọi món mới rồi `POST /order-lines/{id}/replaces`, dòng mới trỏ dòng cũ (BR-C04–C06). Thử cả trên giao diện. Lần 12/12 Không đạt (#100) |
+| 10 | Bếp/quầy báo hết món sau khi đã nhận order | Bắt buộc | TV5 | API | 13/12/2026 | 17f4297 | Đạt | `PATCH /menu-items/{id}/availability` → trả dòng đã gửi chưa làm, gọi mới 409; hủy "Hết món", bếp xác nhận → Đã hủy (BR-B03, BR-B10, BR-C03). Giao diện: màn phục vụ tự hiện khung "Món vừa hết". Lần 12/12 Không đạt (#100) |
+| 11 | Nhân viên mang nhầm món | Bắt buộc | TV5 | API | 13/12/2026 | 17f4297 | Đạt | Chưa dùng: hủy "Phục vụ nhầm" (quản ca duyệt), gọi lại và liên kết. Đã dùng, đồng ý trả: `POST /order-lines/{id}/misserved-transfer` → bàn đúng miễn 1, bàn nhầm thêm dòng Đã phục vụ cùng giá, liên kết dòng gốc. Không đồng ý: `POST /order-lines/{id}/waive` bằng PIN (BR-C05, BR-C09, BR-C10). Lần 12/12 Không đạt (#100) |
 | 12 | Khách trả lại bia chưa mở | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `return-request.service.spec.ts`, `billing-calculator.spec.ts` V4, V5 (BR-C08, BR-E03, BR-E04) |
 | 13 | Khách quét QR xem món; QR phiên đã đóng | Nên có | TV3 |  |  |  |  |  |
 | 14 | Khách chuyển bàn khi món đang chế biến | Bắt buộc | TV2 |  |  |  |  |  |
@@ -66,10 +66,10 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 
 | Tầng | Số kịch bản | Đạt | Không đạt | Chưa làm | Chỉ đặc tả |
 | --- | --- | --- | --- | --- | --- |
-| Bắt buộc | 20 | 8 | 5 | 0 | – |
+| Bắt buộc | 20 | 11 | 2 | 0 | – |
 | Nên có | 9 | 2 | 0 | 1 | – |
 | Mở rộng | 2 | – | – | – | 1 |
 
 Kịch bản 31 tính vào Bắt buộc (phần nhật ký); phần chốt ca ghi trong cột Ghi chú.
 
-Chưa có kết quả (tính đến 12/12): 1–5, 14–17 (TV2); 6, 8, 13, 29, 30 (TV3).
+Chưa có kết quả (tính đến 13/12): 1–5, 14–17 (TV2); 6, 8, 13, 29, 30 (TV3).

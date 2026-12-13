@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
+import { LinkReplacement, MisservedForm } from './Replacement'
 
 // UC-C02 Đổi, hủy món, xử lý sự cố món (NV10, NV11). Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.2.
 // API: backend/src/session/cancel-request.controller.ts. Backend kiểm lại mọi số lượng và quyền (BR-G01).
@@ -18,6 +19,7 @@ interface Line {
   qtyReturned: number
   qtyWaived: number
   version: number
+  replacesId: number | null
   saleUnit: { name: string; menuItem: { name: string } }
 }
 
@@ -70,16 +72,17 @@ export function SupervisorFields({ supervisors }: { supervisors: Supervisor[] })
 }
 
 /** CancelItemForm: hủy phần chưa phục vụ, hoặc miễn tiền phần đã phục vụ (cần PIN quản ca). */
-export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClose }: {
+export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClose, initialReason = '' }: {
   line: Line
   waive: boolean
   supervisors: Supervisor[]
   busy: boolean
   onSubmit: (body: Record<string, unknown>) => void
   onClose: () => void
+  initialReason?: string
 }) {
   const max = waive ? waivable(line) : cancellable(line)
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(initialReason)
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -118,13 +121,21 @@ export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClo
 /**
  * Khối hủy món của một phiên, đặt trong ServePanel. ServePanel đã đăng ký phòng session:{id}.
  * Bếp/quầy không dừng được → hỏi khách (A3); phần đã làm → quản ca duyệt bằng PIN (A4).
- * Đổi món = hủy dòng cũ rồi gọi món mới ở khối Gọi món (replacesId chưa làm).
+ * Đổi món = hủy dòng cũ, gọi món mới ở khối Gọi món rồi liên kết hai dòng (BR-C05).
+ * soldOutLineId: mở sẵn form hủy với lý do "Hết món" cho dòng đó (A6, BR-C03).
  */
-export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onChanged?: () => void }) {
+export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
+  sessionId: number
+  onChanged?: () => void
+  soldOutLineId?: number
+}) {
   const [lines, setLines] = useState<Line[]>([])
   const [requests, setRequests] = useState<CancelRequest[]>([])
   const [supervisors, setSupervisors] = useState<Supervisor[]>([])
-  const [form, setForm] = useState<{ lineId: number; waive: boolean } | null>(null)
+  const [form, setForm] = useState<{ lineId: number; waive: boolean } | null>(
+    soldOutLineId ? { lineId: soldOutLineId, waive: false } : null,
+  )
+  const [moving, setMoving] = useState<number | null>(null) // dòng đang chuyển sang bàn nhận nhầm
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -149,6 +160,7 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
   useRealtimeEvent('line.ready', reload)
   useRealtimeEvent('line.served', reload)
   useRealtimeEvent('line.waived', reload)
+  useRealtimeEvent('line.linked', reload)
   useRealtimeEvent('reconnected', reload)
 
   async function send(path: string, body: unknown, done: string) {
@@ -158,6 +170,7 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
     try {
       await post(path, body)
       setForm(null)
+      setMoving(null)
       setNotice(done)
     } catch (e) {
       setError((e as Error).message)
@@ -195,16 +208,20 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
               <strong>{name(l)}</strong>
               <div className="muted">
                 gọi {l.qtyOrdered} · đã phục vụ {l.qtyServed} · đã hủy {l.qtyCancelled} · miễn {l.qtyWaived}
+                {l.replacesId !== null && ` · thay cho #${l.replacesId}`}
               </div>
             </div>
             <div className="row">
               {cancellable(l) > 0 && (
-                <button type="button" className="secondary" disabled={pending} onClick={() => setForm({ lineId: l.id, waive: false })}>
+                <button type="button" className="secondary" disabled={pending} onClick={() => { setMoving(null); setForm({ lineId: l.id, waive: false }) }}>
                   {pending ? 'Đang chờ xử lý' : 'Hủy'}
                 </button>
               )}
               {waivable(l) > 0 && (
-                <button type="button" className="secondary" onClick={() => setForm({ lineId: l.id, waive: true })}>Miễn tiền</button>
+                <>
+                  <button type="button" className="secondary" onClick={() => { setMoving(null); setForm({ lineId: l.id, waive: true }) }}>Miễn tiền</button>
+                  <button type="button" className="secondary" onClick={() => { setForm(null); setMoving(l.id) }}>Bàn nhầm đã dùng</button>
+                </>
               )}
             </div>
             {form?.lineId === l.id && (
@@ -214,6 +231,7 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
                 waive={form.waive}
                 supervisors={supervisors}
                 busy={busy}
+                initialReason={l.id === soldOutLineId && !form.waive ? 'Hết món' : ''}
                 onClose={() => setForm(null)}
                 onSubmit={(body) => void send(
                   `/order-lines/${l.id}/${form.waive ? 'waive' : 'cancel-requests'}`,
@@ -222,9 +240,26 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
                 )}
               />
             )}
+            {moving === l.id && waivable(l) > 0 && (
+              <MisservedForm
+                key={`${l.id}:${l.version}`}
+                sessionId={sessionId}
+                max={waivable(l)}
+                version={l.version}
+                busy={busy}
+                onClose={() => setMoving(null)}
+                onSubmit={(body) => void send(`/order-lines/${l.id}/misserved-transfer`, body, 'Đã chuyển sang bàn nhận nhầm')}
+              />
+            )}
           </div>
         )
       })}
+
+      <LinkReplacement
+        lines={lines}
+        busy={busy}
+        onLink={(newLineId, replacesId) => void send(`/order-lines/${newLineId}/replaces`, { replacesId }, 'Đã liên kết món thay')}
+      />
 
       {requests.length > 0 && <h3>Yêu cầu hủy</h3>}
       {requests.map((r) => {

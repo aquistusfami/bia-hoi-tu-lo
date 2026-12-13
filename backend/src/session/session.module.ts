@@ -6,6 +6,8 @@ import { DispatchPolicy } from '../dispatch/dispatch.policy.js';
 import { CancelRequestController } from './cancel-request.controller.js';
 import { CancelRequestRepository } from './cancel-request.repository.js';
 import { CancelRequestService } from './cancel-request.service.js';
+import { LineReplacementController } from './line-replacement.controller.js';
+import { LineReplacementService } from './line-replacement.service.js';
 import { OrderController } from './order.controller.js';
 import { OrderLineService } from './order-line.service.js';
 import { OrderRepository } from './order.repository.js';
@@ -41,6 +43,7 @@ import { SessionService } from './session.service.js';
   imports: [AuditModule, AuthModule, CatalogModule],
   controllers: [
     CancelRequestController,
+    LineReplacementController,
     OrderController,
     QrTrackingController,
     ReturnRequestController,
@@ -53,6 +56,7 @@ import { SessionService } from './session.service.js';
     CancelRequestRepository,
     CancelRequestService,
     DispatchPolicy, // route bếp/quầy trả lời yêu cầu hủy (CancelRequestController)
+    LineReplacementService,
     OrderLineService,
     OrderRepository,
     OrderService,
