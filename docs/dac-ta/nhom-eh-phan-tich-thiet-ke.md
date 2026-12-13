@@ -364,6 +364,8 @@ Unit test `npm test` trong `backend`: 112 test của `src/payment` đạt, toàn
 
 Nhật ký `SESSION_WRITTEN_OFF` có `actor_id` là thu ngân, `approver_id` là quản ca và lý do đã nhập (BR-G04, BR-G05).
 
+Kịch bản 18 (kiểm đồ trước khi tính tiền) chạy cùng cách bằng `backend/test/kich-ban/kb18.mjs` (5 vai, bàn A04), 17/17 bước đạt: còn món chưa phục vụ thì 409 `UNSERVED_LINES` cho tới khi hủy món; kiểm đồ chỉ có két (nhập theo chai) và lon; đồ trả chờ quầy bia thì 409 `RETURN_PENDING`; quầy nhận 5 chai và 1 lon (ghi 2) → tạm tính 380.000đ; gọi thêm 2 trà đá → phiên về Đang phục vụ, `line_version` tăng, tạm tính mới 390.000đ bằng hóa đơn lập ra (BR-E01–E05).
+
 | Luồng | Nội dung kiểm | File test |
 | --- | --- | --- |
 | UC-E01 chính, A1 | Yêu cầu thanh toán, nhật ký một lần; còn món chưa phục vụ → 409 | `payment.services.spec.ts` |
@@ -385,6 +387,6 @@ Nhật ký `SESSION_WRITTEN_OFF` có `actor_id` là thu ngân, `approver_id` là
 - **Đã cài:** Bắt buộc của nhóm E+H (UC-E01, UC-E02 tiền mặt và chuyển khoản, A9 khách bỏ về qua UC-F04 A3, UC-H01); Nên có: thanh toán một phần, hỗn hợp, tách hóa đơn theo món.
 - **Chưa cài (Nên có):** chia đều (UC-E03 A1) và theo số tiền (A2) vì cần phân bổ thuế theo tỷ lệ nhóm thuế của phiên (BR-H06); giảm giá có phê duyệt (UC-E04); vẽ mã QR chuyển khoản (giao diện hiện số tiền và nội dung là mã hóa đơn, BR-E11; chờ nhóm chốt tài khoản ngân hàng của quán, #102).
 - **Mở rộng, chỉ đặc tả:** điều chỉnh, hoàn tiền sau thanh toán (UC-E05), đặt cọc (BR-E10), hóa đơn điện tử.
-- Kiểm thử chủ yếu ở mức unit test với CSDL giả lập trong bộ nhớ; trên CSDL thật mới chạy e2e đăng nhập và kịch bản 23 qua API. Các kịch bản còn lại của nhóm và giao diện thu ngân cần chạy lại bằng `docker compose` theo `docs/06-kiem-thu.md`.
+- Kiểm thử chủ yếu ở mức unit test với CSDL giả lập trong bộ nhớ; trên CSDL thật mới chạy e2e đăng nhập và kịch bản 18, 23 qua API. Các kịch bản còn lại của nhóm và giao diện thu ngân cần chạy lại bằng `docker compose` theo `docs/06-kiem-thu.md`.
 - Thất thu: chưa chặn được trường hợp hiếm thu tiền và hủy, miễn hoặc chuyển món mang nhầm cùng lúc trên một bàn, do thứ tự khóa phiên và dòng món khác nhau giữa các module (#108).
 
