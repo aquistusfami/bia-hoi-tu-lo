@@ -1,0 +1,63 @@
+@startuml vopc_b
+title VOPC nhóm B - Gọi món, điều phối bếp/quầy và báo hết món
+skinparam classAttributeIconSize 0
+
+package "Boundary" {
+  class OrderScreen
+  class StationScreen
+  class AvailabilityPanel
+  class TableOverviewScreen
+  class CustomerQrScreen
+}
+
+package "Control" {
+  class OrderController
+  class StationController
+  class RealtimeGateway
+  class AvailabilityService
+  class DispatchService
+  class OrderService
+  class OrderLineService
+}
+
+package "Entity" {
+  class Session
+  class Order
+  class OrderLine
+  class MenuItem
+  class SaleUnit
+  class PrepTicket
+  enum OrderLineStatus
+  enum PrepStation
+}
+
+OrderScreen --> OrderController
+OrderController --> OrderService
+OrderService --> Session
+OrderService --> Order
+OrderService --> OrderLine
+OrderService --> MenuItem
+
+StationScreen --> StationController
+AvailabilityPanel --> StationController
+StationController --> DispatchService
+DispatchService --> OrderLineService
+DispatchService --> AvailabilityService
+OrderLineService --> OrderLine
+DispatchService --> PrepTicket
+
+AvailabilityService --> MenuItem
+AvailabilityService --> OrderLineService
+AvailabilityService --> RealtimeGateway
+DispatchService --> RealtimeGateway
+
+TableOverviewScreen --> RealtimeGateway
+CustomerQrScreen --> RealtimeGateway
+
+Order "1" *-- "1..*" OrderLine
+OrderLine "*" --> "1" MenuItem
+OrderLine "*" --> "1" SaleUnit
+MenuItem "*" --> "1" PrepStation
+PrepTicket "1" o-- "*" OrderLine
+OrderLine --> OrderLineStatus
+@enduml
