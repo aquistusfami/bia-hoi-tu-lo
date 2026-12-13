@@ -106,6 +106,19 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  async function closeSession() {
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/sessions/${session.id}/close`, { method: 'POST', body: JSON.stringify({ guestsLeft: true }) })
+      onBack()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   useEffect(() => { api<Seller>('/checkout/seller').then(setSeller).catch(() => {}) }, [])
 
   const run = useCallback(async (fn: () => Promise<void>) => {
@@ -234,7 +247,11 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
         <InvoicePanel key={inv.id} invoice={inv} session={session} seller={seller} onChange={replace} onReopen={openInvoices} />
       ))}
       {invoices && invoices.length > 0 && invoices.every((i) => i.status === 'PAID') && (
-        <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi phục vụ xác nhận khách đã rời.</p>
+        <div className="row">
+          <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi xác nhận khách đã rời.</p>
+          {/* UC-F04: thu ngân cũng được đóng phiên (BR-E14) */}
+          {canCollect && <button disabled={busy} onClick={() => void closeSession()}>Khách đã rời, đóng phiên</button>}
+        </div>
       )}
       {invoices?.length === 0 && <p>Bàn không còn món nào cần thu tiền.</p>}
 
