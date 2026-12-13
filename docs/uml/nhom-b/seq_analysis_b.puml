@@ -1,0 +1,52 @@
+@startuml seq_analysis_b
+title Tuần tự phân tích nhóm B - Gọi món, điều phối và báo hết món
+skinparam sequenceMessageAlign left
+
+actor "Nhân viên phục vụ" as Waiter
+actor "Bếp / Quầy bia" as Station
+actor "Khách hàng" as Guest
+
+boundary "OrderScreen" as OrderScreen
+boundary "StationScreen" as StationScreen
+boundary "CustomerQrScreen" as QrScreen
+
+control "OrderController" as OrderCtrl
+control "StationController" as StationCtrl
+control "RealtimeGateway" as Realtime
+
+entity "Phiên / Order / OrderLine" as SessionOrder
+entity "Thực đơn / Trạm" as Catalog
+
+== Gọi món và gửi bếp/quầy ==
+Waiter -> OrderScreen : chọn bàn, món, số lượng
+OrderScreen -> Catalog : đọc thực đơn còn món
+Catalog --> OrderScreen : danh sách món khả dụng
+Waiter -> OrderScreen : xác nhận đã đọc lại
+OrderScreen -> OrderCtrl : gửi order + Idempotency-Key
+OrderCtrl -> SessionOrder : kiểm tra phiên, lưu order, chuyển line sang SENT
+SessionOrder --> OrderCtrl : kết quả giao dịch
+OrderCtrl -> Realtime : phát OrderSent
+Realtime -> StationScreen : order.sent
+Realtime -> QrScreen : order.sent / trạng thái order
+
+== Chế biến ==
+Station -> StationScreen : bắt đầu làm / báo sẵn sàng
+StationScreen -> StationCtrl : cập nhật trạng thái dòng
+StationCtrl -> SessionOrder : SENT -> IN_PROGRESS -> READY
+SessionOrder --> StationCtrl : trạng thái mới
+StationCtrl -> Realtime : line.status_changed
+Realtime -> Waiter : line.ready
+Realtime -> Guest : line.status_changed
+
+== Báo hết món ==
+Station -> StationScreen : chọn món và đổi Hết món
+StationScreen -> StationCtrl : PATCH soldOut
+StationCtrl -> Catalog : cập nhật tình trạng món
+Catalog --> StationCtrl : món đã hết
+StationCtrl -> SessionOrder : tìm dòng SENT chưa bắt đầu làm
+SessionOrder --> StationCtrl : danh sách bàn/dòng bị ảnh hưởng
+StationCtrl -> Realtime : menu.availability_changed
+StationCtrl -> Realtime : menu.sold_out_impacted
+Realtime -> Waiter : danh sách bàn/món cần đổi hoặc hủy
+Realtime -> Station : kết quả danh sách bị ảnh hưởng
+@enduml

@@ -1,0 +1,51 @@
+@startuml seq_design_b
+title Tuần tự thiết kế nhóm B - Giao thức controller/service/repository real-time
+skinparam sequenceMessageAlign left
+
+actor "PHUC_VU / BEP / QUAY_BIA" as User
+participant "Boundary\n(Order/Station/Availability)" as UI
+participant "Controller\nOrderController / StationController" as Ctrl
+participant "Service\nOrderService / DispatchService" as Service
+participant "Repository\nOrderRepository / OrderLineRepository\n/MenuRepository" as Repo
+participant "PrismaService" as DB
+participant "DomainEventBus" as Bus
+participant "RealtimeGateway" as WS
+
+== UC-B01 submit order ==
+User -> UI : submitOrder(confirmedReadBack)
+UI -> Ctrl : POST /sessions/{id}/orders/submit\nIdempotency-Key
+Ctrl -> Service : submit(sessionId, dto, user, idemKey)
+Service -> Repo : findByIdemKey(key)
+Repo -> DB : SELECT requestKey
+DB --> Repo : none
+Service -> DB : $transaction(save order, send lines,\nresume session, line_version++)
+DB --> Service : committed
+Service -> Bus : publish(order.sent)
+Bus -> WS : notifyStation / notifyQr
+WS --> UI : order.sent
+
+== UC-B02 cập nhật trạng thái ==
+User -> UI : START / READY(qty)
+UI -> Ctrl : PATCH /order-lines/{id}/status
+Ctrl -> Service : updateLineStatus(...)
+Service -> Repo : findById / station access
+Repo -> DB : SELECT dòng và session
+Service -> DB : applyStatus + qtyPrepared
+DB --> Service : updated line
+Service -> WS : notifyStation(line.status_changed)
+Service -> WS : notifyUser(area, line.ready)
+WS --> UI : sự kiện real-time
+
+== UC-B03 báo hết món ==
+User -> UI : toggle soldOut
+UI -> Ctrl : PATCH /menu-items/{id}/availability
+Ctrl -> Service : setMenuAvailability(...)
+Service -> Repo : setSoldOut + audit
+Repo -> DB : UPDATE MenuItem / INSERT AuditLog
+DB --> Service : updated item
+Service -> WS : notifyAllStaff(menu.availability_changed)
+Service -> Service : findSentNotStartedByMenuItem(id)
+Service -> WS : emitToRooms(user/area,\nmenu.sold_out_impacted)
+WS --> UI : danh sách bàn và dòng bị ảnh hưởng
+UI -> UI : tải lại CSDL khi reconnect
+@enduml
