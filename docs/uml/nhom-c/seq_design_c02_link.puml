@@ -1,0 +1,80 @@
+@startuml seq_design_c02_link
+' UC-C02 – liên kết món thay (BR-C05) và chuyển phần mang nhầm đã dùng sang bàn nhận nhầm (A8, BR-C09).
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":CancelPanel" as F
+control ":LineReplacementController" as C
+control ":LineReplacementService" as S
+participant ":OrderRepository" as OR <<session>>
+participant ":ServiceLineRepository" as LR
+participant ":SessionRepository" as SR <<session>>
+participant ":AuditService" as AU <<audit>>
+participant ":RealtimeGateway" as G <<common>>
+
+== Liên kết món thay (đổi món, làm lại) ==
+NV -> F : 1: chọn món cũ, món gọi thay, "Liên kết"
+activate F
+F -> C : 2: POST /api/order-lines/{lineId}/replaces {replacesId}
+activate C
+C -> S : 3: link(user, lineId, input, device)
+activate S
+group tx = prisma.$transaction
+  S -> OR : 4: findLineWithOrderForUpdate(lineId, tx)
+  activate OR
+  deactivate OR
+  S -> OR : 5: findLineWithOrder(replacesId, tx)
+  activate OR
+  note right of OR : khác phiên, dòng cũ chưa hủy/miễn → 400
+  deactivate OR
+  S -> LR : 6: linkReplacement(lineId, replacesId, tx)
+  activate LR
+  note right of LR : dòng đã liên kết → 409 ALREADY_LINKED
+  deactivate LR
+  S -> AU : 7: record({action: "LINE_LINKED", ...}, tx)
+  activate AU
+deactivate AU
+end
+S -> G : 8: emitToRoom("session:{id}", "line.linked")
+activate G
+S --> F : 9: LinkResult
+deactivate G
+deactivate S
+
+deactivate C
+deactivate F
+== Bàn nhận nhầm đã dùng và đồng ý trả ==
+NV -> F : 10: chọn bàn nhận nhầm, số lượng
+activate F
+F -> C : 11: POST /api/order-lines/{lineId}/misserved-transfer\n{targetSessionId, quantity, version}
+activate C
+C -> S : 12: transferMisserved(user, lineId, input, device)
+activate S
+group tx = prisma.$transaction
+  S -> OR : 13: findLineWithOrderForUpdate(lineId, tx)
+  activate OR
+  deactivate OR
+  S -> SR : 14: findByIdForUpdate(targetSessionId, tx)
+  activate SR
+  note right of SR : phiên bàn nhầm đã đóng → 409;\ndòng đã thu tiền → 409 LINE_BILLED (BR-E08)
+  deactivate SR
+  S -> LR : 15: updateCounts(lineId, version, {qtyWaived}, tx)
+  activate LR
+  deactivate LR
+  S -> LR : 16: createMisservedLine({sessionId: đích, cùng giá,\nreplacesId: lineId}, tx)
+  activate LR
+  deactivate LR
+  S -> SR : 17: bumpLineVersion cho cả hai phiên (BR-E05)
+  activate SR
+  deactivate SR
+  S -> AU : 18: record({action: "ITEM_MISSERVED_TRANSFERRED", ...}, tx)
+  activate AU
+deactivate AU
+end
+S -> G : 19: cập nhật hai phiên và hai trang QR
+activate G
+S --> F : 20: MisservedTransferResult
+deactivate G
+deactivate S
+deactivate C
+deactivate F
+@enduml

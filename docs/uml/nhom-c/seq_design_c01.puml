@@ -15,42 +15,72 @@ participant ":RealtimeGateway" as G <<common>>
 
 == Danh sách dòng chờ phục vụ (bước 2–3) ==
 NV -> F : 1: mở phiên của bàn
+activate F
 F -> C : 2: GET /api/sessions/{sessionId}/serve-lines
+activate C
 C -> S : 3: listServable(sessionId)
-S -> OR : 4: findSessionOrders(sessionId)
-OR --> S : Order[] kèm OrderLine[]
-loop mỗi dòng đã gửi
-  S -> LQ : 5: qtyServable(line)
-  LQ --> S : min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed
+activate S
+S -> LR : 4: findServeLines(sessionId)
+activate LR
+loop mỗi dòng SENT, IN_PROGRESS, READY
+  LR -> LQ : 5: qtyServable(line), bỏ dòng = 0
+  activate LQ
+  LQ --> LR : min(qtyPrepared, qtyOrdered − qtyCancelled) − qtyServed
+  deactivate LQ
 end
+LR --> S : ServeLine[]
+deactivate LR
 S --> C : 6: ServeLineView[] (lineId, tên món, đơn vị, qtyServable, version), chỉ dòng có qtyServable > 0
+deactivate S
 C --> F : 7: 200 ServeLineView[]
+deactivate C
 F --> NV : 8: hiện dòng chờ phục vụ, số đang chờ
+deactivate F
 
 == Ghi nhận phục vụ (bước 4–7) ==
 NV -> F : 9: chọn dòng, nhập số lượng (mặc định = qtyServable), "Đã phục vụ"
+activate F
 F -> C : 10: POST /api/order-lines/{lineId}/serve {quantity, version}
+activate C
 C -> S : 11: serve(user, lineId, {quantity, version})
+activate S
 group tx = prisma.$transaction
   S -> SH : 12: require(user.id, tx)
+  activate SH
   SH --> S : OpenShift
+  deactivate SH
   note right of SH : chưa nhận ca → 403 (BR-F01)
   S -> OR : 13: findLineWithOrderForUpdate(lineId, tx)
+  activate OR
   OR --> S : OrderLine + order.session
+  deactivate OR
   note right of OR : khóa hàng order_line (FOR UPDATE)\nphiên ∉ {SERVING, AWAITING_PAYMENT} → 409\nline.version ≠ version → 409 LINE_CHANGED,\nForm tải lại danh sách (A5)
   S -> LQ : 14: applyServe(line, quantity)
+  activate LQ
   LQ --> S : {qtyServed, status}
+  deactivate LQ
   note right of LQ : quantity > servable → 400 "Số phục vụ vượt số\nbếp/quầy đã báo xong" (A2, BR-C01)\nqtyServed = qtyOrdered − qtyCancelled → SERVED (BR-C02)\nchưa đủ → giữ trạng thái (A1)
   S -> LR : 15: updateQuantities(lineId, version, {qtyServed, status}, tx)
+  activate LR
   LR --> S : count
+  deactivate LR
   note right of LR : UPDATE ... SET ..., version = version + 1\nWHERE id = ? AND version = ?\nCHECK order_line_qty_check chặn nếu sai (BR-C01)
   S -> SR : 16: bumpLineVersion(sessionId, tx)
+  activate SR
   note right of SR : số tính tiền đổi → tạm tính cũ hết hiệu lực (BR-E05)
+deactivate SR
 end
-S -> G : 17: emitToRooms(phòng phục vụ của phiên, "line.served", ServeLineView)
+S -> G : 17: emitToRoom("session:{id}", "line.served", ServeLineView)
+activate G
+deactivate G
 S -> G : 18: notifyQr(qrToken, "line.status_changed", {lineId, status, qtyServed})
+activate G
 note right of G : sau commit; trang QR không có thông tin cá nhân (BR-B12)
 S --> C : 19: ServeLineView (dòng sau khi ghi)
+deactivate G
+deactivate S
 C --> F : 20: 200 ServeLineView
+deactivate C
 F --> NV : 21: cập nhật danh sách
+deactivate F
 @enduml

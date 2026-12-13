@@ -16,18 +16,18 @@ start
 :Mở phiên, chọn dòng món,
 nhập số lượng vừa phục vụ;
 |Hệ thống|
-if (Đã phục vụ + số mới ≤ đã chuẩn bị?\n(BR-C01)) then (đúng)
+if (Đã phục vụ + số mới ≤ đã chuẩn bị?\n(BR-C01)) then ([đúng])
   :Cộng số đã phục vụ;
-  if (Đã phục vụ đủ số còn hiệu lực?\n(đã gọi − đã hủy)) then (đủ)
+  if (Đã phục vụ đủ số còn hiệu lực?\n(đã gọi − đã hủy)) then ([đủ])
     :Dòng món sang Đã phục vụ (BR-C02);
-  else (chưa đủ)
+  else ([chưa đủ])
     :Dòng món giữ Sẵn sàng,
     chờ lượt mang tiếp;
   endif
   :Cập nhật màn hình phục vụ,
   sơ đồ bàn, trang QR của phiên;
   stop
-else (vượt)
+else ([vượt])
   :Báo vượt số đã chuẩn bị (A2);
   |Phục vụ|
   :Kiểm tra lại số lượng;
