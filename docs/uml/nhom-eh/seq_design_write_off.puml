@@ -37,7 +37,7 @@ group tx = prisma.$transaction
     note right of PR : còn PENDING → 409 TRANSFER_PENDING (BR-E11)
   end
   WS -> WS : 13: thất thu = Σ (số phải trả − đã thu)
-  note right of WS : = 0 → 409 NOTHING_TO_WRITE_OFF;\n≠ expectedAmount → 409 WRITE_OFF_AMOUNT_CHANGED
+  note right of WS : thất thu = 0 → 409 NOTHING_TO_WRITE_OFF;\nthất thu ≠ expectedAmount → 409 WRITE_OFF_AMOUNT_CHANGED
   WS -> IR : 14: setStatus(id, WRITTEN_OFF), bumpVersion(id) cho từng hóa đơn
   WS -> SC : 15: closeWrittenOff(sessionId, thất thu, tx)
   note right of SC : phiên CLOSED, closeReason = WRITTEN_OFF,\nwrittenOffAmount; bàn sang Chờ dọn (BR-E14)
