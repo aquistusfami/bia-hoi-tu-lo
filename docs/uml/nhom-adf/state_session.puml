@@ -18,4 +18,9 @@ PhucVu --> DaDong : đóng thất thu [quản ca duyệt PIN] (UC-F04 A3, BR-E16
 ChoTT --> DaDong : đóng thất thu [quản ca duyệt PIN] (UC-F04 A3, BR-E16)
 PhucVu --> DaDong : gộp vào phiên khác (UC-D02, BR-D05; chưa cài)
 DaDong --> [*]
+note right of DaDong
+  Đóng thất thu: module session (closeWrittenOff) chỉ đóng phiên,
+  tháo bàn, ghi khoản thất thu. Duyệt PIN quản ca và chuyển hóa đơn
+  sang Thất thu do module thanh toán (TV4) xử lý trước khi gọi.
+end note
 @enduml
