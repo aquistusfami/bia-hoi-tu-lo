@@ -1,0 +1,35 @@
+@startuml he-thong-con-thanh-toan
+' Tuần tự rút gọn mức hệ thống con cho UC-E02 thanh toán tiền mặt (Lesson 11: thay nhóm lớp bằng giao diện hệ thống con).
+' Đối chiếu payment.service.ts, ports.ts, session.service.ts, billed-line.module.ts.
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+hide footbox
+
+actor "Thu ngân" as TN
+boundary ":PaymentController" as C
+control ":PaymentService" as PS
+participant "<<subsystem>>\nCa và đối soát\n:CurrentShift" as SH
+participant "<<subsystem>>\nPhiên và order\n:SessionBilling" as SB
+participant "<<subsystem>>\nNhật ký\n:AuditService" as AU
+entity ":Invoice, :Payment" as DB
+
+TN -> C : ghi khoản thu(hóa đơn, tiền khách đưa, version)
+C -> PS : record(user, invoiceId, input)
+activate PS
+PS -> SH : require(staffId, tx)
+SH --> PS : ca đang mở (BR-F01)
+PS -> DB : claimVersion(hóa đơn, version) (BR-E12)
+PS -> SB : getForBilling(sessionId, tx)
+SB --> PS : ảnh chụp phiên, lineVersion (BR-E05)
+PS -> DB : lưu Payment, tiền thừa (BR-E09)
+alt hóa đơn đủ và mọi hóa đơn của phiên đã thu đủ
+  PS -> SB : markPaid(sessionId, tx)
+  note right of SB : phiên sang Đã thanh toán,\nbàn vẫn Có khách (BR-E14)
+end
+PS -> AU : record(PAYMENT_RECORDED, tx)
+PS --> C : giao dịch, hóa đơn, tiền thừa
+deactivate PS
+C --> TN : kết quả thu tiền
+@enduml

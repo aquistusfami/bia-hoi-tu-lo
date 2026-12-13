@@ -1,0 +1,46 @@
+@startuml he-thong-con
+' Hệ thống con, giao diện cung cấp và phụ thuộc. Đối chiếu backend/src/*/*.module.ts (exports, imports),
+' payment/ports.ts, common/current-shift.ts, common/billed-line.guard.ts.
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam nodesep 45
+skinparam ranksep 60
+skinparam rectangleBackgroundColor #E8EEF4
+skinparam rectangleBorderColor #1F3A5F
+skinparam ArrowColor #1F3A5F
+skinparam ArrowFontSize 13
+
+rectangle "<<subsystem>>\n**Ca và đối soát**\n--\n○ CurrentShift: require, findOpen" as SHIFT
+rectangle "<<subsystem>>\n**Thanh toán**\n--\n○ getShiftLedger\n○ getUnsettledForSessions\n○ BilledLineGuard: lockedLineIds" as PAY
+rectangle "<<subsystem>>\n**Điều phối bếp/quầy**\n--\n(không cung cấp giao diện gọi;\nnghe sự kiện)" as DISP
+rectangle "<<subsystem>>\n**Phiên và order**\n--\n○ SessionBilling: getForBilling,\n   markPaid, markAwaitingPayment\n○ PendingReturns: hasPending\n○ closeWrittenOff\n○ getOpenWorkForStaff,\n   transferAssignedStaff\n○ OrderLineService (cho trạm)" as SES
+rectangle "<<subsystem>>\n**Danh mục**\n--\n○ getSaleUnitForOrder, getSaleUnits\n○ setAvailability\n○ TableService: occupy,\n   release, markCleaned" as CAT
+rectangle "<<subsystem>>\n**Tài khoản và phân quyền**\n--\n○ verifySupervisorPin" as AUTH
+rectangle "<<subsystem>>\n**Nhật ký và báo cáo**\n--\n○ record\n○ itemAdjustments" as AUD
+rectangle "<<subsystem>>\n**Đặt bàn**\n--\n(Nên có, chưa cài)" as RES #F4F4F4
+
+SHIFT ..> PAY : sổ thu, hóa đơn\nchưa tất toán
+SHIFT ..> SES : việc dở,\nđổi người phụ trách
+PAY ..> SES : SessionBilling,\nPendingReturns
+PAY ..> CAT : đơn vị bán
+DISP ..> SES : dòng món\ncho trạm
+DISP ..> CAT : hết món
+SES ..> CAT : giá, bàn
+SES ..> PAY : BilledLineGuard\n(qua common)
+SES ..> AUTH : PIN quản ca
+PAY ..> AUTH : PIN quản ca
+SHIFT ..> AUTH : PIN quản ca
+
+CAT -[hidden]right- AUTH
+AUTH -[hidden]right- AUD
+AUD -[hidden]right- RES
+
+note as N
+  **Phụ thuộc chung, không vẽ mũi tên:**
+  mọi hệ thống con nghiệp vụ gọi ""AuditService.record""
+  và ""CurrentShift.require"" (BR-G05, BR-F01).
+  **Dùng chung (common):** ClockService, ParamService,
+  DomainEventBus, RealtimeGateway, PrismaService.
+end note
+@enduml
