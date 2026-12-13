@@ -4,10 +4,11 @@ import type { AuthUser } from '../auth/auth-user.js';
 import { TableService } from '../catalog/table.service.js';
 import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
-import { PrismaService } from '../common/prisma.service.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { SessionClosingRepository } from './session-closing.repository.js';
 
-// Kết thúc phiên (UC-F04) và dọn bàn (UC-F05). Ngoại lệ A3 (khách bỏ về, thất thu có quản ca duyệt PIN) chưa làm.
+// Kết thúc phiên (UC-F04) và dọn bàn (UC-F05). Ngoại lệ A3 (khách bỏ về): phần phiên và bàn ở closeWrittenOff;
+// phần PIN quản ca và hóa đơn thất thu do module thanh toán gọi vào (TV4).
 @Injectable()
 export class SessionClosingService {
   constructor(
@@ -37,6 +38,26 @@ export class SessionClosingService {
       await this.tables.release(tableIds, tx); // BR-E14: bàn Chờ dọn, không về Trống ngay
       return { sessionId, tableIds };
     });
+  }
+
+  /**
+   * UC-F04 A3: đóng phiên khi khách bỏ về chưa trả hết (BR-E16). Gọi trong giao dịch của luồng thất thu ở module thanh toán,
+   * sau khi quản ca đã duyệt bằng PIN (UC-G04) và hóa đơn chưa trả đã chuyển sang Thất thu. Hàm này chỉ đóng phiên,
+   * ghi khoản thất thu, tháo bàn khỏi phiên và đưa các bàn sang Chờ dọn.
+   */
+  async closeWrittenOff(sessionId: number, writtenOffAmount: number, tx: DbTx): Promise<{ sessionId: number; tableIds: number[] }> {
+    if (!Number.isInteger(writtenOffAmount) || writtenOffAmount <= 0) {
+      throw new BadRequestException('Khoản thất thu phải là số nguyên dương (BR-E16)');
+    }
+    const session = await this.sessions.lockById(sessionId, tx);
+    if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
+    if (session.status === 'CLOSED') throw new ConflictException('Phiên đã đóng');
+    // Phiên đã thanh toán đủ thì không phải thất thu, đóng theo luồng thường.
+    if (session.status === 'PAID') throw new ConflictException('Phiên đã thanh toán đủ, hãy đóng theo luồng thường');
+    const tableIds = await this.sessions.openTableIds(sessionId, tx);
+    await this.sessions.closeWrittenOff(sessionId, writtenOffAmount, this.clock.now(), tx); // BR-G10: giờ máy chủ
+    await this.tables.release(tableIds, tx); // BR-E14: bàn Chờ dọn
+    return { sessionId, tableIds };
   }
 
   /** UC-F05: bàn Chờ dọn về Trống khi nhân viên xác nhận đã dọn; nhật ký ghi người xác nhận và thời điểm. */

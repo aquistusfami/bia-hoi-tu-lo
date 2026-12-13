@@ -32,4 +32,13 @@ export class SessionClosingRepository {
     await tx.sessionTable.updateMany({ where: { sessionId, detachedAt: null }, data: { detachedAt: closedAt } });
     await tx.serviceSession.update({ where: { id: sessionId }, data: { status: 'CLOSED', closedAt } });
   }
+
+  /** Đóng phiên vì khách bỏ về: ghi lý do và khoản thất thu, tháo mọi bàn khỏi phiên (BR-E16, BR-D09). */
+  async closeWrittenOff(sessionId: number, writtenOffAmount: number, closedAt: Date, tx: DbTx): Promise<void> {
+    await tx.sessionTable.updateMany({ where: { sessionId, detachedAt: null }, data: { detachedAt: closedAt } });
+    await tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { status: 'CLOSED', closedAt, closeReason: 'WRITTEN_OFF', writtenOffAmount },
+    });
+  }
 }
