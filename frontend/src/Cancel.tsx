@@ -30,6 +30,7 @@ interface CancelRequest {
   saleUnitName: string
   quantity: number
   stoppableQty: number | null
+  unprepared: number
   reason: string
   status: 'PENDING' | 'AWAITING_APPROVAL' | 'ACCEPTED' | 'REJECTED' | 'APPROVED' | 'DENIED'
   requestedBy: { id: number; fullName: string }
@@ -139,7 +140,7 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
   }, [sessionId])
 
   useEffect(() => { void load() }, [load])
-  useEffect(() => { api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch(() => {}) }, [])
+  useEffect(() => { api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`)) }, [])
   const reload = useCallback(() => { void load() }, [load])
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('line.ready', reload)
@@ -164,11 +165,11 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
     }
   }
 
-  function approve(e: FormEvent<HTMLFormElement>, r: CancelRequest) {
-    e.preventDefault()
-    const approved = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'yes'
-    const f = new FormData(e.currentTarget)
-    e.currentTarget.reset()
+  // Hai nút type="button": nhấn Enter trong ô PIN không tự duyệt hủy.
+  function approve(form: HTMLFormElement, r: CancelRequest, approved: boolean) {
+    if (!form.reportValidity()) return
+    const f = new FormData(form)
+    form.reset()
     void send(
       `/cancel-requests/${r.id}/approval`,
       { supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), approved },
@@ -247,10 +248,10 @@ export function CancelPanel({ sessionId, onChanged }: { sessionId: number; onCha
               </div>
             )}
             {r.status === 'AWAITING_APPROVAL' && (
-              <form className="row" onSubmit={(e) => approve(e, r)}>
+              <form className="row" onSubmit={(e) => e.preventDefault()}>
                 <SupervisorFields supervisors={supervisors} />
-                <button value="yes" disabled={busy}>Duyệt hủy</button>
-                <button value="no" className="secondary" disabled={busy}>Không duyệt</button>
+                <button type="button" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, true)}>Duyệt hủy</button>
+                <button type="button" className="secondary" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, false)}>Không duyệt</button>
               </form>
             )}
           </div>
@@ -280,11 +281,16 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
 
+  // Chỉ dừng được phần chưa làm (backend kiểm lại: checkStoppable).
+  const maxStop = (r: CancelRequest) => Math.min(r.quantity, r.unprepared)
+  const stopOf = (r: CancelRequest) => qty[r.id] ?? String(maxStop(r))
+
   async function respond(r: CancelRequest, finished: boolean) {
     setError('')
-    const n = Number(qty[r.id] ?? r.quantity)
-    if (!Number.isInteger(n) || n < 0 || n > r.quantity) {
-      setError(`Số dừng được phải từ 0 đến ${r.quantity}`)
+    const raw = stopOf(r)
+    const n = Number(raw)
+    if (raw === '' || !Number.isInteger(n) || n < 0 || n > maxStop(r)) {
+      setError(`Số dừng được phải từ 0 đến ${maxStop(r)}`)
       return
     }
     setBusyId(r.id)
@@ -307,7 +313,7 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
         <div key={r.id} className="return-line">
           <div>
             <strong>Bàn {r.tables.join(', ') || '?'}</strong>: hủy {r.quantity} × {r.menuItemName} ({r.saleUnitName})
-            <div className="muted">{r.reason} · {r.requestedBy.fullName}</div>
+            <div className="muted">{r.reason} · {r.requestedBy.fullName} · chưa làm {r.unprepared}</div>
           </div>
           <div className="row">
             <label className="inline">
@@ -317,16 +323,16 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
                 type="number"
                 inputMode="numeric"
                 min={0}
-                max={r.quantity}
+                max={maxStop(r)}
                 step={1}
-                value={qty[r.id] ?? String(r.quantity)}
+                value={stopOf(r)}
                 onChange={(e) => setQty({ ...qty, [r.id]: e.target.value })}
               />
             </label>
             <button type="button" disabled={busyId !== null} onClick={() => void respond(r, false)}>
               {busyId === r.id ? 'Đang ghi…' : 'Xác nhận'}
             </button>
-            <button type="button" className="secondary" disabled={busyId !== null} onClick={() => void respond(r, true)}>
+            <button type="button" className="secondary" disabled={busyId !== null || Number(stopOf(r)) >= r.quantity} onClick={() => void respond(r, true)}>
               Phần còn lại đã làm xong
             </button>
           </div>

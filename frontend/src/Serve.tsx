@@ -180,9 +180,9 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [error, setError] = useState('')
 
   const load = useCallback(() => {
-    api<OpenSession[]>('/sessions/open').then(setOpen).catch((e: Error) => setError(e.message))
-    return api<ReadyLine[]>('/ready-lines')
-      .then((r) => { setSessions(groupBySession(r)); setError('') })
+    // Gộp hai lời gọi để lỗi của lời này không bị lời kia xóa mất.
+    return Promise.all([api<OpenSession[]>('/sessions/open'), api<ReadyLine[]>('/ready-lines')])
+      .then(([o, r]) => { setOpen(o); setSessions(groupBySession(r)); setError('') })
       .catch((e: Error) => setError(e.message))
   }, [])
 
