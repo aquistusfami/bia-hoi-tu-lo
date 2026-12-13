@@ -124,7 +124,7 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 | `OrderLine` | Model Prisma `OrderLine`; đọc, khóa hàng qua `OrderRepository.findLineWithOrderForUpdate` (TV3); ghi số lượng qua `ServiceLineRepository.updateQuantities` (phục vụ), `updateCounts` (hủy, miễn tiền), khóa lạc quan theo `version` | session |
 | `CancelRequest` | Model Prisma `CancelRequest` + `CancelRequestRepository` | session |
 | `ServiceSession` | `SessionRepository.bumpLineVersion` (TV3) | session |
-| `Order` | Đổi món, làm lại, mang nhầm: dòng mới vào order nháp qua `POST /api/sessions/{id}/draft-lines` của UC-B01, thêm trường `replacesId` | session (TV3) |
+| `Order` | Đổi món, làm lại: dòng mới gọi qua UC-B01 (`draft-lines`, `orders/submit`), sau đó liên kết bằng `POST /api/order-lines/{id}/replaces` | session (TV3, TV5) |
 | `AuditLog` | `AuditService.record(entry, tx)` | audit |
 | (phê duyệt UC-G04) | `CredentialsService.verifySupervisorPin(supervisorId, pin, action, device)` (#74) | auth |
 | (khóa dòng đã thu tiền, BR-E08) | Lớp trừu tượng `BilledLineGuard` trong `common`, `payment` cài đặt (cùng cách `CurrentShift`, chốt ở #66) | common, payment |
@@ -142,6 +142,8 @@ Ngoài bảng trên, `RealtimeGateway` dùng cơ chế **thông báo thời gian
 | `POST /api/cancel-requests/{id}/decision` `{keep}` | C02 A3.1, A3.2 | `cancel` |
 | `POST /api/cancel-requests/{id}/approval` `{supervisorId, pin, approved}` | C02 A3.2, A4, A5 + UC-G04 | `cancel` (PIN quản ca kiểm trong yêu cầu) |
 | `POST /api/order-lines/{id}/waive` `{quantity, reason, supervisorId, pin, version}` | C02 A7, A8 + UC-G04 | `cancel` (PIN quản ca) |
+| `POST /api/order-lines/{id}/replaces` `{replacesId}` | C02 bước 7, A7, A8: liên kết dòng mới với dòng cũ (BR-C05) | `cancel` |
+| `POST /api/order-lines/{id}/misserved-transfer` `{targetSessionId, quantity, version, note?}` | C02 A8: chuyển phần đã dùng sang phiên bàn nhận nhầm (BR-C09) | `cancel` (không cần PIN) |
 | `GET /api/stations/{station}/cancel-requests` | C02 bước 4 phía bếp/quầy | `DispatchPolicy.operateStation`: bếp, quầy bia |
 | `POST /api/cancel-requests/{id}/station-response` `{stoppableQty, finished}` | C02 bước 5, A2, A3, A5 | `operateStation`, đúng trạm của món |
 
@@ -207,7 +209,7 @@ Biểu đồ: [`seq_design_c02.puml`](../uml/nhom-c/seq_design_c02.puml), [`seq_
 | (approval) 4 | PIN quản ca kiểm trước giao dịch; sai PIN 401, quản ca bị khóa, chưa nhận ca 403 (UC-G04) |
 | (approval) 8–12 | Duyệt: hủy phần còn lại `quantity − (stoppableQty ?? 0)`, không tính tiền; không duyệt: món tiếp tục làm và tính tiền. Nhật ký ghi riêng người đề nghị và người duyệt (BR-G04) |
 | (approval) 24 | Miễn tiền chỉ trên phần đã phục vụ chưa trả, chưa miễn (BR-E03, BR-C10) |
-| (approval) 30 | Làm lại (A7), làm lại cho phiên đúng hoặc tính cho bàn nhận nhầm (A8), đổi món (bước 7): thêm dòng ở order nháp với `replacesId` trỏ dòng gốc, đọc lại cho khách rồi gửi theo UC-B01 (BR-B04, BR-C05) |
+| (approval) 30 | Làm lại (A7), làm lại cho phiên đúng (A8), đổi món (bước 7): gọi dòng mới theo UC-B01 rồi liên kết với dòng gốc bằng `LineReplacementService.link`. Bàn nhận nhầm đã dùng và đồng ý trả (A8): `LineReplacementService.transferMisserved` trong một giao dịch: cộng số được miễn của dòng gốc, thêm order đã gửi ở phiên kia gồm dòng Đã phục vụ cùng giá, `replacesId` trỏ dòng gốc, tăng `lineVersion` hai phiên, nhật ký `ITEM_MISSERVED_TRANSFERRED` (BR-C05, BR-C09, BR-E05) |
 
 Yêu cầu chưa xử lý (`PENDING`, `AWAITING_APPROVAL`) không có hạn: quản ca chưa có mặt thì yêu cầu nằm trong biên bản bàn giao ca (A9, BR-F05).
 
@@ -316,5 +318,5 @@ Nhật ký (BR-G05): `RETURN_REQUESTED`, `RETURN_WITHDRAWN` (người thao tác)
 Điểm mới khi thiết kế, cần chốt trước khi cài:
 
 5. **Kiểm BR-E08 (TV4):** `session` cần biết dòng món đã thuộc hóa đơn có giao dịch thành công. Đề xuất lớp trừu tượng `BilledLineGuard.lockedLineIds(orderLineIds, tx?)` trong `common`, `payment` cài đặt bằng `invoice_line` ⨝ `invoice` (`status` là `PARTIALLY_PAID`, `PAID`). Chưa có bản cài đặt thì mặc định không khóa dòng nào. **Đã cài (UC-C02):** `common/billed-line.guard.ts` có `BilledLineGuard` và bản mặc định `NoBilledLineGuard`, đăng ký trong `SessionModule`; TV4 thay `useClass` bằng bản thật.
-6. **`replacesId` khi thêm dòng nháp (TV3):** `DraftLineInput` của `OrderService.addDraftLine` thêm `replacesId?` (dòng gốc phải có số đã hủy hoặc được miễn, cùng phiên; riêng A8 cho phép phiên khác). Cần cho đổi món, làm lại, mang nhầm (BR-C05). **Chưa làm:** nằm trong file của TV3, ghi vào báo cáo; đổi món hiện là hủy dòng cũ + gọi dòng mới, chưa có liên kết.
+6. **`replacesId` (đã cài 13/12, #100):** không sửa `OrderService.addDraftLine`; dòng mới gọi như thường rồi liên kết bằng route riêng của nhóm C. Chuyển phần đã dùng sang bàn nhận nhầm không cần PIN quản ca vì BR-C09 chỉ bắt duyệt khi miễn tiền (bàn nhầm không đồng ý trả); đây là mặc định suy từ quy tắc.
 7. **Mã nhật ký (TV1, #74):** dùng các mã ở mục 5.4 cho báo cáo chốt ca (BR-F08).
