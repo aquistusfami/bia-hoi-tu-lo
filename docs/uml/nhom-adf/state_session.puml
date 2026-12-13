@@ -1,0 +1,26 @@
+@startuml state_session
+' Biểu đồ trạng thái Phiên phục vụ (ServiceSession, SessionStatus), phần nhóm A+D: mở, chuyển bàn, kết thúc.
+!include ../mau-dang-nhap/style.iuml
+state "Đang phục vụ (SERVING)" as PhucVu
+state "Chờ thanh toán (AWAITING_PAYMENT)" as ChoTT
+state "Đã thanh toán (PAID)" as DaTT
+state "Đã đóng (CLOSED)" as DaDong
+
+[*] --> PhucVu : đón khách, mở phiên\n[bàn Trống, số khách ≥ 1, đã nhận ca] (BR-A10, BR-F01)
+PhucVu --> PhucVu : chuyển bàn [phiên chưa Đã đóng] (BR-D01)
+PhucVu --> ChoTT : yêu cầu thanh toán (BR-E01)
+ChoTT --> PhucVu : khách gọi thêm (BR-B01)
+ChoTT --> DaTT : hóa đơn thanh toán đủ (BR-E14)
+DaTT --> PhucVu : khách gọi thêm (BR-B01, BR-E14)
+DaTT --> DaTT : chuyển bàn khi khách chưa rời (BR-D01)
+DaTT --> DaDong : kết thúc phiên [khách đã rời] / bàn sang Chờ dọn (UC-F04)
+PhucVu --> DaDong : đóng thất thu [quản ca duyệt PIN] (UC-F04 A3, BR-E16)
+ChoTT --> DaDong : đóng thất thu [quản ca duyệt PIN] (UC-F04 A3, BR-E16)
+PhucVu --> DaDong : gộp vào phiên khác (UC-D02, BR-D05; chưa cài)
+DaDong --> [*]
+note right of DaDong
+  Đóng thất thu: module session (closeWrittenOff) chỉ đóng phiên,
+  tháo bàn, ghi khoản thất thu. Duyệt PIN quản ca và chuyển hóa đơn
+  sang Thất thu do module thanh toán (TV4) xử lý trước khi gọi.
+end note
+@enduml
