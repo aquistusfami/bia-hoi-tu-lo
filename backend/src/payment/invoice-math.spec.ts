@@ -3,7 +3,10 @@ import {
   billedForInvoice,
   coverage,
   invoiceCode,
+  nextInvoiceSeq,
   portion,
+  SplitError,
+  splitByItem,
   uncoveredLines,
 } from './invoice-math.js';
 
@@ -87,5 +90,56 @@ describe('invoiceCode (BR-E11)', () => {
     expect(invoiceCode(125, 1)).toBe('HD125N1');
     expect(invoiceCode(1, 21)).not.toBe(invoiceCode(12, 1));
     expect(invoiceCode(1, 21)).toMatch(/^[A-Z0-9]+$/);
+  });
+});
+
+describe('splitByItem (UC-E03 theo món, BR-E07)', () => {
+  // dòng 3 là két có trả 5 chai (V5): không chia lẻ được
+  const kegLines = [src(1, 300_000), src(2, 20_000), { ...src(3, 300_000), bottlesReturned: 5 }];
+  const amounts = (parts: BilledLine[][]) => parts.map((p) => p.reduce((s, l) => s + l.amount, 0));
+  const codeOf = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      expect(e).toBeInstanceOf(SplitError);
+      return (e as SplitError).code;
+    }
+    throw new Error('không ném lỗi');
+  };
+
+  it('gán một phần số lượng; phần chưa gán vào hóa đơn đầu; tổng bằng phần tách', () => {
+    const parts = splitByItem(all, kegLines, [[], [{ orderLineId: 2, quantity: 5 }], [{ orderLineId: 1, quantity: 1 }]]);
+    expect(parts).toEqual([
+      [billed(1, 1, 300_000), billed(2, 15, 300_000), billed(3, 2, 530_000)],
+      [billed(2, 5, 100_000)],
+      [billed(1, 1, 300_000)],
+    ]);
+    expect(amounts(parts).reduce((a, b) => a + b)).toBe(1_530_000);
+  });
+
+  it('dòng két có trả chai: cả dòng vào một hóa đơn được, chia lẻ thì 400', () => {
+    expect(amounts(splitByItem(all, kegLines, [[], [{ orderLineId: 3, quantity: 2 }]]))).toEqual([1_000_000, 530_000]);
+    expect(codeOf(() => splitByItem(all, kegLines, [[], [{ orderLineId: 3, quantity: 1 }]]))).toBe('LINE_NOT_DIVISIBLE');
+  });
+
+  it('gán vượt số lượng, dòng không thuộc phần tách, gán trùng: 400', () => {
+    expect(codeOf(() => splitByItem(all, kegLines, [[{ orderLineId: 2, quantity: 15 }], [{ orderLineId: 2, quantity: 6 }]]))).toBe('INVALID_SPLIT_QUANTITY');
+    expect(codeOf(() => splitByItem(all, kegLines, [[], [{ orderLineId: 9, quantity: 1 }]]))).toBe('LINE_NOT_SPLITTABLE');
+    expect(codeOf(() => splitByItem(all, kegLines, [[], [{ orderLineId: 2, quantity: 1 }, { orderLineId: 2, quantity: 1 }]]))).toBe('INVALID_SPLIT_QUANTITY');
+    expect(codeOf(() => splitByItem(all, kegLines, [[], [{ orderLineId: 2, quantity: 1.5 }]]))).toBe('INVALID_SPLIT_QUANTITY');
+  });
+
+  it('dưới 2 hóa đơn, hoặc có hóa đơn không có món: 400', () => {
+    expect(codeOf(() => splitByItem(all, kegLines, [[]]))).toBe('SPLIT_TOO_FEW');
+    expect(codeOf(() => splitByItem(all, kegLines, [[], []]))).toBe('EMPTY_SPLIT_PART');
+    const everything = all.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity }));
+    expect(codeOf(() => splitByItem(all, kegLines, [[], everything]))).toBe('EMPTY_SPLIT_PART'); // hóa đơn đầu rỗng
+  });
+});
+
+describe('nextInvoiceSeq', () => {
+  it('lớn hơn mọi số đang có, kể cả khi hóa đơn giữa đã bị xóa do gộp lại', () => {
+    expect(nextInvoiceSeq([])).toBe(1);
+    expect(nextInvoiceSeq([{ code: invoiceCode(5, 1) }, { code: invoiceCode(5, 3) }])).toBe(4);
   });
 });

@@ -1,0 +1,43 @@
+@startuml seq_design_d01
+' UC-D01 luồng chính, mức thiết kế. Phân tích: seq_analysis_d01.puml. Đối chiếu code trên main.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":TransferTableDialog" as F
+control ":SessionTransferController" as C
+control ":SessionTransferService" as S
+participant ":CurrentShift" as SH <<common>>
+participant ":SessionClosingRepository" as SC
+participant ":SessionTransferRepository" as ST
+participant ":TableService" as TS <<catalog>>
+participant ":AuditService" as AU <<audit>>
+participant ":DomainEventBus" as EB <<common>>
+participant ":DispatchService" as D <<dispatch>>
+participant ":RealtimeGateway" as G <<common>>
+
+NV -> F : 1: chọn bàn Có khách → "Chuyển bàn"; chọn bàn đích, lý do
+F -> C : 2: POST /api/sessions/{id}/transfer-table\n{fromTableId, toTableId, reason, note?}
+note right of C : @Can(SessionLifecyclePolicy, 'transfer'): phục vụ, thu ngân
+C -> S : 3: transfer(sessionId, input, user, device)
+note right of S : trước giao dịch: bàn đích ≠ bàn nguồn → 400;\nlý do OTHER mà không có ghi chú → 400 (BR-G05)
+group tx = prisma.$transaction
+  S -> SH : 4: require(user.id, tx)
+  S -> SC : 5: lockById(sessionId, tx)
+  note right of SC : không có → 404; phiên CLOSED → 409 (A6);\nPAID vẫn chuyển được (BR-D01)
+  S -> ST : 6: hasOpenTable(sessionId, fromTableId, tx)
+  note right of ST : bàn nguồn không thuộc phiên → 409 (A6)
+  S -> TS : 7: occupy([toTableId], tx)
+  note right of TS : bàn đích không Trống → 409 (A2, A3 khi có đặt bàn); sang Có khách
+  S -> TS : 8: release([fromTableId], tx)
+  note right of TS : bàn nguồn sang Chờ dọn (BR-D01)
+  S -> ST : 9: moveTable(sessionId, from, to, changedAt, tx)
+  note right of ST : giữ nguyên order và qrToken (BR-D02);\nchỉ mục duy nhất chặn trùng (BR-D09)
+  S -> AU : 10: record(SESSION_TABLE_TRANSFERRED, before, after, reason, tx)
+end
+note over S : bắt lỗi chỉ mục duy nhất → 409 (A4)
+S -> EB : 11: publish("session.table_changed", {sessionId, toTableCodes, changedAt})
+EB -> D : 12: onTableChanged(evt)
+D -> G : 13: notifyStation(KITCHEN / BAR, "ticket.table_changed", payload)
+S --> C : 14: TransferResult
+C --> F : 15: 200 {sessionId, toTableId, toTableCode}
+F --> NV : 16: cập nhật sơ đồ bàn
+@enduml

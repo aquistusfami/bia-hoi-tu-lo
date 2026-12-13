@@ -37,6 +37,17 @@ interface SessionOrder {
   lines: DraftLine[]
 }
 
+interface AvailabilityAffectedLine {
+  lineId: number
+  orderId: number
+  sessionId: number
+  assignedStaffId: number
+  areaIds: number[]
+  tableCodes: string[]
+  qtyEffective: number
+  saleUnitName: string
+}
+
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
 export function WaiterOrder({ userId, initialSessionId }: { userId: number; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
@@ -90,6 +101,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   }, [sessionId])
 
   useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
+  useRealtimeEvent('menu.availability_changed', useCallback(() => { void load() }, [load]))
   const selectedSession = sessions.find((session) => String(session.id) === sessionId)
 
   async function addLine(saleUnitId: number) {
@@ -246,12 +258,21 @@ interface TicketLine {
 
 export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [tickets, setTickets] = useState<TicketLine[]>([])
+  const [menu, setMenu] = useState<MenuItem[]>([])
+  const [affectedLines, setAffectedLines] = useState<AvailabilityAffectedLine[]>([])
+  const [affectedMenuName, setAffectedMenuName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<number | null>(null)
 
   const load = useCallback(() => {
-    api<TicketLine[]>(`/stations/${station}/tickets`)
-      .then(setTickets)
+    Promise.all([
+      api<TicketLine[]>(`/stations/${station}/tickets`),
+      api<MenuItem[]>(`/menu?includeInactive=true&station=${station}`),
+    ])
+      .then(([ticketLines, items]) => {
+        setTickets(ticketLines)
+        setMenu(items)
+      })
       .catch((err) => setError((err as Error).message))
   }, [station])
 
@@ -259,6 +280,25 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   useRealtimeEvent('order.sent', useCallback(() => load(), [load]))
   useRealtimeEvent('line.status_changed', useCallback(() => load(), [load]))
   useRealtimeEvent('ticket.table_changed', useCallback(() => load(), [load]))
+  useRealtimeEvent('menu.availability_changed', useCallback(() => load(), [load]))
+  useRealtimeEvent<{ menuItemName: string; lineId: number; tableCodes: string[]; qtyEffective: number; saleUnitName: string }>(
+    'menu.sold_out_impacted',
+    useCallback((payload) => {
+      setAffectedMenuName(payload.menuItemName)
+      setAffectedLines((current) => current.some((line) => line.lineId === payload.lineId)
+        ? current
+        : [...current, {
+            lineId: payload.lineId,
+            orderId: 0,
+            sessionId: 0,
+            assignedStaffId: 0,
+            areaIds: [],
+            tableCodes: payload.tableCodes,
+            qtyEffective: payload.qtyEffective,
+            saleUnitName: payload.saleUnitName,
+          }])
+    }, []),
+  )
   useRealtimeEvent('reconnected', useCallback(() => load(), [load]))
 
   async function update(lineId: number, action: 'START' | 'READY', qty?: number) {
@@ -281,6 +321,26 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const byOrder = new Map<number, TicketLine[]>()
   for (const t of tickets) byOrder.set(t.orderId, [...(byOrder.get(t.orderId) ?? []), t])
   const orders = [...byOrder.values()]
+
+  async function setAvailability(item: MenuItem) {
+    setBusy(item.id)
+    setError('')
+    setAffectedLines([])
+    setAffectedMenuName('')
+    try {
+      const r = await api<{ item: MenuItem; affectedLines: AvailabilityAffectedLine[] }>(`/menu-items/${item.id}/availability`, {
+        method: 'PATCH',
+        body: JSON.stringify({ soldOut: !item.soldOut }),
+      })
+      setAffectedMenuName(r.item.name)
+      setAffectedLines(r.item.soldOut ? r.affectedLines : [])
+      load()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
     <section>
@@ -318,7 +378,34 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
           )
         })}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
+      <div className="ticket">
+        <h3>Tình trạng thực đơn</h3>
+        {menu.map((item) => (
+          <div className="row" key={item.id}>
+            <span>{item.name} - <strong>{item.soldOut ? 'HẾT MÓN' : 'CÒN MÓN'}</strong></span>
+            <button
+              className="secondary"
+              disabled={busy !== null}
+              onClick={() => void setAvailability(item)}
+            >
+              {item.soldOut ? 'Báo có lại' : 'Báo hết'}
+            </button>
+          </div>
+        ))}
+      </div>
+      {(affectedMenuName || affectedLines.length > 0) && (
+        <div className="ticket" role="status">
+          <h3>Dòng món bị ảnh hưởng{affectedMenuName ? `: ${affectedMenuName}` : ''}</h3>
+          {affectedLines.length === 0
+            ? <p>Không có dòng món Đã gửi chưa làm nào đang bị ảnh hưởng.</p>
+            : affectedLines.map((line) => (
+                <div key={line.lineId}>
+                  Bàn {line.tableCodes.join(', ')} - {line.qtyEffective} × {affectedMenuName || line.saleUnitName}
+                </div>
+              ))}
+        </div>
+      )}
+            {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
 }

@@ -1,0 +1,49 @@
+@startuml
+' UC-F04 A3 / UC-E02 A9 Khách bỏ về: đóng phiên thất thu, mức thiết kế. Thiết kế: nhom-eh-phan-tich-thiet-ke.md mục 7.4.
+!include ../mau-dang-nhap/style.iuml
+actor ":Thu ngân" as TN
+actor ":Quản ca" as QC
+boundary ":WriteOffForm" as F
+control ":PaymentController" as C
+control ":WriteOffService" as WS
+participant ":CredentialsService" as CS <<auth>>
+participant ":SessionService" as SS <<session>>
+control ":InvoiceService" as IS
+participant ":InvoiceRepository" as IR
+participant ":PaymentRepository" as PR
+participant ":SessionClosingService" as SC <<session>>
+participant ":AuditService" as AU <<audit>>
+
+TN -> F : 1: "Khách bỏ về không trả…", nhập lý do
+QC -> F : 2: chọn tên, nhập PIN
+F -> C : 3: POST /api/sessions/{id}/write-off\n{supervisorId, pin, reason, expectedAmount}
+C -> WS : 4: writeOff(user, sessionId, input)
+WS -> CS : 5: verifySupervisorPin(supervisorId, pin, action)
+note right of CS : ngoài giao dịch: sai PIN → 401, nhật ký\nSUPERVISOR_PIN_FAILED vẫn được lưu (BR-G03)
+group tx = prisma.$transaction
+  WS -> WS : 6: CurrentShift.require(user.id, tx) (BR-F01)
+  WS -> SS : 7: getForBilling(sessionId, tx)
+  note right of SS : khóa hàng phiên; phải SERVING hoặc\nAWAITING_PAYMENT, nếu không → 409
+  WS -> IS : 8: requireAllServed, requireNoPendingReturns (BR-E01, BR-E02)
+  WS -> IR : 9: findBySession(sessionId, tx)
+  opt hóa đơn Mở lập theo dòng cũ
+    WS -> IS : 10: refresh(user, invoice, snap, tx) (BR-E05)
+  end
+  opt còn dòng chưa thuộc hóa đơn nào
+    WS -> IR : 11: create({code, sessionId, basedOnLineVersion}, free, tx)
+  end
+  loop mỗi hóa đơn Mở, Trả một phần
+    WS -> PR : 12: findByInvoice(id, tx), sumAllocated(id, tx)
+    note right of PR : còn PENDING → 409 TRANSFER_PENDING (BR-E11)
+  end
+  WS -> WS : 13: thất thu = Σ (số phải trả − đã thu)
+  note right of WS : = 0 → 409 NOTHING_TO_WRITE_OFF;\n≠ expectedAmount → 409 WRITE_OFF_AMOUNT_CHANGED
+  WS -> IR : 14: setStatus(id, WRITTEN_OFF), bumpVersion(id) cho từng hóa đơn
+  WS -> SC : 15: closeWrittenOff(sessionId, thất thu, tx)
+  note right of SC : phiên CLOSED, closeReason = WRITTEN_OFF,\nwrittenOffAmount; bàn sang Chờ dọn (BR-E14)
+  WS -> AU : 16: record({action: "SESSION_WRITTEN_OFF", actorId, approverId, reason, after}, tx)
+end
+WS --> C : 17: {writtenOffAmount, invoices, tableIds}
+C --> F : 18: 200
+F --> TN : 19: "Đã đóng phiên thất thu …, bàn sang Chờ dọn"
+@enduml

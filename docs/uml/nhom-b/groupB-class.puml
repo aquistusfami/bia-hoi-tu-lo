@@ -99,6 +99,15 @@ class OrderSentEvent <<event>> {
   orderId; sessionId
   lineIds[]; sentAt
 }
+class MenuAvailabilityChangedEvent <<event>> {
+  menuItemId; station
+  soldOut; changedAt
+}
+class SoldOutImpactedEvent <<event>> {
+  menuItemId; menuItemName
+  lineId; sessionId
+  tableCodes[]; qtyEffective
+}
 class IdempotencyGuard <<common>> {
   +check(key) // BR-B06
 }
@@ -177,6 +186,8 @@ GuestOrderController --> OrderLineService
 OrderService --> CatalogService : kiểm tra món/giá
 OrderService ..> OrderSentEvent : publish (sau commit)
 DispatchService ..> OrderSentEvent : subscribe
+DispatchService ..> MenuAvailabilityChangedEvent : publish
+DispatchService ..> SoldOutImpactedEvent : emit
 OrderService --> OrderRepository
 OrderLineService --> OrderLineRepository
 OrderService --> AuditService

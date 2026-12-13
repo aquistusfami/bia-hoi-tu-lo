@@ -1,0 +1,20 @@
+@startuml state_table
+' Biểu đồ trạng thái Bàn (Table, TableStatus). Nguồn: nhom-adf.md mục 0, BR-A10, BR-D01, BR-E14, BR-F10; code: catalog/table-state.ts.
+!include ../mau-dang-nhap/style.iuml
+state "Trống (AVAILABLE)" as Trong
+state "Có khách (OCCUPIED)" as CoKhach
+state "Chờ dọn (NEEDS_CLEANING)" as ChoDon
+state "Ngừng sử dụng (OUT_OF_SERVICE)" as Ngung
+
+[*] --> Trong
+Trong --> CoKhach : mở phiên, chuyển bàn đến, ghép thêm bàn\n[bàn Trống] / occupy() (BR-A10, BR-D01, BR-D03)
+CoKhach --> ChoDon : chuyển bàn đi, đóng phiên\n/ release() (BR-D01, BR-E14)
+ChoDon --> Trong : xác nhận đã dọn / markCleaned() (BR-F10)
+Trong --> Ngung : quản lý đặt
+Ngung --> Trong : quản lý mở lại
+note right of Trong
+  Đặt bàn không đổi trạng thái hiện tại của bàn (BR-A04).
+  Từ P04 trước giờ đặt, bàn Trống không xếp cho khách vãng lai
+  (chưa cài, chờ UC-A01).
+end note
+@enduml

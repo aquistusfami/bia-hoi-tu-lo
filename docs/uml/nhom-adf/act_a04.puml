@@ -1,0 +1,46 @@
+@startuml
+' Biểu đồ hoạt động UC-A04 Đón khách, mở phiên (NV02), luồng chính và nhánh A4, A5, A6.
+' A5 quay lại bước 3 (lọc và chọn lại bàn), A6 quay lại bước 2 (nhập lại số khách) theo đặc tả.
+' Đặc tả: docs/dac-ta/nhom-adf.md mục 4. Issue #11 (TV2).
+!include ../mau-dang-nhap/style.iuml
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #E8EEF4
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #1F3A5F
+|Phục vụ|
+start
+:Chọn "Đón khách" trên sơ đồ bàn;
+|Hệ thống|
+:Hiển thị các bàn theo khu vực
+kèm trạng thái;
+repeat
+  |Phục vụ|
+  :Nhập số khách, hỏi nhu cầu vị trí;
+  |Hệ thống|
+backward :Yêu cầu nhập số khách ≥ 1 (A6);
+repeat while (Số khách ≥ 1? (BR-A10)) is (không) not (đúng)
+repeat
+  :Lọc bàn Trống, đủ sức chứa,
+  không bị giữ cho lượt đặt sắp tới (BR-A04);
+  if (Có bàn phù hợp?) then (có)
+    |Phục vụ|
+    :Chọn một hoặc nhiều bàn liền kề,
+    xác nhận mở phiên;
+    |Hệ thống|
+  else (hết bàn, A4)
+    |Hệ thống|
+    :Báo khách chờ hoặc từ chối;
+    stop
+  endif
+backward :Báo bàn đã có phiên, làm mới sơ đồ (A5);
+repeat while (Mọi bàn còn Trống và chưa thuộc phiên đang mở? (BR-A10, BR-D09)) is (không) not (đúng)
+:Tạo phiên Đang phục vụ: số khách,
+nhân viên phụ trách, giờ mở, mã QR (BR-B12);
+:Gắn các bàn vào phiên,
+các bàn sang Có khách;
+:Cập nhật sơ đồ bàn trên các thiết bị;
+|Phục vụ|
+:Mở màn hình bàn của phiên (UC-B01);
+stop
+@enduml

@@ -10,29 +10,30 @@ const as = (role: Role): AuthUser => ({
   fullName: 'U',
   role,
 });
-const allowed = (role: Role, ability: 'prebill' | 'collect' | 'manageTax') =>
+const allowed = (role: Role, ability: 'prebill' | 'collect' | 'manageTax' | 'writeOff') =>
   policy.before(as(role)) ?? policy[ability](as(role));
 
 describe('PaymentPolicy (BR-G01)', () => {
   it.each([
-    ['PHUC_VU', true, false, false],
-    ['BEP', false, false, false],
-    ['QUAY_BIA', false, false, false],
-    ['THU_NGAN', true, true, false],
-    ['QUAN_CA', true, true, true],
+    ['PHUC_VU', true, false, false, true],
+    ['BEP', false, false, false, false],
+    ['QUAY_BIA', false, false, false, false],
+    ['THU_NGAN', true, true, false, true],
+    ['QUAN_CA', true, true, true, true],
   ] as const)(
-    '%s: tạm tính %s, thu tiền %s, thuế suất %s',
-    (role, prebill, collect, manageTax) => {
+    '%s: tạm tính %s, thu tiền %s, thuế suất %s, báo thất thu %s',
+    (role, prebill, collect, manageTax, writeOff) => {
       expect(allowed(role, 'prebill')).toBe(prebill);
       expect(allowed(role, 'collect')).toBe(collect);
       expect(allowed(role, 'manageTax')).toBe(manageTax);
+      expect(allowed(role, 'writeOff')).toBe(writeOff); // dòng "Đóng phiên thất thu", quản ca duyệt bằng PIN (BR-E16)
     },
   );
 
   it('chưa đăng nhập thì không có quyền', () => {
     expect(policy.before(null)).toBeUndefined();
     expect(
-      policy.prebill(null) || policy.collect(null) || policy.manageTax(null),
+      policy.prebill(null) || policy.collect(null) || policy.manageTax(null) || policy.writeOff(null),
     ).toBe(false);
   });
 });

@@ -1,0 +1,52 @@
+@startuml vopc_a04
+' UC-A04 Đón khách, mở phiên – biểu đồ lớp tham gia (VOPC), mức phân tích. Issue #11 (TV2).
+' Thuộc tính lấy tên theo mô hình miền (docs/uml/mo-hinh-mien.puml).
+!include ../mau-dang-nhap/style.iuml
+class ReceiveGuestForm <<boundary>> {
+  // hiển thị sơ đồ bàn()
+  // nhận số khách và bàn đã chọn()
+}
+class ReceiveGuestController <<control>> {
+  // lấy sơ đồ bàn()
+  // mở phiên()
+}
+class RealtimeGateway <<boundary>> {
+  // phát cập nhật sơ đồ bàn()
+}
+class Table <<entity>> {
+  code
+  capacity
+  status
+  // liệt kê theo khu vực()
+  // kiểm tra Trống()
+  // chuyển sang Có khách()
+}
+class Reservation <<entity>> {
+  arrivalTime
+  guestCount
+  status
+  // lấy bàn đang giữ()
+}
+class ServiceSession <<entity>> {
+  guestCount
+  openedAt
+  status
+  qrToken
+  assignedStaff
+  // tạo phiên()
+}
+class SessionTable <<entity>> {
+  attachedAt
+  detachedAt
+  // gắn bàn vào phiên()
+}
+ReceiveGuestForm --> ReceiveGuestController
+ReceiveGuestController --> Table
+ReceiveGuestController --> Reservation
+ReceiveGuestController --> ServiceSession
+ReceiveGuestController --> SessionTable
+ReceiveGuestController --> RealtimeGateway
+ServiceSession "*" -- "1..*" Table : uses
+(ServiceSession, Table) .. SessionTable
+Reservation "*" -- "1..*" Table : holds
+@enduml

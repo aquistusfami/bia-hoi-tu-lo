@@ -1,0 +1,35 @@
+@startuml seq_analysis_d01
+' UC-D01 Chuyển bàn - tuần tự luồng chính, mức phân tích (docs/dac-ta/nhom-adf-phan-tich-thiet-ke.md mục 2.5).
+' Việc 6 (#11), TV2. Đặc tả: docs/dac-ta/nhom-adf.md mục 5.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ" as NV
+boundary ":TransferTableForm" as F
+control ":TransferTableController" as C
+entity ":ServiceSession" as S
+entity ":SessionTable" as ST
+entity ":Table" as T
+entity ":Reservation" as R
+entity ":AuditLog" as A
+boundary ":RealtimeGateway" as G
+actor ":Bếp/Quầy" as BQ
+
+NV -> F : 1: // chọn bàn đang Có khách, chọn "Chuyển bàn"
+F -> C : 2: // lấy phiên và bàn đích(bàn nguồn)
+C -> S : 3: // lấy phiên của bàn nguồn, số khách, dòng món đang chờ
+C -> T : 4: // liệt kê bàn Trống đủ sức chứa
+C -> R : 5: // loại bàn đang giữ cho lượt đặt sắp tới (BR-A04, BR-D01)
+C --> F : 6: // phiên và danh sách bàn đích
+F --> NV : 7: // hiện bàn đích hợp lệ
+NV -> F : 8: // chọn bàn đích, lý do, xác nhận
+F -> C : 9: // chuyển bàn(phiên, bàn nguồn, bàn đích, lý do)
+C -> S : 10: // kiểm tra phiên chưa Đã đóng
+C -> ST : 11: // kiểm tra bàn nguồn đang thuộc phiên
+C -> T : 12: // kiểm tra bàn đích còn Trống (BR-D01, BR-D09)
+C -> ST : 13: // tháo bàn nguồn, gắn bàn đích; order giữ nguyên (BR-D02)
+C -> T : 14: // bàn đích sang Có khách, bàn nguồn sang Chờ dọn (BR-D01)
+C -> A : 15: // ghi người chuyển, giờ, bàn cũ/mới, lý do (BR-G05)
+C -> G : 16: // báo vị trí mới của phiên (BR-D02)
+G --> BQ : 17: // hiện bàn mới của các món đang làm
+C --> F : 18: // chuyển bàn thành công
+F --> NV : 19: // cập nhật sơ đồ bàn
+@enduml

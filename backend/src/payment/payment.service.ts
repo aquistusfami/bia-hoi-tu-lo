@@ -225,6 +225,8 @@ export class PaymentService {
     const inv = await this.mustInvoice(invoiceId, tx);
     if (inv.status === 'PAID')
       throw conflict('INVOICE_PAID', 'Hóa đơn đã thanh toán, không thu thêm'); // BR-E15
+    if (inv.status === 'WRITTEN_OFF')
+      throw conflict('INVOICE_WRITTEN_OFF', 'Hóa đơn đã chuyển Thất thu, không nhận giao dịch mới'); // BR-E16
     // A6, BR-E12: khóa lạc quan.
     if (!(await this.invoices.claimVersion(inv.id, input.invoiceVersion, tx)))
       throw conflict('INVOICE_CHANGED', 'Hóa đơn vừa được thu ngân khác cập nhật, tải lại hóa đơn');
