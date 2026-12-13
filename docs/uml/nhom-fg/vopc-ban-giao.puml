@@ -2,6 +2,7 @@
 ' Biểu đồ lớp tham gia (VOPC) UC-F02 ★ Bàn giao, kết thúc ca (NV17).
 ' Issue #10 (TV1). Theo mẫu docs/uml/mau-dang-nhap/vopc.puml.
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 skinparam nodesep 35
 skinparam ranksep 45
 

@@ -1,0 +1,54 @@
+@startuml tang
+skinparam defaultFontName Arial
+skinparam defaultFontSize 18
+skinparam shadowing false
+skinparam packageStyle rectangle
+package "Giao diện" <<layer>> {
+ [Ứng dụng nhân viên] as NV
+ [Trang theo dõi của khách] as KH
+}
+package "Ứng dụng" <<layer>> {
+ [API theo vai trò] as REST
+ [API tra cứu QR] as QR
+ [Điều phối nghiệp vụ] as UC
+ REST ..> UC
+ QR ..> UC
+}
+package "Hạ tầng" <<layer>> {
+ [Kho truy cập dữ liệu] as Repo
+ [Kênh sự kiện] as Bus
+ [Prisma] as ORM
+ Repo ..> ORM
+}
+NV ..> REST : HTTPS
+KH ..> QR : HTTPS
+UC ..> Repo
+UC ..> Bus
+@enduml
+@startuml phu-thuoc-ca
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam shadowing false
+package "Ca và đối soát" <<subsystem>> {
+ [HandoverService] as H
+ [ShiftService] as S
+ [CashClosingService] as CC
+}
+package "Phiên và order" <<subsystem>> {
+ [SessionService] as SE
+}
+package "Thanh toán" <<subsystem>> {
+ [InvoiceService] as I
+ [PaymentService] as P
+}
+package "Nhật ký" <<subsystem>> {
+ [AuditService] as A
+}
+S ..> SE
+S ..> A
+H ..> I
+H ..> SE
+H ..> A
+CC ..> A
+CC ..> P
+@enduml

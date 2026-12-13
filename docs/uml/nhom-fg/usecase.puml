@@ -2,6 +2,7 @@
 ' Biểu đồ use case nhóm F+G (TV1, việc 5). Đặc tả: docs/dac-ta/nhom-fg.md
 ' Use case xám nằm ở nhóm khác, chỉ vẽ để thấy quan hệ «extend».
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 left to right direction
 
 actor "Nhân viên" as NV

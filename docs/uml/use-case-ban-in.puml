@@ -1,0 +1,184 @@
+' FDD bản in được tạo bằng so-do-bao-cao.py. Cây sau là bản tóm tắt.
+@startwbs bia-phan-cap-tom-tat
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+* Quản lý phục vụ bàn
+** Phục vụ tại bàn
+*** A. Đặt bàn và đón khách
+*** B. Gọi món và điều phối
+*** C. Phục vụ và điều chỉnh
+*** D. Thay đổi bàn
+** Thanh toán và vận hành
+*** E. Kiểm đồ và thanh toán
+*** F. Ca và bàn giao
+*** G. Phân quyền và nhật ký
+*** H. Thuế và hóa đơn
+@endwbs
+
+@startuml bia-nhan-vien
+skinparam defaultFontName Arial
+actor "Nhân viên" as NV
+actor "Phục vụ" as PV
+actor "Bếp" as BEP
+actor "Quầy bia" as QB
+actor "Thu ngân" as TN
+actor "Quản ca" as QL
+NV <|-- PV
+NV <|-- BEP
+NV <|-- QB
+NV <|-- TN
+NV <|-- QL
+@enduml
+
+@startuml bia-ad
+!include mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam nodesep 20
+left to right direction
+actor "Nhân viên phục vụ" as PV
+actor "Thu ngân" as TN
+actor "Quản lý / quản ca" as QL
+rectangle "Bia hơi Tự Lo" {
+  usecase "Tiếp nhận đặt bàn" as A01
+  usecase "Thay đổi, hủy đặt bàn" as A02
+  usecase "Xử lý khách đặt\nđến muộn, không đến" as A03
+  usecase "Đón khách, mở phiên" as A04
+  usecase "Chuyển bàn" as D01
+  usecase "Ghép bàn, gộp phiên" as D02
+  usecase "Tách phiên" as D03
+}
+PV -- A01
+PV -- A02
+PV -- A03
+PV -- A04
+PV -- D01
+PV -- D02
+PV -- D03
+A01 -- TN
+A02 -- TN
+A04 -- TN
+D01 -- TN
+D02 -- TN
+D03 -- TN
+A03 -- QL
+@enduml
+
+@startuml bia-bc
+!include mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam nodesep 20
+left to right direction
+actor "Khách hàng" as KH
+actor "Nhân viên phục vụ" as PV
+actor "Nhân viên bếp" as BEP
+actor "Nhân viên quầy bia" as QB
+actor "Thu ngân" as TN
+actor "Quản lý / quản ca" as QL
+rectangle "Bia hơi Tự Lo" {
+  usecase "Gọi món, gọi thêm,\ngửi bếp/quầy" as B01
+  usecase "Chế biến, cập nhật\ntrạng thái món" as B02
+  usecase "Báo hết món" as B03
+  usecase "Theo dõi khu vực\nvà món sẵn sàng" as B04
+  usecase "Theo dõi order\ntại bàn qua QR" as B05
+  usecase "Phục vụ món" as C01
+  usecase "Đổi, hủy món,\nxử lý sự cố món" as C02
+}
+KH -- B05
+PV -- B01
+PV -- B04
+PV -- C01
+PV -- C02
+BEP -- B02
+BEP -- B03
+BEP -- C02
+QB -- B02
+QB -- B03
+QB -- C02
+B01 -- TN
+C02 -- TN
+C02 -- QL
+@enduml
+
+@startuml bia-e
+!include mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam nodesep 20
+left to right direction
+actor "Nhân viên phục vụ" as PV
+actor "Nhân viên quầy bia" as QB
+actor "Thu ngân" as TN
+actor "Quản lý / quản ca" as QL
+rectangle "Bia hơi Tự Lo" {
+  usecase "Kiểm đồ, lập tạm tính" as E01
+  usecase "Thanh toán" as E02
+  usecase "Tách hóa đơn" as E03
+  usecase "Áp dụng giảm giá" as E04
+  usecase "Điều chỉnh, hoàn tiền\nsau thanh toán" as E05
+}
+PV -- E01
+QB -- E01
+E01 -- TN
+E02 -- TN
+E03 -- TN
+E04 -- TN
+E05 -- TN
+E04 -- QL
+E05 -- QL
+@enduml
+
+@startuml bia-f
+!include mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam nodesep 20
+left to right direction
+actor "Nhân viên phục vụ" as PV
+actor "Nhân viên" as NV
+actor "Thu ngân" as TN
+actor "Quản lý / quản ca" as QL
+rectangle "Bia hơi Tự Lo" {
+  usecase "Nhận ca, nhận khu vực" as F01
+  usecase "Bàn giao, kết thúc ca" as F02
+  usecase "Chốt ca thu ngân,\nđối soát tiền" as F03
+  usecase "Kết thúc phiên" as F04
+  usecase "Dọn bàn" as F05
+}
+PV -- F04
+PV -- F05
+F03 -- TN
+F04 -- TN
+F05 -- TN
+F04 -- QL
+F02 -- QL
+F03 -- QL
+NV -- F01
+NV -- F02
+@enduml
+
+@startuml bia-gh
+!include mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam nodesep 20
+left to right direction
+actor "Nhân viên" as NV
+actor "Quản lý / quản ca" as QL
+rectangle "Bia hơi Tự Lo" {
+  usecase "Đăng nhập bằng\ntài khoản hoặc PIN" as G01
+  usecase "Quản lý tài khoản, vai trò" as G02
+  usecase "Quản lý danh mục\nvà tham số" as G03
+  usecase "Phê duyệt bằng\nPIN quản ca" as G04
+  usecase "Xem nhật ký thao tác" as G05
+  usecase "Quản lý thuế suất theo nhóm món,\nxem doanh thu theo nhóm thuế" as H01
+}
+G02 -- QL
+G03 -- QL
+G04 -- QL
+G05 -- QL
+H01 -- QL
+NV -- G01
+@enduml
