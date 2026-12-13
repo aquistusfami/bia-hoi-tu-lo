@@ -42,7 +42,9 @@ for (const [t, areas] of [[qc, [1]], [pv, [1]], [qb, []], [bep, []], [tn, []]]) 
   const r = await call(t, 'POST', '/shifts', { areaIds: areas });
   if (![200, 201, 409].includes(r.status)) throw new Error(`nhận ca ${r.status} ${JSON.stringify(r.data)}`);
 }
-check('Năm vai trò nhận ca (BR-F01)', true);
+const onShift = [];
+for (const t of [qc, pv, qb, bep, tn]) onShift.push(!!(await must(t, 'GET', '/shifts/current')).shift);
+check('Năm vai trò nhận ca (BR-F01)', onShift.every(Boolean), onShift.map((x) => (x ? 'có ca' : 'chưa có ca')).join(', '));
 
 const tableId = Number(process.env.TABLE_ID || 4);
 const sess = await must(pv, 'POST', '/sessions', { guestCount: 4, tableIds: [tableId] });
@@ -76,7 +78,13 @@ const serveAll = async () => {
     if (s.qtyServable > 0) await must(pv, 'POST', `/order-lines/${s.lineId}/serve`, { quantity: s.qtyServable, version: s.version });
 };
 await serveAll();
-check('Quầy, bếp làm xong và mang ra bia, lạc; nem chua bếp chưa làm', true);
+lines = await allLines();
+const st = (u) => lineOf(u)?.status;
+check(
+  'Quầy, bếp làm xong và mang ra bia, lạc; nem chua bếp chưa làm',
+  [KET, TIGER, LAC].every((u) => st(u) === 'SERVED') && st(NEM) === 'SENT',
+  `két ${st(KET)}, Tiger ${st(TIGER)}, lạc ${st(LAC)}, nem ${st(NEM)}`,
+);
 
 let r = await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
 let list = await must(tn, 'GET', '/checkout/sessions');
@@ -94,7 +102,7 @@ const nem = lineOf(NEM);
 const created = await must(pv, 'POST', `/order-lines/${nem.id}/cancel-requests`, { quantity: 1, version: nem.version, reason: 'Khách đổi ý' });
 await must(bep, 'POST', `/cancel-requests/${created[0].id}/station-response`, { stoppableQty: 1 }, [200, 201]);
 r = await call(pv, 'POST', `/sessions/${sessionId}/prebill`);
-check('Hủy nem chua chưa làm (bếp xác nhận dừng được, UC-C02): hết dòng chưa phục vụ', r.status !== 409 || r.data.code !== 'UNSERVED_LINES', `${r.status}`);
+check('Hủy nem chua chưa làm (bếp xác nhận dừng được, UC-C02): hết dòng chưa phục vụ, lập được tạm tính', r.status === 200, `${r.status} ${r.data.code ?? ''}`);
 
 const returnable = await must(pv, 'GET', `/sessions/${sessionId}/returnable-lines`);
 const ketR = returnable.find((l) => l.byBottle);

@@ -15,7 +15,7 @@ start
 :Hiện số phải trả, đã thu, còn phải trả;
 repeat
   |Thu ngân|
-  if (Khách bỏ về không trả? (A9)) then (có)
+  if (Khách bỏ về không trả? (A9)) then ([có])
     |Quản ca|
     :Chọn tên, nhập PIN, ghi lý do;
     |Hệ thống|
@@ -25,26 +25,34 @@ repeat
       thì từ chối (409 TRANSFER_PENDING)
     end note
     stop
-  else (không)
+  else ([không])
   endif
   |Thu ngân|
   :Chọn phương thức, nhập số tiền;
   |Hệ thống|
-  if (Phương thức?) then (chuyển khoản, A1)
+  if (Phương thức?) then ([chuyển khoản, A1])
     :Tạo giao dịch Chờ xác nhận,\nnội dung = mã hóa đơn (BR-E11);
     |Thu ngân|
-    :Kiểm tra tiền về tài khoản quán,\nnhập số thực nhận (không về: Thất bại);
-    |Hệ thống|
-    :Tách phần phân bổ và phần dư Chờ hoàn (BR-E09);
-  else (tiền mặt)
+    :Kiểm tra tài khoản quán;
+    if (Tiền đã về?) then ([tiền về])
+      :Nhập số thực nhận;
+      |Hệ thống|
+      :Tách phần phân bổ và phần dư Chờ hoàn (BR-E09);
+    else ([không về])
+      |Hệ thống|
+      :Giao dịch Thất bại, không phân bổ,\nsố còn phải trả giữ nguyên;
+    endif
+  else ([tiền mặt])
     :Kiểm phiên bản hóa đơn (A6, BR-E12);\nghi giao dịch Thành công, tính tiền thối,\ngắn ca người thu (BR-F06);
   endif
-repeat while (Còn phải trả > 0?) is (có · Trả một phần, A4)
--> không;
+repeat while (Còn phải trả > 0?) is ([có] · Trả một phần, A4)
+-> [không];
 :Hóa đơn Đã thanh toán, chốt thuế suất theo giờ máy chủ (BR-H02);
 :In hóa đơn;
-if (Mọi hóa đơn của phiên đã thanh toán?) then (có)
+if (Mọi hóa đơn của phiên đã thanh toán?) then ([có])
   :Phiên Đã thanh toán, bàn vẫn Có khách (BR-E14);
+else ([không])
+  :Phiên vẫn Chờ thanh toán,\nthu ngân thu hóa đơn còn lại;
 endif
 stop
 @enduml
