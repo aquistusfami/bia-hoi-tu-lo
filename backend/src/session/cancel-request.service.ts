@@ -24,6 +24,7 @@ import {
   applyCancel,
   applyWaive,
   checkStoppable,
+  qtyUnprepared,
   splitCancel,
 } from './cancel-quantities.js';
 import {
@@ -60,6 +61,8 @@ export interface CancelRequestView {
   station: PrepStation;
   quantity: number;
   stoppableQty: number | null;
+  /** Phần bếp/quầy chưa làm của dòng: trạm chỉ dừng được tối đa min(quantity, unprepared). */
+  unprepared: number;
   reason: string;
   status: CancelRequestStatus;
   requestedBy: { id: number; fullName: string };
@@ -100,6 +103,7 @@ export function cancelRequestView(r: CancelRequestRow): CancelRequestView {
     station: line.saleUnit.menuItem.station,
     quantity: r.quantity,
     stoppableQty: r.stoppableQty,
+    unprepared: qtyUnprepared(line),
     reason: r.reason,
     status: r.status,
     requestedBy: r.requestedBy,

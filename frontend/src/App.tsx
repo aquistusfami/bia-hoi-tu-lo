@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, getToken, roleName, setToken, type User } from './api'
+import { CashierCancel, StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
@@ -168,8 +169,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           <ReadyLines />
         </>
       )}
+      {view === 'home' && user.role === 'THU_NGAN' && <CashierCancel />}
       {view === 'home' && user.role === 'BEP' && <StationTickets station="KITCHEN" />}
+      {view === 'home' && user.role === 'BEP' && <StationCancelPanel station="KITCHEN" />}
       {view === 'home' && user.role === 'QUAY_BIA' && <StationTickets station="BAR" />}
+      {view === 'home' && user.role === 'QUAY_BIA' && <StationCancelPanel station="BAR" />}
       {view === 'home' && (user.role === 'QUAY_BIA' || user.role === 'QUAN_CA') && <ReturnConfirmPanel />}
       {view === 'home' && user.role === 'QUAN_CA' && <MenuAdmin />}
       {view === 'home' && <PendingHandovers user={user} />}

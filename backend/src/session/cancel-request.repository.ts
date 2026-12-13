@@ -23,6 +23,7 @@ const cancelInclude = {
       status: true,
       qtyOrdered: true,
       qtyCancelled: true,
+      qtyPrepared: true,
       note: true,
       saleUnit: {
         select: {

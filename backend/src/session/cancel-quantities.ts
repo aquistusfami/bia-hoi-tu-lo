@@ -28,10 +28,13 @@ export interface CancelSplit {
 const CANCELLABLE: OrderLineStatus[] = ['SENT', 'IN_PROGRESS', 'READY'];
 
 /** Số còn hiệu lực = đã gọi − đã hủy. */
-const effective = (l: CancelLineQty) => l.qtyOrdered - l.qtyCancelled;
+const effective = (l: Pick<CancelLineQty, 'qtyOrdered' | 'qtyCancelled'>) =>
+  l.qtyOrdered - l.qtyCancelled;
 
 /** Phần chưa làm của dòng: còn hiệu lực mà bếp/quầy chưa báo xong. */
-export function qtyUnprepared(line: CancelLineQty): number {
+export function qtyUnprepared(
+  line: Pick<CancelLineQty, 'qtyOrdered' | 'qtyCancelled' | 'qtyPrepared'>,
+): number {
   return Math.max(0, effective(line) - line.qtyPrepared);
 }
 

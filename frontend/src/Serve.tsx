@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from './api'
+import { CancelPanel } from './Cancel'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
 
 // UC-C01 Phục vụ món (NV06). Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.1 (ServePanel), 4.1.
@@ -28,6 +29,9 @@ interface ReadyLine {
 }
 
 interface ReadySession { sessionId: number; tables: string[]; lines: number }
+
+/** Một phiên của GET /sessions/open. */
+interface OpenSession { id: number; tables: { code: string }[] }
 
 const statusLabel: Record<ServeLine['status'], string> = { SENT: 'Đã gửi', IN_PROGRESS: 'Đang làm', READY: 'Sẵn sàng' }
 
@@ -75,6 +79,7 @@ export function ServePanel({ sessionId, title, onClose, onServed }: {
   const reload = useCallback(() => { load() }, [load])
   useRealtimeEvent('line.served', reload)
   useRealtimeEvent('line.ready', reload)
+  useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
 
   const key = (l: ServeLine) => `${l.lineId}:${l.version}`
@@ -158,6 +163,7 @@ export function ServePanel({ sessionId, title, onClose, onServed }: {
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
+      {!closed && !needShift && <CancelPanel sessionId={sessionId} onChanged={reload} />}
     </section>
   )
 }
@@ -170,11 +176,13 @@ export function ServePanel({ sessionId, title, onClose, onServed }: {
 export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [sessions, setSessions] = useState<ReadySession[] | null>(null)
   const [selected, setSelected] = useState<ReadySession | null>(null)
+  const [open, setOpen] = useState<OpenSession[]>([])
   const [error, setError] = useState('')
 
   const load = useCallback(() => {
-    return api<ReadyLine[]>('/ready-lines')
-      .then((r) => { setSessions(groupBySession(r)); setError('') })
+    // Gộp hai lời gọi để lỗi của lời này không bị lời kia xóa mất.
+    return Promise.all([api<OpenSession[]>('/sessions/open'), api<ReadyLine[]>('/ready-lines')])
+      .then(([o, r]) => { setOpen(o); setSessions(groupBySession(r)); setError('') })
       .catch((e: Error) => setError(e.message))
   }, [])
 
@@ -195,6 +203,8 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
       />
     )
 
+  const others = open.filter((o) => !sessions?.some((s) => s.sessionId === o.id))
+
   return (
     <section aria-label="Món sẵn sàng">
       <div className="row">
@@ -206,6 +216,17 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
       {sessions?.map((s) => (
         <button key={s.sessionId} type="button" className="secondary pick" onClick={() => setSelected(s)}>
           {tableLabel(s.tables)}: {s.lines} món sẵn sàng
+        </button>
+      ))}
+      {others.length > 0 && <h3>Bàn khác đang phục vụ (hủy món)</h3>}
+      {others.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          className="secondary pick"
+          onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: 0 })}
+        >
+          {tableLabel(s.tables.map((t) => t.code))}
         </button>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
