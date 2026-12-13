@@ -1,0 +1,65 @@
+@startuml
+' UC-E01 Kiểm đồ, lập tạm tính, mức thiết kế. Phân tích: seq_analysis_e01.puml. Trả đồ: nhom-c-phan-tich-thiet-ke.md mục 6.
+!include ../mau-dang-nhap/style.iuml
+actor ":Phục vụ / Thu ngân" as NV
+boundary ":PaymentPage" as F
+boundary ":ReturnEntryPanel" as RP
+actor ":Quầy bia" as QB
+control ":PaymentController" as C
+control ":CheckoutService" as CK
+control ":InvoiceService" as IS
+participant ":SessionService" as SS <<session>>
+participant ":ReturnRequestService" as RS <<session>>
+participant ":CatalogService" as CS <<catalog>>
+participant ":BillingCalculator" as BC
+participant ":TaxRateService" as TR
+participant ":AuditService" as AU <<audit>>
+
+== Yêu cầu thanh toán (bước 1–3) ==
+NV -> F : 1: chọn bàn, "Yêu cầu thanh toán"
+F -> C : 2: POST /api/sessions/{id}/request-payment
+C -> CK : 3: requestPayment(user, sessionId)
+group tx
+  CK -> SS : 4: getForBilling(sessionId, tx)
+  note right of SS : khóa hàng phiên; PAID, CLOSED → 409
+  CK -> SS : 5: markAwaitingPayment(sessionId, tx)
+  CK -> AU : 6: record(PAYMENT_REQUESTED) (chỉ lần đầu)
+  CK -> SS : 7: getUnservedLines(sessionId, tx)
+end
+CK --> F : 8: {unserved}
+note right of F : còn món chưa phục vụ → liệt kê, dừng (A1, BR-E01)
+
+== Kiểm đồ (bước 4–7, BR-E02, BR-C08) ==
+F -> RP : 9: hiện ReturnEntryPanel(sessionId)
+RP -> RS : 10: GET /sessions/{id}/returnable-lines
+alt không có chai/lon/két (A2) hoặc bấm "Không có đồ trả"
+  RP --> F : 11: onChecked()
+else có đồ trả
+  NV -> RP : 12: nhập số trả
+  RP -> RS : 13: POST /sessions/{id}/return-requests
+  RS --> QB : 14: realtime return.requested
+  QB -> RS : 15: POST /return-requests/{id}/confirm (số thực nhận, A4)
+  note right of RS : cộng qtyReturned / bottlesReturned,\ntăng lineVersion (BR-E05)
+  RS --> RP : 16: realtime return.resolved
+  RP --> F : 17: onChecked() khi hết yêu cầu chờ
+end
+
+== Tạm tính (bước 8–9) ==
+F -> C : 18: POST /api/sessions/{id}/prebill
+C -> IS : 19: prebill(sessionId)
+group tx (chỉ đọc)
+  IS -> SS : 20: getForBilling(sessionId, tx)
+  IS -> SS : 21: getUnservedLines → còn thì 409 UNSERVED_LINES
+  IS -> RS : 22: hasPending(sessionId, tx)
+  note right of RS : còn yêu cầu chờ quầy bia →\n409 RETURN_PENDING, màn hình quay lại bước 9 (A5)
+  IS -> CS : 23: getSaleUnits(ids)
+  IS -> BC : 24: billLines(lines, units)
+  note right of BC : thành tiền = (phục vụ − trả − miễn) × đơn giá;\nkét: − chai trả × giá hoàn (BR-E03, BR-E04)
+  IS -> BC : 25: amountDue(lines, giảm giá)
+  IS -> TR : 26: effectiveRates(nhóm thuế, now)
+  IS -> BC : 27: taxByGroup(lines, giảm giá, rates)
+end
+IS --> F : 28: PreBill(lineVersion, at, lines, amountDue, paid, remaining, taxLines)
+F --> NV : 29: hiện / in "TẠM TÍNH – CHƯA THU TIỀN"
+note right of F : không ghi gì; hết hiệu lực khi lineVersion đổi (BR-E05)
+@enduml

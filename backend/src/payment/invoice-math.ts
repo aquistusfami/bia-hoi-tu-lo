@@ -82,3 +82,83 @@ export function billedForInvoice(
 export function invoiceCode(sessionId: number, seq: number): string {
   return `HD${sessionId}N${seq}`;
 }
+
+/** Số thứ tự cho hóa đơn mới của phiên: lớn hơn mọi số đang có (hóa đơn tách bị gộp thì bị xóa nên số có thể không liền). */
+export function nextInvoiceSeq(invoices: { code: string }[]): number {
+  let max = 0;
+  for (const i of invoices) {
+    const m = /N(\d+)$/.exec(i.code);
+    max = Math.max(max, m ? Number(m[1]) : 0);
+  }
+  return Math.max(max, invoices.length) + 1;
+}
+
+/** Lỗi dữ liệu tách hóa đơn do thu ngân nhập (400 kèm mã). */
+export class SplitError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * UC-E03 tách theo món (BR-E07, BR-H06). pool: phần tách được (dòng của hóa đơn Mở chưa có giao dịch và dòng mới
+ * chưa thuộc hóa đơn nào), thứ tự gọi món. parts[k]: số lượng thu ngân gán cho hóa đơn thứ k (k ≥ 1 có thể rỗng).
+ * Phần chưa gán vào hóa đơn đầu (bước 4). Trả dòng của từng hóa đơn; tổng thành tiền bằng tổng của pool.
+ */
+export function splitByItem(
+  pool: BilledLine[],
+  lines: BillableLine[],
+  parts: InvoiceLineQty[][],
+): BilledLine[][] {
+  if (parts.length < 2)
+    throw new SplitError('SPLIT_TOO_FEW', 'Tách thành ít nhất 2 hóa đơn');
+  const src = new Map(lines.map((l) => [l.orderLineId, l]));
+  const byLine = new Map(pool.map((b) => [b.orderLineId, b]));
+  const assigned = parts.map(() => new Map<number, number>());
+  const total = new Map<number, number>();
+
+  parts.forEach((part, k) => {
+    for (const { orderLineId, quantity } of part) {
+      if (quantity === 0) continue;
+      const b = byLine.get(orderLineId);
+      if (!b)
+        throw new SplitError('LINE_NOT_SPLITTABLE', `Dòng món ${orderLineId} không thuộc phần còn tách được`);
+      if (!Number.isInteger(quantity) || quantity < 0)
+        throw new SplitError('INVALID_SPLIT_QUANTITY', 'Số lượng gán là số nguyên không âm');
+      if (assigned[k].has(orderLineId))
+        throw new SplitError('INVALID_SPLIT_QUANTITY', `Dòng món ${orderLineId} gán hai lần vào cùng một hóa đơn`);
+      // Dòng két có trả lẻ theo chai: thành tiền không chia theo đơn vị được, giữ cả dòng trong một hóa đơn (bước 3).
+      if (src.get(orderLineId)!.bottlesReturned > 0 && quantity !== b.quantity)
+        throw new SplitError('LINE_NOT_DIVISIBLE', `Dòng món ${orderLineId} (két có trả chai) phải để nguyên cả dòng trong một hóa đơn`);
+      assigned[k].set(orderLineId, quantity);
+      total.set(orderLineId, (total.get(orderLineId) ?? 0) + quantity);
+    }
+  });
+
+  // Bước 4: mỗi đơn vị thuộc đúng một hóa đơn; phần chưa gán vào hóa đơn đầu.
+  for (const b of pool) {
+    const t = total.get(b.orderLineId) ?? 0;
+    if (t > b.quantity)
+      throw new SplitError('INVALID_SPLIT_QUANTITY', `Dòng món ${b.orderLineId}: gán ${t}, chỉ có ${b.quantity}`);
+    if (t < b.quantity)
+      assigned[0].set(b.orderLineId, (assigned[0].get(b.orderLineId) ?? 0) + b.quantity - t);
+  }
+
+  const out = assigned.map((qty) =>
+    pool
+      .filter((b) => qty.has(b.orderLineId))
+      .map((b) => portion(b, src.get(b.orderLineId)!.unitPrice, qty.get(b.orderLineId)!)),
+  );
+  out.forEach((ls, k) => {
+    if (!ls.some((l) => l.amount > 0))
+      throw new SplitError('EMPTY_SPLIT_PART', `Hóa đơn tách thứ ${k + 1} chưa có món`);
+  });
+  const sum = (ls: BilledLine[]) => ls.reduce((s, l) => s + l.amount, 0);
+  // BR-E07: tổng các hóa đơn bằng số phải trả của phần đã tách.
+  if (out.reduce((s, ls) => s + sum(ls), 0) !== sum(pool))
+    throw new BillingError('Tổng các hóa đơn tách khác tổng phần tách (BR-E07)');
+  return out;
+}
