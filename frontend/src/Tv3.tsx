@@ -83,21 +83,23 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
       setMenu(items)
       return
     }
-  }, [])
+  }, [initialSessionId])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     api<MenuItem[]>('/menu').then(setMenu).catch((err) => setError((err as Error).message))
   }, [])
 
+  // Đổi bàn: bỏ giỏ và xác nhận đọc lại của bàn cũ (BR-B04), bỏ qua phản hồi về muộn của bàn cũ.
   useEffect(() => {
-    if (!sessionId) {
-      setOrders([])
-      return
-    }
+    setOrders([])
+    setConfirmed(false)
+    if (!sessionId) return
+    let stale = false
     api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
-      .then((r) => setOrders(r.orders))
-      .catch((err) => setError((err as Error).message))
+      .then((r) => { if (!stale) setOrders(r.orders) })
+      .catch((err) => { if (!stale) setError((err as Error).message) })
+    return () => { stale = true }
   }, [sessionId])
 
   useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
@@ -177,7 +179,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
       {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở phiên ở Sơ đồ bàn trước.</p>}
       <div className="chips" role="group" aria-label="Bàn">
         {sessions.map((s) => (
-          <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} onClick={() => setSessionId(String(s.id))}>
+          <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => setSessionId(String(s.id))}>
             {s.tables.map((t) => t.code).join(', ')}
           </button>
         ))}
