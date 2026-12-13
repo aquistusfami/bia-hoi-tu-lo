@@ -12,6 +12,7 @@ import { CurrentShift } from '../common/current-shift.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import type { SessionStatus } from '../generated/prisma/client.js';
+import { findLineLockingSession } from './lock-line.js';
 import { applyWaive } from './cancel-quantities.js';
 import type {
   LinkReplacementInput,
@@ -155,7 +156,7 @@ export class LineReplacementService {
     const { result, sourceQr, targetQr, status, qtyServed } =
       await this.prisma.$transaction(async (tx) => {
         await this.currentShift.require(user.id, tx); // BR-F01
-        const line = await this.lockOpenLine(lineId, tx);
+        const line = await this.lockOpenLine(lineId, tx, input.targetSessionId);
         if (line.version !== input.version) throw lineChanged();
         const sourceSessionId = line.order.sessionId;
         if (input.targetSessionId === sourceSessionId)
@@ -276,8 +277,18 @@ export class LineReplacementService {
   }
 
   /** Khóa dòng món (SELECT … FOR UPDATE của TV3), phiên phải còn phục vụ. */
-  private async lockOpenLine(lineId: number, tx: DbTx): Promise<LockedLine> {
-    const line = await this.orders.findLineWithOrderForUpdate(lineId, tx);
+  private async lockOpenLine(
+    lineId: number,
+    tx: DbTx,
+    otherSessionId?: number,
+  ): Promise<LockedLine> {
+    const line = await findLineLockingSession(
+      this.orders,
+      this.sessions,
+      lineId,
+      tx,
+      otherSessionId,
+    );
     if (!line) throw new NotFoundException('Không tìm thấy dòng món');
     if (!OPEN_SESSION.includes(line.order.session.status))
       throw conflict(

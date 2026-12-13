@@ -17,6 +17,7 @@ import {
   LineQuantityError,
   qtyServable,
 } from './line-quantities.js';
+import { findLineLockingSession } from './lock-line.js';
 import { OrderRepository } from './order.repository.js';
 import type { ServeInput } from './serve.schemas.js';
 import {
@@ -90,7 +91,13 @@ export class ServeService {
       async (tx) => {
         await this.currentShift.require(user.id, tx); // 12: BR-F01, chưa nhận ca 403
 
-        const line = await this.orders.findLineWithOrderForUpdate(lineId, tx); // 13: FOR UPDATE
+        // 13: khóa phiên rồi khóa dòng (#108)
+        const line = await findLineLockingSession(
+          this.orders,
+          this.sessions,
+          lineId,
+          tx,
+        );
         if (!line) throw new NotFoundException('Không tìm thấy dòng món');
         const session = line.order.session;
         if (!OPEN_SESSION.includes(session.status))

@@ -38,6 +38,7 @@ import type {
   StationResponseInput,
   WaiveInput,
 } from './cancel-request.schemas.js';
+import { findLineLockingSession } from './lock-line.js';
 import { LineQuantityError } from './line-quantities.js';
 import { OrderRepository } from './order.repository.js';
 import {
@@ -537,7 +538,12 @@ export class CancelRequestService {
 
   /** Khóa dòng món (SELECT … FOR UPDATE của TV3), phiên phải còn phục vụ. */
   private async lockOpenLine(lineId: number, tx: DbTx): Promise<LockedLine> {
-    const line = await this.orders.findLineWithOrderForUpdate(lineId, tx);
+    const line = await findLineLockingSession(
+      this.orders,
+      this.sessions,
+      lineId,
+      tx,
+    );
     if (!line) throw new NotFoundException('Không tìm thấy dòng món');
     if (!OPEN_SESSION.includes(line.order.session.status))
       throw conflict(
