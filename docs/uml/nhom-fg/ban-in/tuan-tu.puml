@@ -1,0 +1,334 @@
+@startuml seq-analysis-gui
+!include style.iuml
+mainframe sd Lập và gửi bàn giao
+actor "Nhân viên" as NV
+boundary ":ShiftHandover\nForm" as F
+control ":ShiftHandover\nController" as C
+entity ":Shift" as S
+entity ":Service\nSession" as SS
+entity ":Invoice" as I
+entity ":Handover" as H
+NV -> F ++ : Kết thúc ca
+alt A3 · Thu ngân
+  ref over F, C : Chốt ca thu ngân
+else Nhân viên khác
+  F -> C ++ : Lập biên bản
+  C -> S ++ : Tìm ca mở
+  S --> C -- : Ca và khu vực
+  C -> SS ++ : Tổng hợp việc dở
+  SS --> C -- : Các phiên đang phục vụ
+  C -> I ++ : Tra khoản chưa tất toán
+  I --> C -- : Hóa đơn và khoản dư
+  C --> F -- : Bản xem trước
+  alt A7 · Hủy trước khi gửi
+    NV -> F : Đóng màn hình
+    F --> NV : Ca vẫn mở
+  else Tiếp tục
+    opt Có việc dở hoặc tiền thu hộ
+      NV -> F : Chọn người\nnhận
+    end
+    opt A2 · Có thu hộ (đề xuất)
+      NV -> F : Nhập tiền thực có
+      F -> C : Tính chênh lệch
+    end
+    NV -> F : Gửi bàn giao
+    F -> C ++ : Kiểm tra lại dữ liệu
+    alt A9 · Dữ liệu thay đổi hoặc người nhận sai
+      C --> F : Yêu cầu xem hoặc chọn lại
+    else Dữ liệu hợp lệ
+    alt A1 · Không có việc cần giao
+      C -> S : Ghi giờ kết thúc
+    else Cần người nhận
+      C -> H : Lưu biên bản
+      C -> S : Ghi giờ kết thúc
+    end
+    C --> F : Đã bàn giao
+    end
+    deactivate C
+  end
+end
+deactivate F
+@enduml
+
+@startuml seq-analysis-nhan
+!include style.iuml
+mainframe sd Tiếp nhận công việc
+actor "Người nhận" as NN
+boundary ":ShiftHandover\nForm" as F
+control ":ShiftHandover\nController" as C
+entity ":Handover" as H
+entity ":ServiceSession" as SS
+alt Nhân viên ca sau
+  ref over NN, C : Nhận ca và khu vực
+else A8 · Đã có ca mở
+  NN -> F : Chọn biên bản
+else A4 · Quản ca nhận thay
+  NN -> F : Nhận thay
+end
+F -> C ++ : Xác nhận
+C -> H ++ : Ghi ca nhận có điều kiện
+H --> C -- : Kết quả xác nhận
+alt Nhận thành công
+  C -> SS ++ : Đổi người phụ trách
+  SS --> C -- : Các phiên đã chuyển
+  C --> F : Đã tiếp nhận
+else Ca khác đã nhận
+  C --> F : Báo xung đột
+else Chính ca này đã nhận
+  C --> F : Kết quả cũ
+end
+deactivate C
+@enduml
+
+@startuml seq-analysis-duyet
+!include style.iuml
+mainframe sd Duyệt kết thúc ca
+actor "Quản ca" as QC
+boundary ":Supervisor\nApprovalForm" as F
+control ":ShiftHandover\nController" as C
+entity ":Handover" as H
+entity ":Shift" as S
+entity ":AuditLog" as A
+QC -> F ++ : Xem ca chờ duyệt
+opt A6 · Trên thiết bị nhân viên
+  ref over QC, C : Xác thực PIN quản ca
+end
+F -> C ++ : Gửi quyết định
+alt A5 · Từ chối
+  C -> A : Ghi lý do
+  C --> F : Chờ bổ sung
+else A4 · Duyệt khi biên bản chưa có người nhận
+  C --> F : Yêu cầu tiếp nhận trước
+else Duyệt khi đủ điều kiện
+  opt Có biên bản đã xác nhận
+    C -> H : Ghi người duyệt
+  end
+  C -> S : Chốt ca
+  C -> A : Ghi nhật ký chốt ca
+  C --> F : Đã chốt
+end
+deactivate C
+F --> QC -- : Hiện kết quả
+@enduml
+
+@startuml seq-design-gui
+!include style.iuml
+mainframe sd D1 · Xem trước và gửi
+actor "Nhân viên" as NV
+boundary ":EndShift" as UI
+control ":Shift\nController" as C
+control ":Handover\nService" as H
+participant ":Session\nService" as S
+participant ":Invoice\nService" as I
+NV -> UI ++ : Kết thúc ca
+loop Xem lần đầu hoặc xem lại trước khi gửi
+  UI -> C ++ : Xem trước
+  C -> H ++ : preview()
+  H -> S ++ : Đọc việc dở
+  S --> H -- : Phiên mở
+  H -> I ++ : Tra hóa đơn
+  I --> H -- : Hóa đơn và khoản dư
+  H --> C -- : Bản xem trước\nvà mã băm
+  C --> UI -- : Bản xem trước
+  alt A7 · Hủy
+    NV -> UI : Đóng
+    UI --> NV : Giữ ca mở
+  else Gửi
+    opt Có việc dở
+      NV -> UI : Chọn người\nnhận
+    end
+    NV -> UI : Xác nhận
+    UI -> C ++ : Gửi dữ liệu
+    C -> H ++ : submit()
+    ref over H, I : D2 · Ghi bàn giao
+    H --> C -- : Kết quả
+    C --> UI -- : Kết quả
+  end
+end
+deactivate UI
+@enduml
+
+@startuml seq-design-luu
+!include style.iuml
+mainframe sd D2 · Ghi bàn giao
+control ":Shift\nController" as C
+control ":Handover\nService" as H
+participant ":Shift\nRepository" as R
+participant ":Session\nService" as S
+participant ":Invoice\nService" as I
+participant ":Audit\nService" as A
+C -> H ++ : submit()
+group Giao dịch gửi
+  H -> R ++ : lockOpenByStaff()
+  R --> H -- : Ca mở
+  H -> S ++ : getOpenWorkForStaff()
+  S --> H -- : Phiên và dòng món
+  H -> I ++ : getUnsettledForSessions()
+  I --> H -- : Hóa đơn và phần dư
+  alt Mã băm thay đổi
+    H --> C : 409 · Xem lại
+  else Có việc dở nhưng thiếu hoặc sai người nhận
+    H --> C : 400 · Chọn lại
+  else Dữ liệu hợp lệ
+    alt A1 · Không còn việc dở
+      H -> R : markHandedOver()
+    else Còn việc dở
+      H -> R : createHandover()
+      H -> R : markHandedOver()
+    end
+    H -> A : record()
+    H --> C : Đã bàn giao
+  end
+end
+deactivate H
+@enduml
+
+@startuml seq-design-nhan
+!include style.iuml
+mainframe sd D3 · Chọn cách nhận
+boundary "Giao diện\nnhận việc" as UI
+control ":Shift\nController" as C
+control ":Shift\nService" as SH
+control ":Handover\nController" as HC
+control ":Handover\nService" as H
+participant ":Shift\nRepository" as R
+participant ":Session\nService" as SS
+participant ":Audit\nService" as AU
+alt Nhân viên mở ca mới
+  UI -> C ++ : Nhận ca
+  C -> SH ++ : receive()
+  SH -> R : Khóa và kiểm tra khu vực
+  alt Thiếu khu vực hoặc đã có người phụ trách
+    SH --> C : Từ chối
+  else Đủ điều kiện
+    SH -> R : Tạo ca, xác nhận biên bản
+    SH -> SS : transferAssignedStaff()
+    SH -> AU : record()
+    SH --> C : Ca mới
+  end
+  deactivate SH
+  C --> UI -- : Kết quả
+else A8 · Người nhận đã có ca mở
+  UI -> HC ++ : Xác nhận biên bản
+  HC -> H : confirm(..., false)
+  ref over HC, R : D4 · Xác nhận trong ca mở
+  HC --> UI -- : Kết quả
+else A4 · Quản ca nhận thay
+  UI -> HC ++ : Nhận thay
+  HC -> H : confirm(..., true)
+  ref over HC, R : D4 · Xác nhận trong ca mở
+  HC --> UI -- : Kết quả
+end
+@enduml
+
+@startuml seq-design-xac-nhan
+!include style.iuml
+mainframe sd D4 · Xác nhận trong ca mở
+control ":Handover\nController" as C
+control ":Handover\nService" as H
+participant ":Shift\nRepository" as R
+participant ":Session\nService" as S
+participant ":Audit\nService" as A
+C -> H ++ : confirm()
+group Giao dịch nhận
+  H -> R : Khóa ca nhận
+  H -> R ++ : findHandover()
+  R --> H -- : Biên bản
+  alt Chính ca này đã nhận
+    H --> C : Kết quả cũ
+  else Ca khác đã nhận
+    H --> C : 409 · Xung đột
+  else Không đúng người và không có quyền nhận thay
+    H --> C : 403 · Từ chối
+  else Chưa nhận và đủ quyền
+    H -> R ++ : confirmHandovers()
+    R --> H -- : Số bản ghi đã cập nhật
+    alt Cập nhật đúng một bản ghi
+      H -> R : attachAreas()
+      H -> S : transferAssignedStaff()
+      H -> A : record()
+      H --> C : Đã nhận
+    else Có người vừa xác nhận trước
+      H --> C : 409 · Xung đột
+    end
+  end
+end
+deactivate H
+@enduml
+
+@startuml seq-design-duyet
+!include style.iuml
+mainframe sd D5 · Phê duyệt kết thúc ca
+boundary "Giao diện\nduyệt ca" as UI
+control ":Shift\nController" as C
+control ":Credentials\nService" as P
+control ":Handover\nService" as H
+participant ":Shift\nRepository" as R
+participant ":Audit\nService" as A
+alt A6 · Trên máy nhân viên
+  UI -> C : Gửi PIN
+  C -> P ++ : Xác thực
+  alt PIN sai hoặc không đủ quyền
+    P -> A : Ghi lần thất bại
+    P --> C : Lỗi
+  else Hợp lệ
+    P --> C : Quản ca
+  end
+  deactivate P
+else Trên máy quản ca
+  UI -> C : Dùng phiên quản ca
+end
+alt Xác thực thất bại
+  C --> UI : Từ chối
+else A5 · Quản ca từ chối duyệt
+  ref over UI, A : D6 · Từ chối và bổ sung
+else Quản ca đồng ý
+  C -> H ++ : approve()
+  H -> R : Khóa ca
+  alt Ca chưa bàn giao hoặc biên bản chưa có người nhận
+    H --> C : 409 · Chờ xử lý
+  else Đủ điều kiện
+    opt Có biên bản
+      H -> R : Ghi người duyệt
+    end
+    H -> R : Chốt ca
+    H -> A : Ghi nhật ký
+    H --> C : Đã chốt
+  end
+  deactivate H
+  C --> UI : Kết quả
+end
+@enduml
+
+@startuml seq-design-bo-sung
+!include style.iuml
+mainframe sd D6 · Từ chối và bổ sung
+boundary "Màn hình\nduyệt" as Q
+boundary "Màn hình\nbổ sung" as NV
+control ":Shift\nController" as C
+control ":Handover\nController" as HC
+control ":Handover\nService" as H
+participant ":Shift\nRepository" as R
+participant ":Audit\nService" as A
+Q -> C ++ : Gửi lý do từ chối
+C -> H ++ : reject()
+H -> R : Khóa ca
+H -> A : Ghi lý do
+H --> C -- : HANDED_OVER
+C --> Q -- : Chờ bổ sung
+opt Nhân viên bổ sung vào biên bản
+  NV -> HC ++ : Gửi nội dung
+  HC -> H ++ : addAddendum()
+  H -> R ++ : findHandover()
+  R --> H -- : Biên bản gốc
+  alt Không có quyền hoặc ca đã đóng
+    H --> HC : 403 hoặc 409
+  else Được phép
+    H -> R : addAddendum()
+    H -> A : record()
+    H --> HC : Phần bổ sung
+  end
+  deactivate H
+  HC --> NV -- : Kết quả
+end
+@enduml

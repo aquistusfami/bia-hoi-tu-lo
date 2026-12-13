@@ -60,6 +60,18 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 30 | Gửi lại yêu cầu không tạo order trùng | Bắt buộc | TV3 |  |  |  |  |  |
 | 31 | Quản ca kiểm tra lịch sử hủy món, chênh lệch tiền | Bắt buộc (nhật ký); Nên có (chốt ca) | TV1 | API | 10/12/2026 | 6d38f62 | Đạt | Nhật ký: chỉ quản ca xem (phục vụ 403), có người thực hiện, người duyệt, giờ máy chủ, thiết bị, trước/sau, lý do; sửa bằng SQL bị trigger chặn (BR-G05, BR-G10). Chốt ca: dư 600.000đ > P09 không giải trình → 400, có giải trình → lưu, quản ca xem và duyệt (BR-F06, F07). Chưa đủ BR-F08: báo cáo chưa có hủy món, miễn tiền vì UC-C02 chưa cài. Lệnh: `GET /api/audit`, `POST /api/shifts/current/cash-closing`, `GET /api/shifts/:id/cash-closing`. |
 
+### Chạy lại nhóm F và G ngày 13/12/2026
+
+Các dòng 27, 28 và 31 ở trên lưu lần kiểm tra API trước. Lần chạy mới trên bản TV1 cục bộ dựa trên `b87089a` và bản tích hợp thử đều đạt. Chạy `bash backend/test/check-shift.sh` từ gốc dự án sau khi cài phụ thuộc và tạo Prisma Client. Script tạo PostgreSQL 17 tạm, áp migration, nạp mẫu, chạy kiểm thử HTTP rồi dừng và xóa container tạm. Bài kiểm thử dùng chung một phiên A01 cho cả ba kịch bản.
+
+| Mã | Kết quả E2E ngày 13/12 |
+| --- | --- |
+| 27 | Thiếu người nhận bị từ chối (400). Sau bàn giao và duyệt, trạng thái phiên, các order, dòng món và hóa đơn mẫu giữ nguyên. |
+| 28 | Biên bản có món đang làm, món sẵn sàng, một yêu cầu hủy đang chờ và hóa đơn mở. Duyệt sớm bị từ chối (409). Phục vụ 02 nhận Tầng 1, phiên đổi người phụ trách, quản ca chốt thành công. |
+| 31 | Phục vụ không đọc được nhật ký (403). Quản ca kiểm tra được người duyệt và lý do miễn tiền. Sổ thu ngân và chi tiết quản ca cùng ghi một phần hủy và một phần miễn tiền. Dư 600.000 đồng phải có giải trình. Thu ngân không được đọc bản chi tiết dành cho quản ca (403). |
+
+Theo BR-F08, các khoản thu lấy theo mã ca thu ngân. Mục hủy và miễn tiền lấy theo thời gian tại quán từ lúc nhận đến trước lúc gửi chốt, do nhật ký dòng món không lưu mã ca thu ngân. Nếu hai thu ngân có ca trùng giờ, cùng một thao tác có thể xuất hiện ở cả hai danh sách. Các mục này chỉ dùng đối chiếu, không cộng trừ lần nữa vào tiền thu.
+
 ## 4. Tổng hợp
 
 Điền sau khi chạy xong (TV5).

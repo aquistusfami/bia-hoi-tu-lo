@@ -1,0 +1,71 @@
+@startuml he-thong-con
+' Hệ thống con và giao diện, ký hiệu dạng rút gọn (lollipop) theo Lesson10 slide 13, Lesson12.
+' Đối chiếu backend/src/*/*.module.ts (exports, imports), payment/ports.ts,
+' common/current-shift.ts, common/billed-line.guard.ts. Thao tác của từng giao diện: bảng trong báo cáo.
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 55
+skinparam componentBackgroundColor #E8EEF4
+skinparam componentBorderColor #1F3A5F
+skinparam interfaceBackgroundColor #FFFFFF
+skinparam interfaceBorderColor #1F3A5F
+skinparam ArrowColor #1F3A5F
+
+component "Ca và đối soát" <<subsystem>> as SHIFT
+component "Điều phối bếp/quầy" <<subsystem>> as DISP
+component "Thanh toán" <<subsystem>> as PAY
+component "Phiên và order" <<subsystem>> as SES
+component "Danh mục" <<subsystem>> as CAT
+component "Tài khoản và phân quyền" <<subsystem>> as AUTH
+component "Nhật ký và báo cáo" <<subsystem>> as AUD
+component "Đặt bàn\n(nên có, chưa cài)" <<subsystem>> as RES #F4F4F4
+
+() "CurrentShift" as iShift
+() "PaymentLedger" as iLedger
+() "BilledLineGuard" as iGuard
+() "SessionBilling" as iBill
+() "PendingReturns" as iRet
+() "SessionWork" as iWork
+() "StationLines" as iLines
+() "SaleUnitCatalog" as iCat
+() "TableService" as iTable
+() "SupervisorPin" as iPin
+() "AuditLog" as iAudit
+
+SHIFT -up- iShift
+PAY -up- iLedger
+PAY -up- iGuard
+SES -up- iBill
+SES -up- iRet
+SES -up- iWork
+SES -up- iLines
+CAT -up- iCat
+CAT -up- iTable
+AUTH -up- iPin
+AUD -up- iAudit
+
+SHIFT ..> iLedger
+SHIFT ..> iWork
+PAY ..> iBill
+PAY ..> iRet
+PAY ..> iWork
+PAY ..> iCat
+DISP ..> iLines
+DISP ..> iCat
+SES ..> iCat
+SES ..> iTable
+SES ..> iGuard
+SES ..> iPin
+PAY ..> iPin
+SHIFT ..> iPin
+
+note as N
+  Mọi hệ thống con nghiệp vụ còn dùng **CurrentShift**
+  và **AuditLog** (BR-F01, BR-G05), không vẽ mũi tên.
+  Dùng chung (common): ClockService, ParamService,
+  DomainEventBus, RealtimeGateway, PrismaService.
+end note
+@enduml

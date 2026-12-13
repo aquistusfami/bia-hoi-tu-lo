@@ -1,0 +1,448 @@
+@startdot ngu-canh
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+p [label="0. Quản lý phục vụ bàn\nBia hơi Tự Lo",style="rounded,filled",fillcolor="#dcf3ec"]
+a0 [label="Khách hàng"]
+a0 -> p [label=" Mã QR "]
+p -> a0 [label=" Trạng thái\nmón "]
+a1 [label="Phục vụ"]
+a1 -> p [label=" Đặt bàn, món,\nsố lượng giao "]
+p -> a1 [label=" Bàn, phiên,\nmón sẵn sàng "]
+a2 [label="Bếp"]
+a2 -> p [label=" Tiến độ\nbếp "]
+p -> a2 [label=" Phiếu bếp "]
+a3 [label="Quầy bia"]
+a3 -> p [label=" Tiến độ quầy,\nsố chai nhận lại "]
+p -> a3 [label=" Phiếu quầy "]
+a4 [label="Thu ngân"]
+a4 -> p [label=" Khoản thu,\ntiền thực đếm "]
+p -> a4 [label=" Hóa đơn,\nđối soát "]
+a5 [label="Quản ca"]
+a5 -> p [label=" Cấu hình,\nquyết định duyệt "]
+p -> a5 [label=" Nhật ký,\ndoanh thu "]
+{rank=source;a0;a1;a2}
+{rank=sink;a3;a4;a5}
+}
+@enddot
+
+@startdot m0-1
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="1. Đặt bàn và đón khách",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Phục vụ, thu\nngân"]
+a00 -> pa [label=" Giờ, số\nkhách "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+d01 -> pa [label=" Lịch giữ\nbàn "]
+a10 [label="Phục vụ, thu\nngân"]
+pa -> a10 [label=" Kết quả\nđặt "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+pa -> d11 [label=" Lượt đặt,\nbàn "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+pa -> d12 [label=" Phiên mới "]
+
+}
+@enddot
+
+@startdot m1-1
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="1.1 Kiểm tra chỗ",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="1.2 Ghi nhận bàn và phiên",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Bàn phù\nhợp "]
+a00 [label="Phục vụ, thu\nngân"]
+a00 -> pa [label=" Giờ, số\nkhách "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+d01 -> pa [label=" Lịch giữ\nbàn "]
+a10 [label="Phục vụ, thu\nngân"]
+pb -> a10 [label=" Kết quả\nđặt "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+pb -> d11 [label=" Lượt đặt,\nbàn "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+pb -> d12 [label=" Phiên mới "]
+
+}
+@enddot
+
+@startdot m0-2
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="2. Gọi món và điều phối",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Phục vụ"]
+a00 -> pa [label=" Món, số\nlượng "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+d01 -> pa [label=" Phiên mở "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D4 Món</TD></TR></TABLE>>]
+d02 -> pa [label=" Giá, đơn\nvị bán "]
+a10 [label="Bếp, quầy"]
+pa -> a10 [label=" Phiếu chế\nbiến "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+pa -> d11 [label=" Order,\ntiến độ "]
+a12 [label="Phục vụ"]
+pa -> a12 [label=" Món sẵn\nsàng "]
+a20 [label="Bếp, quầy"]
+a20 -> pa [label=" Tiến độ,\nhết món "]
+a21 [label="Khách hàng"]
+a21 -> pa [label=" Mã QR "]
+d22 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d22 -> pa [label=" Dòng món "]
+a30 [label="Khách hàng"]
+pa -> a30 [label=" Trạng thái\nmón "]
+d31 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D4 Món</TD></TR></TABLE>>]
+pa -> d31 [label=" Tình trạng\nbán "]
+
+}
+@enddot
+
+@startdot m1-2
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="2.1 Ghi món, tách phiếu",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="2.2 Cập nhật tiến độ",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Phiếu theo\ntrạm "]
+a00 [label="Phục vụ"]
+a00 -> pa [label=" Món, số\nlượng "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+d01 -> pa [label=" Phiên mở "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D4 Món</TD></TR></TABLE>>]
+d02 -> pa [label=" Giá, đơn\nvị bán "]
+a10 [label="Bếp, quầy"]
+pa -> a10 [label=" Phiếu chế\nbiến "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+pb -> d11 [label=" Order,\ntiến độ "]
+a12 [label="Phục vụ"]
+pb -> a12 [label=" Món sẵn\nsàng "]
+a20 [label="Bếp, quầy"]
+a20 -> pb [label=" Tiến độ,\nhết món "]
+a21 [label="Khách hàng"]
+a21 -> pb [label=" Mã QR "]
+d22 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d22 -> pb [label=" Dòng món "]
+a30 [label="Khách hàng"]
+pb -> a30 [label=" Trạng thái\nmón "]
+d31 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D4 Món</TD></TR></TABLE>>]
+pb -> d31 [label=" Tình trạng\nbán "]
+
+}
+@enddot
+
+@startdot m0-3
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="3. Phục vụ và điều chỉnh",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Phục vụ"]
+a00 -> pa [label=" Số giao,\nlý do "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d01 -> pa [label=" Món đã gọi "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d02 -> pa [label=" Phần đã\nthu "]
+a10 [label="Bếp, quầy,\nquản ca"]
+pa -> a10 [label=" Yêu cầu\nhủy "]
+a11 [label="Phục vụ"]
+pa -> a11 [label=" Kết quả xử\nlý "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+pa -> d12 [label=" Số giao,\nsố hủy "]
+d13 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pa -> d13 [label=" Lịch sử\nđổi, hủy "]
+a20 [label="Bếp, quầy,\nquản ca"]
+a20 -> pa [label=" Kết quả\nduyệt "]
+
+}
+@enddot
+
+@startdot m1-3
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="3.1 Đối chiếu dòng món",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="3.2 Ghi giao, đổi hoặc hủy",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Phần cần\nxử lý "]
+a00 [label="Phục vụ"]
+a00 -> pa [label=" Số giao,\nlý do "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d01 -> pa [label=" Món đã gọi "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d02 -> pa [label=" Phần đã\nthu "]
+a10 [label="Bếp, quầy,\nquản ca"]
+pa -> a10 [label=" Yêu cầu\nhủy "]
+a11 [label="Phục vụ"]
+pb -> a11 [label=" Kết quả xử\nlý "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+pb -> d12 [label=" Số giao,\nsố hủy "]
+d13 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pb -> d13 [label=" Lịch sử\nđổi, hủy "]
+a20 [label="Bếp, quầy,\nquản ca"]
+a20 -> pb [label=" Kết quả\nduyệt "]
+
+}
+@enddot
+
+@startdot m0-4
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="4. Thay đổi bàn",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Phục vụ, thu\nngân"]
+a00 -> pa [label=" Bàn đổi,\ndọn "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+d01 -> pa [label=" Lịch và\ntrạng thái "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+d02 -> pa [label=" Bàn của\nphiên "]
+d10 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+pa -> d10 [label=" Tình trạng\nbàn "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+pa -> d11 [label=" Vị trí mới "]
+a12 [label="Phục vụ,\nbếp, quầy,\nthu ngân"]
+pa -> a12 [label=" Thông báo\nvị trí "]
+d13 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pa -> d13 [label=" Lịch sử\nđổi bàn "]
+
+}
+@enddot
+
+@startdot m1-4
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="4.1 Kiểm tra bàn đích",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="4.2 Cập nhật vị trí",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Bàn đủ\nđiều kiện "]
+a00 [label="Phục vụ, thu\nngân"]
+a00 -> pa [label=" Bàn đổi,\ndọn "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+d01 -> pa [label=" Lịch và\ntrạng thái "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+d02 -> pa [label=" Bàn của\nphiên "]
+d10 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D2 Bàn</TD></TR></TABLE>>]
+pb -> d10 [label=" Tình trạng\nbàn "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+pb -> d11 [label=" Vị trí mới "]
+a12 [label="Phục vụ,\nbếp, quầy,\nthu ngân"]
+pb -> a12 [label=" Thông báo\nvị trí "]
+d13 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pb -> d13 [label=" Lịch sử\nđổi bàn "]
+
+}
+@enddot
+
+@startdot m0-5
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="5. Kiểm đồ và thanh toán",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Phục vụ,\nquầy"]
+a00 -> pa [label=" Số kiểm,\nsố trả "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d01 -> pa [label=" Món đã\ngiao "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d02 -> pa [label=" Số đã thu "]
+a10 [label="Thu ngân"]
+pa -> a10 [label=" Hóa đơn,\nsố dư "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+pa -> d11 [label=" Khoản thu,\nhóa đơn "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+pa -> d12 [label=" Trạng thái\nphiên "]
+a20 [label="Thu ngân"]
+a20 -> pa [label=" Tiền nhận "]
+d21 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D9 Thuế</TD></TR></TABLE>>]
+d21 -> pa [label=" Mức thuế "]
+
+}
+@enddot
+
+@startdot m1-5
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="5.1 Đối chiếu món",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="5.2 Ghi nhận tiền thu",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Tạm tính "]
+a00 [label="Phục vụ,\nquầy"]
+a00 -> pa [label=" Số kiểm,\nsố trả "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d01 -> pa [label=" Món đã\ngiao "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d02 -> pa [label=" Số đã thu "]
+a10 [label="Thu ngân"]
+pb -> a10 [label=" Hóa đơn,\nsố dư "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+pb -> d11 [label=" Khoản thu,\nhóa đơn "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+pb -> d12 [label=" Trạng thái\nphiên "]
+a20 [label="Thu ngân"]
+a20 -> pb [label=" Tiền nhận "]
+d21 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D9 Thuế</TD></TR></TABLE>>]
+d21 -> pb [label=" Mức thuế "]
+
+}
+@enddot
+
+@startdot m0-6
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="6. Ca và bàn giao",style="rounded,filled",fillcolor="#dcf3ec"]
+d00 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+d00 -> pa [label=" Bàn đang\nphục vụ "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d01 -> pa [label=" Món còn dở "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d02 -> pa [label=" Tiền thu,\nsố dư "]
+d10 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D7 Ca</TD></TR></TABLE>>]
+pa -> d10 [label=" Biên bản,\nchốt ca "]
+a11 [label="Nhân viên"]
+pa -> a11 [label=" Ca và việc\ncần nhận "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pa -> d12 [label=" Lịch sử\nbàn giao "]
+a20 [label="Nhân viên"]
+a20 -> pa [label=" Xác nhận\nca "]
+a21 [label="Thu ngân"]
+a21 -> pa [label=" Tiền đếm "]
+d22 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D7 Ca</TD></TR></TABLE>>]
+d22 -> pa [label=" Ca đang mở "]
+
+}
+@enddot
+
+@startdot m1-6
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="6.1 Tổng hợp việc dở",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="6.2 Duyệt giao và chốt ca",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Dự thảo\nbiên bản "]
+d00 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D3 Phiên</TD></TR></TABLE>>]
+d00 -> pa [label=" Bàn đang\nphục vụ "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D5 Order</TD></TR></TABLE>>]
+d01 -> pa [label=" Món còn dở "]
+d02 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d02 -> pa [label=" Tiền thu,\nsố dư "]
+d10 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D7 Ca</TD></TR></TABLE>>]
+pb -> d10 [label=" Biên bản,\nchốt ca "]
+a11 [label="Nhân viên"]
+pb -> a11 [label=" Ca và việc\ncần nhận "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pb -> d12 [label=" Lịch sử\nbàn giao "]
+a20 [label="Nhân viên"]
+a20 -> pb [label=" Xác nhận\nca "]
+a21 [label="Thu ngân"]
+a21 -> pb [label=" Tiền đếm "]
+d22 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D7 Ca</TD></TR></TABLE>>]
+d22 -> pb [label=" Ca đang mở "]
+
+}
+@enddot
+
+@startdot m0-7
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="7. Phân quyền và nhật ký",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Nhân viên"]
+a00 -> pa [label=" Thông tin\nđăng nhập "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D1 Quyền</TD></TR></TABLE>>]
+d01 -> pa [label=" Tài khoản,\nquyền "]
+a10 [label="Nhân viên"]
+pa -> a10 [label=" Quyền thao\ntác "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D1 Quyền</TD></TR></TABLE>>]
+pa -> d11 [label=" Cấu hình\nmới "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pa -> d12 [label=" Thay đổi\nquyền "]
+a20 [label="Quản ca"]
+a20 -> pa [label=" Thiết lập,\nduyệt "]
+d21 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+d21 -> pa [label=" Bản ghi "]
+a30 [label="Quản ca"]
+pa -> a30 [label=" Kết quả\ntra cứu "]
+
+}
+@enddot
+
+@startdot m1-7
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="7.1 Xác thực tài khoản",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="7.2 Kiểm quyền và ghi vết",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Vai trò\nhợp lệ "]
+a00 [label="Nhân viên"]
+a00 -> pa [label=" Thông tin\nđăng nhập "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D1 Quyền</TD></TR></TABLE>>]
+d01 -> pa [label=" Tài khoản,\nquyền "]
+a10 [label="Nhân viên"]
+pb -> a10 [label=" Quyền thao\ntác "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D1 Quyền</TD></TR></TABLE>>]
+pb -> d11 [label=" Cấu hình\nmới "]
+d12 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+pb -> d12 [label=" Thay đổi\nquyền "]
+a20 [label="Quản ca"]
+a20 -> pb [label=" Thiết lập,\nduyệt "]
+d21 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D8 Nhật ký</TD></TR></TABLE>>]
+d21 -> pb [label=" Bản ghi "]
+a30 [label="Quản ca"]
+pb -> a30 [label=" Kết quả\ntra cứu "]
+
+}
+@enddot
+
+@startdot m0-8
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="8. Thuế và báo cáo",style="rounded,filled",fillcolor="#dcf3ec"]
+a00 [label="Quản ca"]
+a00 -> pa [label=" Thuế suất,\nkỳ báo cáo "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D9 Thuế</TD></TR></TABLE>>]
+d01 -> pa [label=" Biểu thuế "]
+a10 [label="Quản ca"]
+pa -> a10 [label=" Doanh thu,\nthuế "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D9 Thuế</TD></TR></TABLE>>]
+pa -> d11 [label=" Biểu thuế\nmới "]
+d20 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d20 -> pa [label=" Hóa đơn đã\ntrả "]
+
+}
+@enddot
+
+@startdot m1-8
+digraph G {
+graph [ranksep=0.43,nodesep=0.18,bgcolor="white",pad=0.1]
+node [fontname="Arial",fontsize=17,shape=box,color="#245886",style=filled,fillcolor="#eaf3fa",margin="0.09,0.09"]
+edge [fontname="Arial",fontsize=16,color="#36536b",arrowsize=0.72]
+pa [label="8.1 Xác định mức thuế",style="rounded,filled",fillcolor="#dcf3ec"]
+pb [label="8.2 Tổng hợp doanh thu",style="rounded,filled",fillcolor="#dcf3ec"]
+pa -> pb [label=" Thuế theo\nnhóm "]
+a00 [label="Quản ca"]
+a00 -> pa [label=" Thuế suất,\nkỳ báo cáo "]
+d01 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D9 Thuế</TD></TR></TABLE>>]
+d01 -> pa [label=" Biểu thuế "]
+a10 [label="Quản ca"]
+pb -> a10 [label=" Doanh thu,\nthuế "]
+d11 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D9 Thuế</TD></TR></TABLE>>]
+pa -> d11 [label=" Biểu thuế\nmới "]
+d20 [shape=plain,fillcolor="white",label=<<TABLE BORDER="0" SIDES="TB" CELLBORDER="0" COLOR="#996622" BGCOLOR="#fff1d8" CELLPADDING="6"><TR><TD SIDES="TB" BORDER="1">D6 Tiền</TD></TR></TABLE>>]
+d20 -> pb [label=" Hóa đơn đã\ntrả "]
+
+}
+@enddot

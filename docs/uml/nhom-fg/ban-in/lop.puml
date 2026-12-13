@@ -1,0 +1,139 @@
+@startuml class-design-shift
+!include style.iuml
+class ShiftController <<control>> {
+  + receive()
+  + preview()
+  + submit()
+  + approve()
+  + reject()
+}
+class HandoverController <<control>> {
+  + pending()
+  + confirm()
+  + addAddendum()
+}
+class ShiftService <<control>> {
+  + receive()
+}
+class HandoverService <<control>> {
+  - snapshot(staffId, areaIds, tx?) : HandoverSnapshot
+  + preview(user)
+  + submit(user, input, device?)
+  + confirm(user, handoverId, takeOver, device?)
+  + addAddendum(user, handoverId, content, device?)
+  + approve(user, shiftId, device?)
+  + reject(user, shiftId, reason, device?)
+}
+class ShiftRepository {
+  + lockOpenByStaff()
+  + lockShift()
+  + findHandover()
+  + createHandover()
+  + confirmHandovers()
+  + attachAreas()
+  + markHandedOver()
+  + approveHandover()
+  + close()
+  + addAddendum()
+}
+class SessionService {
+  + getOpenWorkForStaff()
+  + transferAssignedStaff()
+}
+class InvoiceService {
+  + getUnsettledForSessions()
+}
+ShiftController ..> ShiftService
+ShiftController ..> HandoverService
+HandoverController ..> HandoverService
+ShiftService ..> ShiftRepository
+ShiftService ..> SessionService
+HandoverService ..> ShiftRepository
+HandoverService ..> SessionService
+HandoverService ..> InvoiceService
+@enduml
+
+@startuml class-design-data
+!include style.iuml
+skinparam ranksep 65
+class Shift <<entity>> {
+  + id : Int
+  + staffId : Int
+  + supervisorId : Int
+  + startedAt : DateTime
+  + endedAt : DateTime?
+  + status : ShiftStatus = OPEN
+}
+class Handover <<entity>> {
+  + id : Int
+  + fromShiftId : Int
+  + toShiftId : Int?
+  + intendedReceiverId : Int?
+  + createdAt : DateTime
+  + collectedOnBehalf : Int = 0
+  + cashDifference : Int?
+  + note : String?
+  + snapshot : Json
+  + confirmedAt : DateTime?
+  + approvedById : Int?
+}
+class ShiftArea <<entity>> {
+  + shiftId : Int
+  + areaId : Int
+  + assignedAt : DateTime
+}
+class HandoverAddendum <<entity>> {
+  + id : Int
+  + handoverId : Int
+  + authorId : Int
+  + content : String
+  + createdAt : DateTime
+}
+class CashClosing <<entity>> {
+  + id : Int
+  + shiftId : Int
+  + countedCash : Int
+  + explanation : String?
+  + confirmedById : Int?
+  + createdAt : DateTime
+}
+Shift "1" -- "0..1" Handover : ca giao
+Shift "0..1" -- "0..*" Handover : ca nhận
+Shift "1" -- "*" ShiftArea
+Shift "1" -- "0..1" CashClosing
+Handover "1" *-- "*" HandoverAddendum
+@enduml
+
+@startuml vopc-ban-giao
+!include style.iuml
+hide empty members
+skinparam nodesep 43
+skinparam ranksep 70
+class ShiftHandoverForm <<boundary>>
+class SupervisorApprovalForm <<boundary>>
+class ShiftHandoverController <<control>>
+class Shift <<entity>>
+class Handover <<entity>>
+class HandoverAddendum <<entity>>
+class ServiceSession <<entity>>
+class Invoice <<entity>>
+class Account <<entity>>
+class AuditLog <<entity>>
+ShiftHandoverForm ..> ShiftHandoverController
+SupervisorApprovalForm ..> ShiftHandoverController
+ShiftHandoverController ..> Shift
+ShiftHandoverController ..> Handover
+ShiftHandoverController ..> HandoverAddendum
+ShiftHandoverController ..> ServiceSession
+ShiftHandoverController ..> Invoice
+Invoice -[hidden]right- Account
+ServiceSession "1" -- "0..*" Invoice
+ShiftHandoverController ..> Account
+ShiftHandoverController ..> AuditLog
+Shift "1" -- "0..1" Handover : giao
+Shift "0..1" -- "0..*" Handover : nhận
+Handover "1" *-- "0..*" HandoverAddendum
+Shift "0..*" -- "1" Account : nhân viên
+ServiceSession "0..*" -- "1" Account : phụ trách
+AuditLog "0..*" -- "0..1" Account : thực hiện
+@enduml

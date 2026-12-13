@@ -1,0 +1,77 @@
+@startuml er-ban
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam shadowing false
+hide circle
+hide members
+entity "Khu vực" as A
+entity "Bàn" as T
+entity "Bàn đặt" as RT
+entity "Đặt bàn" as R
+entity "Bàn của phiên" as ST
+entity "Phiên phục vụ" as S
+entity "Order" as O
+entity "Dòng món" as L
+entity "Phiếu bếp/quầy" as P
+A ||--o{ T
+T ||--o{ RT
+R ||--o{ RT
+T ||--o{ ST
+S ||--o{ ST
+R |o--o| S
+S ||--o{ O
+O ||--|{ L
+O ||--o{ P
+@enduml
+@startuml er-tien
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam shadowing false
+hide circle
+hide members
+entity "Phiên phục vụ" as S
+entity "Dòng món" as L
+entity "Hóa đơn" as I
+entity "Dòng hóa đơn" as IL
+entity "Thanh toán" as P
+entity "Ca" as C
+entity "Tài khoản" as A
+entity "Biên bản bàn giao" as H
+entity "Chốt ca thu ngân" as CC
+S ||--o{ I
+I ||--o{ IL
+L ||--o{ IL
+I ||--o{ P
+C ||--o{ P
+A ||--o{ C : làm việc
+C ||--o| H : giao
+C ||--o| CC
+@enduml
+@startuml kien-truc
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam shadowing false
+skinparam componentStyle rectangle
+rectangle "Trình duyệt" {
+[React theo vai trò] as web
+[Theo dõi qua QR] as qr
+}
+node "Máy chủ tại quán" {
+[Điểm truy cập HTTPS] as proxy
+rectangle "NestJS" {
+[API và kiểm quyền] as api
+[Dịch vụ nghiệp vụ] as service
+[Thông báo thời gian thực] as ws
+}
+[Prisma] as orm
+database "PostgreSQL" as db
+}
+web --> proxy : Yêu cầu
+qr --> proxy : Mã phiên
+proxy --> api : /api
+api --> service
+service --> ws : Sự kiện
+ws --> proxy : WebSocket
+service --> orm
+orm --> db
+@enduml

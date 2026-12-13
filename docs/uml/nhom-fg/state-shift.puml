@@ -2,6 +2,7 @@
 ' Biểu đồ trạng thái Ca làm việc (Shift).
 ' Issue #17 (TV1). Trạng thái đúng mô hình miền: OPEN, HANDED_OVER, CLOSED.
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 
 [*] --> OPEN : receiveShift() [có quản ca trong ca || role == QUAN_CA]\n/ startedAt = clock.now(), gắn khu vực (UC-F01)
 

@@ -1,6 +1,7 @@
 @startuml activity-ban-giao
 ' UC-F02 ★ Bàn giao, kết thúc ca (NV17). Đặc tả: docs/dac-ta/nhom-fg.md
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 skinparam ActivityBackgroundColor #E8EEF4
 skinparam ActivityBorderColor #1F3A5F
 skinparam ActivityDiamondBackgroundColor #FFFFFF

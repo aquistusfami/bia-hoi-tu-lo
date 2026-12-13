@@ -2,6 +2,7 @@
 ' Biểu đồ lớp thiết kế module shift cho UC-F02 (kèm điểm nối UC-F01 nhận bàn giao).
 ' Issue #17 (TV1). Chữ ký, nullability và tham số tx khớp hoàn toàn với biểu đồ tuần tự thiết kế.
 !include ../mau-dang-nhap/style.iuml
+skinparam defaultFontName Arial
 skinparam linetype ortho
 skinparam nodesep 35
 skinparam ranksep 45

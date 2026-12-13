@@ -1,0 +1,80 @@
+@startuml hien-trang-goi
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam shadowing false
+skinparam ArrowColor #315D78
+skinparam activity {
+ BackgroundColor #EDF6FB
+ BorderColor #315D78
+ DiamondBackgroundColor #FFE9BC
+ DiamondBorderColor #966518
+}
+|Khách hàng|
+start
+:Báo số người,\ngiờ đến;
+|Phục vụ|
+:Tra sổ đặt, kiểm tra\nbàn còn trống;
+if (Còn chỗ?) then (có)
+ :Xếp bàn, ghi số bàn;
+else (không)
+ :Báo khách chờ\nhoặc hẹn lại;
+ stop
+endif
+repeat
+ |Khách hàng|
+ :Chọn món;
+ |Phục vụ|
+ :Ghi món, số lượng\nvà ghi chú lên phiếu;
+ fork
+ |Bếp|
+ :Nhận phần món ăn\nnếu có, chế biến;
+ fork again
+ |Quầy bia|
+ :Nhận phần đồ uống\nnếu có, chuẩn bị;
+ end fork
+ |Phục vụ|
+ :Đối chiếu số bàn,\nmang từng món ra;
+ |Khách hàng|
+ :Nhận và kiểm tra món;
+repeat while (Gọi thêm?) is (có) not (không)
+:Yêu cầu tính tiền;
+stop
+@enduml
+@startuml hien-trang-thu
+skinparam defaultFontName Arial
+skinparam defaultFontSize 17
+skinparam shadowing false
+skinparam ArrowColor #315D78
+skinparam activity {
+ BackgroundColor #EDF6FB
+ BorderColor #315D78
+ DiamondBackgroundColor #FFE9BC
+ DiamondBorderColor #966518
+}
+|Khách hàng|
+start
+:Yêu cầu tính tiền;
+|Phục vụ|
+:Kiểm đồ tại bàn;
+
+if (Có chai trả?) then (có)
+ |Quầy bia|
+ :Đếm chai nguyên nắp,\nbáo số nhận lại;
+else (không)
+endif
+|Phục vụ|
+:Chuyển phiếu và\nsố đồ trả cho thu ngân;
+|Thu ngân|
+:Cộng tiền và\ntrừ đồ trả;
+|Khách hàng|
+:Đối chiếu, trả tiền;
+|Thu ngân|
+:Ghi sổ thu;
+|Phục vụ|
+:Dọn bàn sau khi\nkhách rời quán;
+|Thu ngân|
+:Cuối ca, đếm tiền\nvà cộng sổ thu;
+|Quản ca|
+:Đối chiếu sổ, tiền\nvà phiếu còn mở;
+stop
+@enduml

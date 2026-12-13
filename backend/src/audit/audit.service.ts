@@ -23,6 +23,27 @@ export class AuditService {
     await tx.auditLog.create({ data: entry });
   }
 
+  // BR-F08: các phần đã hủy hoặc miễn trong khoảng thời gian ca tại quán.
+  async itemAdjustments(from: Date, until: Date, db: DbTx = this.prisma) {
+    const rows = await db.auditLog.findMany({
+      where: {
+        at: { gte: from, lt: until },
+        action: { in: ['CANCEL_CONFIRMED', 'CANCEL_APPROVED', 'ITEM_WAIVED'] },
+      },
+      select: { id: true, at: true, target: true, action: true, reason: true, after: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map(({ id, after, reason, ...row }) => {
+      const quantity = after && typeof after === 'object' && !Array.isArray(after) ? after.quantity : null;
+      return {
+        ...row,
+        id: String(id),
+        quantity: typeof quantity === 'number' ? quantity : null,
+        reason: reason ? maskPhones(reason) : null,
+      };
+    });
+  }
+
   // UC-G05: lọc nhật ký, mới nhất trước, theo trang. Chỉ đọc.
   async search(f: AuditFilter) {
     const where: Prisma.AuditLogWhereInput = {
