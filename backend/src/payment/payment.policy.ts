@@ -20,6 +20,11 @@ export class PaymentPolicy implements PolicyBefore<AuthUser> {
     return hasRole(user, 'THU_NGAN');
   }
 
+  // "Đóng phiên thất thu (khách bỏ về)" (UC-F04 A3, BR-E16): phục vụ, thu ngân báo; quản ca duyệt bằng PIN trong cùng yêu cầu.
+  writeOff(user: AuthUser | null) {
+    return hasRole(user, 'PHUC_VU', 'THU_NGAN');
+  }
+
   // "Danh mục, giá, tham số P" – thuế suất P13 (UC-H01, BR-H13): chỉ quản ca (before() đã cho qua).
   manageTax(_user: AuthUser | null) {
     return false;

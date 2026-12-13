@@ -101,12 +101,12 @@ export class InvoiceRepository {
   }
 
   /**
-   * Khóa lạc quan (BR-E12): tăng version khi đúng phiên bản client đang xem và hóa đơn chưa Đã thanh toán.
+   * Khóa lạc quan (BR-E12): tăng version khi đúng phiên bản client đang xem và hóa đơn chưa Đã thanh toán hay Thất thu.
    * false: người khác đã ghi trước (409 INVOICE_CHANGED).
    */
   async claimVersion(id: number, expected: number, tx: DbTx): Promise<boolean> {
     const { count } = await tx.invoice.updateMany({
-      where: { id, version: expected, status: { not: 'PAID' } },
+      where: { id, version: expected, status: { notIn: ['PAID', 'WRITTEN_OFF'] } }, // BR-E15, BR-E16
       data: { version: { increment: 1 } },
     });
     return count === 1;
