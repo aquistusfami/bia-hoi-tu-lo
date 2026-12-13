@@ -18,6 +18,7 @@ const line = {
   qtyReturned: 0,
   qtyWaived: 0,
   version: 4,
+  replacesId: null,
   saleUnit: { name: 'đĩa', menuItem: { name: 'Nem chua rán' } },
 }
 

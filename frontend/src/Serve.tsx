@@ -30,6 +30,16 @@ interface ReadyLine {
 
 interface ReadySession { sessionId: number; tables: string[]; lines: number }
 
+/** Sự kiện menu.sold_out_impacted (dispatch.service.ts): một dòng đã gửi chưa làm của món vừa hết (BR-B10). */
+interface SoldOutLine {
+  lineId: number
+  sessionId: number
+  menuItemName: string
+  saleUnitName: string
+  tableCodes: string[]
+  qtyEffective: number
+}
+
 /** Một phiên của GET /sessions/open. */
 interface OpenSession { id: number; tables: { code: string }[] }
 
@@ -53,8 +63,9 @@ function groupBySession(lines: ReadyLine[]): ReadySession[] {
  * Nghe phòng session:{id}: máy khác phục vụ (line.served) hoặc bếp/quầy báo xong (line.ready) thì tải lại.
  * Đổi phiên thì truyền key={sessionId} để làm mới trạng thái của khối.
  */
-export function ServePanel({ sessionId, title, onClose, onServed }: {
+export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId }: {
   sessionId: number
+  soldOutLineId?: number
   title?: string
   onClose?: () => void
   onServed?: () => void
@@ -163,7 +174,7 @@ export function ServePanel({ sessionId, title, onClose, onServed }: {
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
-      {!closed && !needShift && <CancelPanel sessionId={sessionId} onChanged={reload} />}
+      {!closed && !needShift && <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />}
     </section>
   )
 }
@@ -178,6 +189,8 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [selected, setSelected] = useState<ReadySession | null>(null)
   const [open, setOpen] = useState<OpenSession[]>([])
   const [error, setError] = useState('')
+  const [soldOut, setSoldOut] = useState<SoldOutLine[]>([])
+  const [soldOutLineId, setSoldOutLineId] = useState<number>()
 
   const load = useCallback(() => {
     // Gộp hai lời gọi để lỗi của lời này không bị lời kia xóa mất.
@@ -191,16 +204,47 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const reload = useCallback(() => { load() }, [load])
   useRealtimeEvent('line.ready', reload)
   useRealtimeEvent('reconnected', reload)
+  const addSoldOut = useCallback((e: SoldOutLine) => {
+    setSoldOut((list) => [...list.filter((x) => x.lineId !== e.lineId), e])
+  }, [])
+  useRealtimeEvent('menu.sold_out_impacted', addSoldOut)
+
+  const dropSoldOut = (lineId: number) => setSoldOut((list) => list.filter((x) => x.lineId !== lineId))
+  // A6, BR-B10, BR-C03: báo khách rồi hủy với lý do "Hết món" hoặc đổi món.
+  const soldOutAlerts = soldOut.length > 0 && (
+    <section aria-label="Món vừa hết" role="alert">
+      <h3>Món vừa hết, cần báo khách</h3>
+      {soldOut.map((a) => (
+        <div key={a.lineId} className="return-line">
+          <div>
+            <strong>{tableLabel(a.tableCodes)}</strong>: {a.qtyEffective} × {a.menuItemName} ({a.saleUnitName})
+          </div>
+          <div className="row">
+            <button type="button" onClick={() => {
+              setSoldOutLineId(a.lineId)
+              setSelected({ sessionId: a.sessionId, tables: a.tableCodes, lines: 0 })
+              dropSoldOut(a.lineId)
+            }}>Xử lý</button>
+            <button type="button" className="secondary" onClick={() => dropSoldOut(a.lineId)}>Đã biết</button>
+          </div>
+        </div>
+      ))}
+    </section>
+  )
 
   if (selected)
     return (
-      <ServePanel
-        key={selected.sessionId}
-        sessionId={selected.sessionId}
-        title={tableLabel(selected.tables)}
-        onClose={() => { setSelected(null); load() }}
-        onServed={reload}
-      />
+      <>
+        {soldOutAlerts}
+        <ServePanel
+          key={`${selected.sessionId}:${soldOutLineId ?? ''}`}
+          sessionId={selected.sessionId}
+          title={tableLabel(selected.tables)}
+          soldOutLineId={soldOutLineId}
+          onClose={() => { setSelected(null); setSoldOutLineId(undefined); load() }}
+          onServed={reload}
+        />
+      </>
     )
 
   const others = open.filter((o) => !sessions?.some((s) => s.sessionId === o.id))
@@ -211,6 +255,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
         <h2>Phục vụ món</h2>
         <button type="button" className="secondary" onClick={reload}>Tải lại</button>
       </div>
+      {soldOutAlerts}
       {sessions === null && !error && <p>Đang tải…</p>}
       {sessions?.length === 0 && <p>Chưa có món sẵn sàng chờ mang ra.</p>}
       {sessions?.map((s) => (

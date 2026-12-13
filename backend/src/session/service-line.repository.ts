@@ -89,4 +89,66 @@ export class ServiceLineRepository {
     });
     return count;
   }
+
+  /**
+   * Ghi liên kết dòng mới → dòng cũ (BR-C05) khi dòng mới chưa liên kết.
+   * Trả về số dòng đã cập nhật: 0 khi dòng đã có liên kết (máy khác vừa ghi).
+   */
+  async linkReplacement(
+    lineId: number,
+    replacesId: number,
+    tx: DbTx,
+  ): Promise<number> {
+    const { count } = await tx.orderLine.updateMany({
+      where: { id: lineId, replacesId: null },
+      data: { replacesId },
+    });
+    return count;
+  }
+
+  /**
+   * Phần mang nhầm đã dùng chuyển sang phiên bàn nhận nhầm (UC-C02 A8, BR-C09): một order đã gửi,
+   * một dòng Đã phục vụ đủ số (không qua bếp/quầy, không có phiếu), liên kết dòng gốc (BR-C05).
+   * Không có requestKey: order này không do client gửi nên không cần chống trùng (BR-B06).
+   * Trả về id dòng mới.
+   */
+  async createMisservedLine(
+    data: {
+      sessionId: number;
+      actorId: number;
+      at: Date;
+      saleUnitId: number;
+      unitPrice: number;
+      quantity: number;
+      replacesId: number;
+      note: string;
+    },
+    tx: DbTx,
+  ): Promise<number> {
+    const order = await tx.order.create({
+      data: {
+        sessionId: data.sessionId,
+        createdById: data.actorId,
+        createdAt: data.at,
+        sentById: data.actorId,
+        sentAt: data.at,
+        lines: {
+          create: {
+            saleUnitId: data.saleUnitId,
+            unitPrice: data.unitPrice,
+            note: data.note,
+            status: 'SERVED',
+            qtyOrdered: data.quantity,
+            qtySent: data.quantity,
+            qtyPrepared: data.quantity,
+            qtyServed: data.quantity,
+            replacesId: data.replacesId,
+            createdAt: data.at,
+          },
+        },
+      },
+      select: { lines: { select: { id: true } } },
+    });
+    return order.lines[0].id;
+  }
 }
