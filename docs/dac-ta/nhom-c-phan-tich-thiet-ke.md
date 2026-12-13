@@ -16,7 +16,8 @@ Danh mục biểu đồ PlantUML (tại `docs/uml/nhom-c/`, dùng chung `!includ
 | Thiết kế (issue #21) | Tuần tự thiết kế UC-C01 | [`seq_design_c01.puml`](../uml/nhom-c/seq_design_c01.puml) |
 | Thiết kế (issue #21) | Tuần tự thiết kế UC-C02: gửi yêu cầu, bếp/quầy trả lời, khách quyết định | [`seq_design_c02.puml`](../uml/nhom-c/seq_design_c02.puml) |
 | Thiết kế (issue #21) | Tuần tự thiết kế UC-C02: quản ca duyệt bằng PIN, miễn tiền | [`seq_design_c02_approval.puml`](../uml/nhom-c/seq_design_c02_approval.puml) |
-| Thiết kế (issue #21) | Lớp thiết kế nhóm C | [`class_design_c.puml`](../uml/nhom-c/class_design_c.puml) |
+| Thiết kế (issue #21) | Tuần tự thiết kế UC-C02: liên kết món thay, chuyển món mang nhầm | [`seq_design_c02_link.puml`](../uml/nhom-c/seq_design_c02_link.puml) |
+| Thiết kế (issue #21) | Lớp thiết kế nhóm C | [`class_design_c01.puml`](../uml/nhom-c/class_design_c01.puml), [`class_design_c02.puml`](../uml/nhom-c/class_design_c02.puml) |
 | Thiết kế (issue #21) | Trạng thái Dòng món (việc dùng chung của TV5) | [`state_order_line.puml`](../uml/nhom-c/state_order_line.puml) |
 | Thiết kế (issue #21) | Trạng thái Yêu cầu hủy | [`state_cancel_request.puml`](../uml/nhom-c/state_cancel_request.puml) |
 
@@ -217,7 +218,7 @@ Yêu cầu chưa xử lý (`PENDING`, `AWAITING_APPROVAL`) không có hạn: qu�
 
 ### 5.1 Biểu đồ lớp thiết kế
 
-Biểu đồ: [`class_design_c.puml`](../uml/nhom-c/class_design_c.puml)
+Biểu đồ: [`class_design_c01.puml`](../uml/nhom-c/class_design_c01.puml), [`class_design_c02.puml`](../uml/nhom-c/class_design_c02.puml)
 
 - Trách nhiệm của `OrderLine` ở mục 2.3 ("kiểm tra số phục vụ", "tự sang Đã phục vụ", "cộng số đã hủy, số được miễn") chuyển vào `LineQuantities` vì model Prisma chỉ là dữ liệu. `CancelRequest` chuyển trạng thái trong `CancelRequestService`, theo đúng biểu đồ 5.3.
 - `session` không gọi service của `dispatch`: yêu cầu hủy tới trạm bằng `RealtimeGateway` (common); route bếp/quầy trả lời đặt ở `CancelRequestController` của session, chỉ dùng lớp quyền `DispatchPolicy.operateStation`, service kiểm thêm đúng trạm của món (BR-G01).

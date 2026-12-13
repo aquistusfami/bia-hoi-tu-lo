@@ -1,0 +1,66 @@
+@startuml class_design_c01
+' Lớp thiết kế UC-C01 Phục vụ món – issue #21 (TV5). Phân tích: vopc_c01.puml.
+' Lớp đánh dấu (TV3), (TV1), (TV4) là của module khác, nhóm C chỉ gọi.
+!include ../mau-dang-nhap/style.iuml
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 40
+
+package "ui (React) – màn hình bàn" as ui {
+  class ServePanel <<boundary>> {
+    - lines : ServeLineView[]
+    + load(sessionId : number) : Promise<void>
+    + serve(lineId : number, quantity : number) : Promise<void>
+  }
+}
+
+package "session (NestJS)" as session {
+  class ServeController <<control>> {
+    + list(sessionId : number) : ServeLineView[]
+    + serve(user : AuthUser, lineId : number, body : ServeInput) : ServeLineView
+  }
+  class ServiceLinePolicy {
+    + before(user : AuthUser) : boolean | undefined
+    + serve(user : AuthUser) : boolean
+  }
+  class ServeService <<control>> {
+    + listServable(sessionId : number) : Promise<ServeLineView[]>
+    + serve(user : AuthUser, lineId : number, input : ServeInput) : Promise<ServeLineView>
+  }
+  class LineQuantities {
+    + qtyServable(line : OrderLine) : number
+    + applyServe(line : OrderLine, quantity : number) : LineChange
+  }
+  class ServiceLineRepository {
+    + findServeLines(sessionId : number, tx? : DbTx) : Promise<ServeLine[]>
+    + updateQuantities(lineId : number, expectedVersion : number, data : LineChange, tx : DbTx) : Promise<number>
+  }
+  class OrderRepository {
+    + findLineWithOrderForUpdate(lineId : number, tx : DbTx) : Promise<LineWithOrder | null>
+  }
+  class SessionRepository {
+    + bumpLineVersion(sessionId : number, tx : DbTx) : Promise<number>
+  }
+}
+
+package "common" as common {
+  abstract class CurrentShift {
+    + {abstract} require(staffId : number, tx? : DbTx) : Promise<OpenShift>
+  }
+  class RealtimeGateway {
+    + emitToRoom(room : string, event : string, data : object) : void
+    + notifyQr(qrToken : string, event : string, data : object) : void
+  }
+}
+
+ServePanel ..> ServeController : HTTP
+ServeController "1" --> "1" ServeService
+ServeController ..> ServiceLinePolicy : @Can
+ServeService "1" --> "1" LineQuantities
+ServeService "1" --> "1" OrderRepository
+ServeService "1" --> "1" ServiceLineRepository
+ServeService "1" --> "1" SessionRepository
+ServeService "1" --> "1" CurrentShift
+ServeService "1" --> "1" RealtimeGateway
+ServiceLineRepository ..> LineQuantities
+@enduml
