@@ -436,13 +436,14 @@ export function ReadyLines() {
 
 export function MenuAdmin() {
   const [menu, setMenu] = useState<MenuItem[]>([])
-  const [taxGroups, setTaxGroups] = useState<{ id: number; name: string }[]>([])
+  const [taxGroups, setTaxGroups] = useState<{ id: number; name: string; forAlcohol: boolean }[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', station: 'KITCHEN' as 'KITCHEN' | 'BAR', taxGroupId: '', unitName: 'Đĩa', price: '' })
+  const emptyForm = { name: '', station: 'KITCHEN' as 'KITCHEN' | 'BAR', isAlcohol: false, taxGroupId: '', unitName: 'Đĩa', price: '' }
+  const [form, setForm] = useState(emptyForm)
 
   const load = useCallback(() => {
-    Promise.all([api<MenuItem[]>('/menu?includeInactive=true'), api<{ id: number; name: string }[]>('/tax-groups')])
+    Promise.all([api<MenuItem[]>('/menu?includeInactive=true'), api<{ id: number; name: string; forAlcohol: boolean }[]>('/tax-groups')])
       .then(([items, groups]) => { setMenu(items); setTaxGroups(groups) })
       .catch((err) => setError((err as Error).message))
   }, [])
@@ -476,13 +477,13 @@ export function MenuAdmin() {
           name: form.name,
           station: form.station,
           taxGroupId: Number(form.taxGroupId),
-          isAlcohol: form.station === 'BAR',
+          isAlcohol: form.isAlcohol,
           quickServe: false,
           active: true,
           saleUnits: [{ name: form.unitName, price: Number(form.price), bottlesPerUnit: null, refundPerBottle: null }],
         }),
       })
-      setForm({ name: '', station: 'KITCHEN', taxGroupId: '', unitName: 'Đĩa', price: '' })
+      setForm(emptyForm)
       load()
     } catch (err) {
       setError((err as Error).message)
@@ -500,9 +501,14 @@ export function MenuAdmin() {
           <option value="KITCHEN">Bếp</option>
           <option value="BAR">Quầy bia</option>
         </select>
+        <label>
+          <input type="checkbox" checked={form.isAlcohol} onChange={(e) => setForm({ ...form, isAlcohol: e.target.checked, taxGroupId: '' })} />
+          Bia, rượu
+        </label>
         <select required value={form.taxGroupId} onChange={(e) => setForm({ ...form, taxGroupId: e.target.value })}>
           <option value="">Nhóm thuế</option>
-          {taxGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          {/* BR-H01: món bia, rượu chỉ chọn được nhóm thuế bia rượu */}
+          {taxGroups.filter((g) => !form.isAlcohol || g.forAlcohol).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
         <input required placeholder="Đơn vị" value={form.unitName} onChange={(e) => setForm({ ...form, unitName: e.target.value })} />
         <input required type="number" min="0" placeholder="Giá" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
