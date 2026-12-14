@@ -13,7 +13,7 @@ const hasher = new PasswordHasher();
 const password = process.env.SEED_PASSWORD || 'Bia@2026';
 const supervisorPin = process.env.SEED_PIN || '2468';
 
-// ---- Tham số P01–P19 (docs/02-quy-tac-nghiep-vu.md) ----
+// ---- Tham số P01–P20 (docs/02-quy-tac-nghiep-vu.md) ----
 const params = [
   { code: 'P01', name: 'Thời gian giữ bàn khi khách đặt đến muộn', value: { minutes: 20 } },
   { code: 'P02', name: 'Thời lượng mặc định một lượt đặt bàn', value: { minutes: 150 } },
@@ -34,6 +34,8 @@ const params = [
   { code: 'P17', name: 'Dùng hóa đơn điện tử từ máy tính tiền', value: { enabled: true } },
   { code: 'P18', name: 'Phụ thu (phí phục vụ, ngày lễ)', value: { percent: 0 } },
   { code: 'P19', name: 'Thông tin người bán in trên hóa đơn', value: { name: 'Bia hơi Tự Lo', address: 'Hà Nội', taxCode: '0000000000' } },
+  // Tài khoản thử (#102): chưa có tài khoản thật của quán. Có thì quản ca sửa ở UC-G03 và đặt demo = false.
+  { code: 'P20', name: 'Tài khoản nhận chuyển khoản của quán', value: { bankBin: '970436', accountNo: '0123456789', accountName: 'BIA HOI TU LO DEMO', demo: true } },
 ];
 
 // ---- Tài khoản: mỗi vai trò một người, thêm phục vụ 02 để thử bàn giao ca (UC-F02) ----

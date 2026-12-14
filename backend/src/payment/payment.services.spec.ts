@@ -69,6 +69,8 @@ function setup() {
     shiftOpen: true,
     notified: [] as { role: Role; event: RealtimeEvent }[],
     closedWrittenOff: null as { sessionId: number; amount: number } | null,
+    // P20 theo prisma/seed.ts (tài khoản thử, #102)
+    transferAccount: { bankBin: '970436', accountNo: '0123456789', accountName: 'BIA HOI TU LO DEMO', demo: true },
   };
   const clone = <T>(x: T): T => structuredClone(x);
 
@@ -129,6 +131,7 @@ function setup() {
   const paymentRepo = {
     findByRequestKey: async (k: string) => clone(db.payments.find((p) => p.requestKey === k) ?? null),
     findByInvoice: async (id: number) => clone(db.payments.filter((p) => p.invoiceId === id)),
+    findById: async (id: number) => clone(db.payments.find((p) => p.id === id) ?? null),
     findByIdForUpdate: async (id: number) => clone(db.payments.find((p) => p.id === id) ?? null),
     sumAllocated: async (id: number) =>
       db.payments.filter((p) => p.invoiceId === id && p.status === 'SUCCEEDED').reduce((s, p) => s + p.allocatedAmount, 0),
@@ -192,7 +195,10 @@ function setup() {
       return shift;
     },
   };
-  const params = { get: async () => ({ minutes: 5 }) };
+  const params = {
+    get: async (code: string) =>
+      code === 'P20' ? { ...db.transferAccount } : { minutes: 5 },
+  };
 
   const calc = new BillingCalculator();
   const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never);
@@ -514,6 +520,29 @@ describe('PaymentService – chuyển khoản (A1, A4, BR-E09, BR-E11)', () => {
     expect(r.invoice).toMatchObject({ status: 'PAID', paid: 950_000, remaining: 0 });
     expect(db.markPaid).toBe(1);
     expect(db.notified).toEqual([]);
+  });
+
+  it('A1.1 (BR-E11): mã QR của chuyển khoản đang chờ ghi số tiền, nội dung là mã hóa đơn, tài khoản P20; hết chờ thì không cấp', async () => {
+    const { db, payments } = await invoiceOf(390_000);
+    const t = await payments.record(cashier, 1, transfer(0, 300_000));
+    const qr = await payments.transferQr(t.payment.id);
+    expect(qr).toMatchObject({
+      paymentId: t.payment.id, amount: 300_000, content: `HD${SESSION}N1`,
+      bankBin: '970436', accountNo: '0123456789', accountName: 'BIA HOI TU LO DEMO', demo: true,
+    });
+    expect(qr.payload).toContain('5406300000');
+    const code = `HD${SESSION}N1`;
+    expect(qr.payload).toContain(`08${String(code.length).padStart(2, '0')}${code}`);
+
+    db.transferAccount.bankBin = '97'; // quản ca nhập sai P20
+    await rejects(payments.transferQr(t.payment.id), BadRequestException);
+    db.transferAccount.bankBin = '970436';
+
+    const c = await payments.record(cashier, 1, cash(t.invoice.version, 100_000));
+    await rejects(payments.transferQr(c.payment.id), ConflictException, 'NOT_TRANSFER');
+    await payments.confirmTransfer(cashier, t.payment.id, 300_000);
+    await rejects(payments.transferQr(t.payment.id), ConflictException, 'TRANSFER_NOT_PENDING');
+    await rejects(payments.transferQr(999), NotFoundException);
   });
 
   it('A4 hỗn hợp (#35): chuyển khoản 600.000 đang chờ, tiền mặt 400.000 còn lại; chỉ Đã thanh toán khi chuyển khoản về', async () => {

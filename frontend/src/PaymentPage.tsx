@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from './api'
 import { type Supervisor, SupervisorFields } from './Cancel'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
@@ -34,6 +35,8 @@ interface Invoice extends Bill {
 }
 interface PaymentResult { invoice: Invoice; change: number }
 interface Seller { name: string; address: string; taxCode: string }
+// GET /payments/:id/transfer-qr (BR-E11): tài khoản theo P20, demo = tài khoản thử.
+interface TransferQr { amount: number; content: string; bankBin: string; accountNo: string; accountName: string; demo: boolean; payload: string }
 
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
@@ -475,9 +478,26 @@ function PendingTransfer({ payment, code, busy, onConfirm, onFail }: {
   onFail: () => void
 }) {
   const [received, setReceived] = useState(String(payment.amount))
+  const [qr, setQr] = useState<TransferQr | null>(null)
+  const [qrError, setQrError] = useState('')
+  useEffect(() => {
+    let stale = false
+    api<TransferQr>(`/payments/${payment.id}/transfer-qr`)
+      .then((r) => { if (!stale) setQr(r) })
+      .catch((err) => { if (!stale) setQrError((err as Error).message) })
+    return () => { stale = true }
+  }, [payment.id, payment.amount])
   return (
     <form className="card-inner transfer" onSubmit={(e) => { e.preventDefault(); onConfirm(Number(received)) }}>
       <p>Khách chuyển <strong>{vnd(payment.amount)}</strong>, nội dung <strong>{code}</strong></p>
+      {qr && (
+        <div className="transfer-qr">
+          {qr.demo && <p className="qr-demo" role="note">DEMO: tài khoản thử, không chuyển tiền thật</p>}
+          <QRCodeSVG value={qr.payload} size={220} marginSize={2} title={`Mã QR chuyển khoản ${vnd(qr.amount)}, nội dung ${qr.content}`} />
+          <p>{qr.accountName}<br />Số tài khoản {qr.accountNo} · BIN {qr.bankBin}</p>
+        </div>
+      )}
+      {qrError && <p className="error" role="alert">Không hiện được mã QR: {qrError}. Đọc số tài khoản cho khách.</p>}
       <p>Chỉ xác nhận khi tiền đã về tài khoản quán, không dựa vào ảnh chụp của khách.</p>
       <label>
         Số tiền thực nhận (đồng)

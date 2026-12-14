@@ -28,6 +28,10 @@ export class PaymentRepository {
     return tx.payment.findUnique({ where: { requestKey } });
   }
 
+  findById(id: number, tx: DbTx = this.prisma): Promise<Payment | null> {
+    return tx.payment.findUnique({ where: { id } });
+  }
+
   findByInvoice(invoiceId: number, tx: DbTx = this.prisma): Promise<Payment[]> {
     return tx.payment.findMany({ where: { invoiceId }, orderBy: { id: 'asc' } });
   }

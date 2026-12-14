@@ -27,6 +27,8 @@ export function validateParamValue(current: Json, next: Json): string | null {
       if (PERCENT.test(k) && v > 100) return `${k} không quá 100`;
     }
     if (typeof v === 'string' && !v.trim()) return `${k} không được để trống`;
+    // P20 (BR-E11): mã BIN ngân hàng NAPAS gồm 6 chữ số, kiểm lúc lưu thay vì đợi lúc sinh QR.
+    if (k === 'bankBin' && !/^\d{6}$/.test(v as string)) return 'bankBin phải gồm đúng 6 chữ số';
   }
   return null;
 }

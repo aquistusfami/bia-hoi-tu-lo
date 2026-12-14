@@ -218,6 +218,7 @@ Hệ thống phải tính đúng thuế GTGT trên hóa đơn và xuất đượ
 | P17 | Dùng hóa đơn điện tử từ máy tính tiền | Có |
 | P18 | Phụ thu (phí phục vụ, ngày lễ) | 0% |
 | P19 | Thông tin người bán in trên hóa đơn | Tên, địa chỉ, mã số thuế của quán |
+| P20 | Tài khoản nhận chuyển khoản của quán, dùng sinh mã QR (BR-E11) | Mã BIN ngân hàng, số tài khoản, tên chủ tài khoản; đến khi có tài khoản thật dùng tài khoản thử, màn thu ngân ghi "DEMO" (#102) |
 
 **Quy tắc**
 

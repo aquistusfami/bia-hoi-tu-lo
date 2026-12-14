@@ -198,6 +198,10 @@ button.pick { text-align: left; }
 .session-table td { vertical-align: middle; }
 .session-table td button { min-width: 7em; text-align: left; }
 .session-table tr.due-row td { background: var(--warn-soft); }
+/* BR-E11: nền trắng để ứng dụng ngân hàng quét được cả khi giao diện tối. */
+.transfer-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.transfer-qr svg { background: #fff; padding: 8px; border-radius: 8px; }
+.qr-demo { margin: 0; padding: 6px 12px; border: 2px solid var(--error); border-radius: 8px; color: var(--error); font-weight: 700; }
 .totals { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0; }
 .totals > div { display: contents; }
 .totals dt { color: var(--muted); }
