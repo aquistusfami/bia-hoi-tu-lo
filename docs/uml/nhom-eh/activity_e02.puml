@@ -1,0 +1,58 @@
+@startuml activity_e02
+' UC-E02 ★ Thanh toán (NV14), gồm A1 chuyển khoản, A3/A4 trả một phần, A6 hai thu ngân, A9 khách bỏ về. Đặc tả: docs/dac-ta/nhom-eh.md
+!include ../mau-dang-nhap/style.iuml
+skinparam ActivityBackgroundColor #E8EEF4
+skinparam ActivityBorderColor #1F3A5F
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #1F3A5F
+skinparam SwimlaneBorderColor #8899AA
+
+|Thu ngân|
+start
+:Chọn phiên Chờ thanh toán, bấm "Thanh toán";
+|Hệ thống|
+:Lập hoặc mở hóa đơn (BR-E05: lập lại nếu dòng món đã đổi);
+:Hiện số phải trả, đã thu, còn phải trả;
+repeat
+  |Thu ngân|
+  if (Khách bỏ về không trả? (A9)) then ([có])
+    |Quản ca|
+    :Chọn tên, nhập PIN, ghi lý do;
+    |Hệ thống|
+    :Hóa đơn chưa trả xong → Thất thu;\nphiên Đã đóng, bàn Chờ dọn; ghi nhật ký (BR-E16);
+    note right
+      Còn chuyển khoản Chờ xác nhận
+      thì từ chối (409 TRANSFER_PENDING)
+    end note
+    stop
+  else ([không])
+  endif
+  |Thu ngân|
+  :Chọn phương thức, nhập số tiền;
+  |Hệ thống|
+  if (Phương thức?) then ([chuyển khoản, A1])
+    :Tạo giao dịch Chờ xác nhận,\nnội dung = mã hóa đơn (BR-E11);
+    |Thu ngân|
+    :Kiểm tra tài khoản quán;
+    if (Tiền đã về?) then ([tiền về])
+      :Nhập số thực nhận;
+      |Hệ thống|
+      :Tách phần phân bổ và phần dư Chờ hoàn (BR-E09);
+    else ([không về])
+      |Hệ thống|
+      :Giao dịch Thất bại, không phân bổ,\nsố còn phải trả giữ nguyên;
+    endif
+  else ([tiền mặt])
+    :Kiểm phiên bản hóa đơn (A6, BR-E12);\nghi giao dịch Thành công, tính tiền thối,\ngắn ca người thu (BR-F06);
+  endif
+repeat while (Còn phải trả > 0?) is ([có] · Trả một phần, A4)
+-> [không];
+:Hóa đơn Đã thanh toán, chốt thuế suất theo giờ máy chủ (BR-H02);
+:In hóa đơn;
+if (Mọi hóa đơn của phiên đã thanh toán?) then ([có])
+  :Phiên Đã thanh toán, bàn vẫn Có khách (BR-E14);
+else ([không])
+  :Phiên vẫn Chờ thanh toán,\nthu ngân thu hóa đơn còn lại;
+endif
+stop
+@enduml

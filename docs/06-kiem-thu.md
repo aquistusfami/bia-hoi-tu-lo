@@ -45,12 +45,12 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 |  |  |  |  |  |
 | 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 |  |  |  |  |  |
 | 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả |  |  |  |  |
-| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Không đạt | Màn thanh toán chưa gắn kiểm đồ, tạm tính lập được khi còn đồ trả chờ (BR-E02); đã sửa ở #94 (đã merge), chờ chạy lại |
+| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Bắt buộc | TV4 | Unit, API | 13/12/2026 | 62cfbce | Đạt | API trên CSDL thật 17/17 bước đạt (`backend/test/kich-ban/kb18.mjs`): yêu cầu thanh toán → Chờ thanh toán, trả dòng chưa phục vụ; tạm tính bị chặn khi còn món chưa phục vụ (409 `UNSERVED_LINES`) cho tới khi hủy món, và khi đồ trả chờ quầy bia (409 `RETURN_PENDING`); kiểm đồ chỉ có chai/lon/két, két nhập theo chai, trả quá số phục vụ → 400; phục vụ không xác nhận thay quầy (403); tạm tính theo số quầy xác nhận (380.000đ), lập lại không đổi gì; gọi thêm → phiên về Đang phục vụ, phiên bản dòng món tăng, tạm tính mới 390.000đ = hóa đơn (BR-E01–E05). Màn thanh toán gắn kiểm đồ từ #94 |
 | 19 | Một khách thanh toán trước rồi rời bàn | Nên có | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts` A3: thu một phần, phiên không đóng (BR-E08); tách hóa đơn theo món chờ #95 |
-| 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 |  | 12/12/2026 | 06d4af3 | Chưa làm | Tách theo món trong #95 (chờ merge); chia đều chưa làm (#34) |
+| 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 | Unit | 13/12/2026 | 62cfbce | Chưa làm | Tách theo món đã đạt (#95): `invoice-math.spec.ts`, `payment.services.spec.ts` (BR-E07, BR-H06). Chia đều chưa làm (#34) |
 | 21 | Thanh toán kết hợp tiền mặt và chuyển khoản | Nên có | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts` V7, `billing-calculator.spec.ts` (BR-E09, BR-E11) |
 | 22 | Khách gọi thêm sau khi nhận phiếu tạm tính | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `order.service.spec.ts` (BR-B01, BR-E05) |
-| 23 | Chuyển khoản chưa thành công; khách bỏ về | Bắt buộc | TV4 | Unit, API | 13/12/2026 | `5a99a2b` + `feature/that-thu-thanh-toan` | Không đạt | API trên CSDL thật 19/19 bước đạt (`backend/test/kich-ban/kb23.mjs`, chi tiết `nhom-eh-phan-tich-thiet-ke.md` mục 10.4): chuyển khoản Chờ xác nhận chưa tính vào đã thu, Thất bại; khách bỏ về: quản ca duyệt PIN, hóa đơn Thất thu, phiên đóng với khoản thất thu, bàn Chờ dọn rồi Trống (UC-F04 A3, BR-E16). Còn thiếu: mã QR trên màn thu ngân, chờ tài khoản ngân hàng của quán (#102) |
+| 23 | Chuyển khoản chưa thành công; khách bỏ về | Bắt buộc | TV4 | Unit, API | 13/12/2026 | 681c4b2 (#110) | Không đạt | API trên CSDL thật 19/19 bước đạt (`backend/test/kich-ban/kb23.mjs`, chi tiết `nhom-eh-phan-tich-thiet-ke.md` mục 10.4): chuyển khoản Chờ xác nhận chưa tính vào đã thu, Thất bại; khách bỏ về: quản ca duyệt PIN, hóa đơn Thất thu, phiên đóng với khoản thất thu, bàn Chờ dọn rồi Trống (UC-F04 A3, BR-E16). Còn thiếu: mã QR trên màn thu ngân, chờ tài khoản ngân hàng của quán (#102) |
 | 24 | Hai thu ngân thao tác trên cùng hóa đơn | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts`: 409 `INVOICE_CHANGED`, chống trùng (BR-E12) |
 | 25 | Thanh toán xong chưa rời bàn, gọi thêm | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts`, `order.service.spec.ts` (BR-B01, BR-E14, BR-E15) |
 | 26 | Phát hiện sai hóa đơn sau khi thanh toán | Mở rộng | TV4 | Đặc tả | 12/12/2026 | 06d4af3 | Chỉ đặc tả | `docs/dac-ta/nhom-eh.md` UC-E05 |
@@ -78,7 +78,7 @@ Theo BR-F08, các khoản thu lấy theo mã ca thu ngân. Mục hủy và miễ
 
 | Tầng | Số kịch bản | Đạt | Không đạt | Chưa làm | Chỉ đặc tả |
 | --- | --- | --- | --- | --- | --- |
-| Bắt buộc | 20 | 11 | 2 | 0 | – |
+| Bắt buộc | 20 | 12 | 1 | 0 | – |
 | Nên có | 9 | 2 | 0 | 1 | – |
 | Mở rộng | 2 | – | – | – | 1 |
 
