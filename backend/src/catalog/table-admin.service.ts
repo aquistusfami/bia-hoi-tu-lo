@@ -111,7 +111,9 @@ export class TableAdminService {
         before.status !== 'OUT_OF_SERVICE'
       )
         throw new ConflictException(
-          `Bàn ${before.code} đang ${statusLabel[before.status]}, chỉ bàn Trống mới ngừng sử dụng được`,
+          status === 'OUT_OF_SERVICE'
+            ? `Bàn ${before.code} đang ${statusLabel[before.status]}, chỉ bàn Trống mới ngừng sử dụng được`
+            : `Bàn ${before.code} đang ${statusLabel[before.status]}, chỉ bàn Ngừng sử dụng mới dùng lại được ở đây`,
         );
 
       if (toggled) await this.tables.setStatus([id], status, tx);

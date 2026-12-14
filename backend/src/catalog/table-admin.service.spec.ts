@@ -70,6 +70,14 @@ describe('TableAdminService.updateTable', () => {
     },
   );
 
+  it('bàn Chờ dọn: không mở lại bằng tay, lời báo nói đúng thao tác (BR-F10)', async () => {
+    const { service, tables } = setup('NEEDS_CLEANING');
+    await expect(
+      service.updateTable(user, 1, { status: 'AVAILABLE' }),
+    ).rejects.toThrow('chỉ bàn Ngừng sử dụng mới dùng lại được');
+    expect(tables.setStatus).not.toHaveBeenCalled();
+  });
+
   it('bàn đang Có khách: không đổi khu vực được (BR-F02)', async () => {
     const { service, admin } = setup('OCCUPIED');
     await expect(service.updateTable(user, 1, { areaId: 2 })).rejects.toThrow(

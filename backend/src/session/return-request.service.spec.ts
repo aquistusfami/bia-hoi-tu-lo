@@ -9,7 +9,7 @@ import type { AuthUser } from '../auth/auth-user.js';
 import type { Role, SessionStatus } from '../generated/prisma/client.js';
 import { ReturnRequestService } from './return-request.service.js';
 
-// UC-E01 bước 4–7 (trả đồ): BR-C08, BR-E03, BR-E04, BR-E05, BR-F01, BR-G04, BR-G05; A3, A4, A5.
+// UC-E01 bước 4–7 (trả đồ): BR-C08, BR-E03, BR-E04, BR-E05, BR-E15, BR-F01, BR-G04, BR-G05; A3, A4, A5.
 
 const user = (role: Role = 'PHUC_VU', id = 7): AuthUser => ({
   id,
@@ -115,6 +115,8 @@ function setup(
       .mockResolvedValue({ id: 1, staffId: 7, supervisorId: 9, areaIds: [] }),
   };
   const clock = { now: () => NOW };
+  // BR-E15: mặc định không dòng nào thuộc hóa đơn đã thu tiền.
+  const billed = { lockedLineIds: vi.fn().mockResolvedValue([]) };
   const service = new ReturnRequestService(
     prisma as never,
     returns as never,
@@ -124,8 +126,19 @@ function setup(
     gateway as never,
     shift as never,
     clock as never,
+    billed as never,
   );
-  return { service, returns, orders, sessions, audit, gateway, shift, events };
+  return {
+    service,
+    returns,
+    orders,
+    sessions,
+    audit,
+    gateway,
+    shift,
+    billed,
+    events,
+  };
 }
 
 const codeOf = (e: unknown) =>
@@ -173,6 +186,18 @@ describe('ReturnRequestService.listReturnable (bước 4)', () => {
     });
   });
 
+  it('bỏ dòng đã thuộc hóa đơn đã thu tiền (BR-E15)', async () => {
+    const { service, returns, billed } = setup();
+    returns.findServedLines.mockResolvedValue([
+      { ...lockedLine(), returnRequests: [] },
+      { ...lockedLine({ id: 12 }), returnRequests: [] },
+    ]);
+    billed.lockedLineIds.mockResolvedValue([11]);
+    const rows = await service.listReturnable(1);
+    expect(billed.lockedLineIds).toHaveBeenCalledWith([11, 12]);
+    expect(rows.map((r) => r.lineId)).toEqual([12]);
+  });
+
   it('phiên không tồn tại: 404', async () => {
     const { service, sessions } = setup();
     sessions.findById.mockResolvedValue(null);
@@ -202,6 +227,7 @@ describe('ReturnRequestService.request (bước 5–6)', () => {
         actorId: 7,
         device: 'ipad',
         target: 'order_line:11',
+        reason: expect.stringContaining('BR-C08'), // BR-G05: có lý do
       }),
       tx,
     );
@@ -341,6 +367,25 @@ describe('ReturnRequestService.request (bước 5–6)', () => {
   });
 });
 
+describe('ReturnRequestService.request: dòng đã thu tiền (BR-E15, N3 audit 14/12)', () => {
+  it('dòng thuộc hóa đơn Trả một phần / Đã thanh toán: 409 LINE_BILLED, không tạo yêu cầu', async () => {
+    const { service, returns, billed, audit } = setup({
+      line: lockedLine({}, 'SERVING'), // khách gọi thêm sau khi trả xong: phiên quay về Đang phục vụ (BR-B01)
+    });
+    billed.lockedLineIds.mockResolvedValue([11]);
+    const err = await service
+      .request(user(), 1, {
+        lines: [{ orderLineId: 11, quantity: 2, version: 4 }],
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(codeOf(err)).toBe('LINE_BILLED');
+    expect(billed.lockedLineIds).toHaveBeenCalledWith([11], tx);
+    expect(returns.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});
+
 describe('ReturnRequestService.confirm (bước 7, A4)', () => {
   const bar = user('QUAY_BIA', 3);
 
@@ -370,6 +415,7 @@ describe('ReturnRequestService.confirm (bước 7, A4)', () => {
         actorId: 7,
         approverId: 3,
         target: 'order_line:11',
+        reason: expect.stringContaining('BR-C08'), // BR-G05
       }),
       tx,
     );
@@ -415,6 +461,25 @@ describe('ReturnRequestService.confirm (bước 7, A4)', () => {
       'qr-abc',
       'line.status_changed',
       { lineId: 11, status: 'RETURNED' },
+    );
+  });
+
+  it('hóa đơn có dòng này đã thu tiền trước khi quầy xác nhận: 409 LINE_BILLED, không đổi dòng (BR-E15)', async () => {
+    const { service, returns, sessions, billed } = setup();
+    billed.lockedLineIds.mockResolvedValue([11]);
+    const err = await service
+      .confirm(bar, 50, { confirmedQty: 3 })
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('LINE_BILLED');
+    expect(returns.updateLineReturned).not.toHaveBeenCalled();
+    expect(sessions.bumpLineVersion).not.toHaveBeenCalled();
+    expect(returns.resolve).not.toHaveBeenCalled();
+    // Ghi nhận 0 vẫn được, để đóng yêu cầu (không để kẹt tạm tính, A5).
+    await service.confirm(bar, 50, { confirmedQty: 0 });
+    expect(returns.resolve).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({ status: 'CONFIRMED', confirmedQty: 0 }),
+      tx,
     );
   });
 
@@ -493,7 +558,10 @@ describe('ReturnRequestService.withdraw (A5)', () => {
       tx,
     );
     expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'RETURN_WITHDRAWN' }),
+      expect.objectContaining({
+        action: 'RETURN_WITHDRAWN',
+        reason: expect.stringContaining('A5'), // BR-G05
+      }),
       tx,
     );
     expect(returns.updateLineReturned).not.toHaveBeenCalled();
