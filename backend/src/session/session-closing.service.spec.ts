@@ -18,6 +18,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
     lockById: vi.fn().mockResolvedValue(session),
     openTableIds: vi.fn().mockResolvedValue([1, 2]),
     close: vi.fn().mockResolvedValue(undefined),
+    hasChargeableLines: vi.fn().mockResolvedValue(true),
   };
   const tables = {
     release: vi.fn().mockResolvedValue(undefined),
@@ -68,6 +69,14 @@ describe('SessionClosingService.close (UC-F04)', () => {
   it('phiên không tồn tại: 404', async () => {
     const { service } = setup(null);
     await expect(service.close(99, true, user)).rejects.toThrow(NotFoundException);
+  });
+
+  it('phiên mở nhầm, không có món tính tiền: đóng bình thường, bàn sang Chờ dọn (BR-E16)', async () => {
+    const { service, sessions, tables } = setup({ id: 5, status: 'SERVING' });
+    sessions.hasChargeableLines.mockResolvedValue(false);
+    await expect(service.close(5, true, user)).resolves.toEqual({ sessionId: 5, tableIds: [1, 2] });
+    expect(sessions.close).toHaveBeenCalledWith(5, now, tx);
+    expect(tables.release).toHaveBeenCalledWith([1, 2], tx);
   });
 
   it('chưa nhận ca: từ chối, không khóa phiên (BR-F01)', async () => {
