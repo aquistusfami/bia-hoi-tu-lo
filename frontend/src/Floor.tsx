@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api } from './api'
+import { useRealtimeEvent } from './realtime'
+
+// UC-A04 đón khách, mở phiên; UC-D01 chuyển bàn; UC-F04 kết thúc phiên; UC-F05 dọn bàn.
+// API: backend/src/catalog/table.controller.ts, backend/src/session/session-*.controller.ts.
+type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'NEEDS_CLEANING' | 'OUT_OF_SERVICE'
+interface Table { id: number; code: string; capacity: number; status: TableStatus }
+interface Area { id: number; name: string; tables: Table[] }
+interface MySession { id: number; status: string; tables: { id: number; code: string }[] }
+// /checkout/sessions (phục vụ, thu ngân, quản ca) cho số khách, giờ vào; /ready-lines (phục vụ) cho món chờ mang.
+interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[] }
+interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number }
+
+const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+
+const statusText: Record<TableStatus, string> = {
+  AVAILABLE: 'Trống',
+  OCCUPIED: 'Có khách',
+  NEEDS_CLEANING: 'Chờ dọn',
+  OUT_OF_SERVICE: 'Ngừng sử dụng',
+}
+// BR-G05: lý do chuyển bàn chọn từ danh sách (session-transfer.service.ts).
+const reasons = {
+  CUSTOMER_CHANGED_MIND: 'Khách đổi ý',
+  PARTY_GREW: 'Khách đông thêm',
+  TABLE_NOISY_OR_BROKEN: 'Bàn ồn hoặc hỏng',
+  RECORDING_MISTAKE: 'Nhầm khi ghi',
+  OTHER: 'Khác',
+} as const
+
+// onOpenSession: chạm bàn đang có khách để mở phiên đó (phục vụ: gọi món UC-B01, thu ngân/quản ca: thanh toán UC-E01).
+export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; onOpenSession?: (sessionId: number) => void }) {
+  const [areas, setAreas] = useState<Area[]>([])
+  const [sessions, setSessions] = useState<MySession[]>([])
+  const [busyInfo, setBusyInfo] = useState<BusyInfo[]>([])
+  const [ready, setReady] = useState<ReadyLine[]>([])
+  const [picked, setPicked] = useState<number[]>([])
+  const [guests, setGuests] = useState('')
+  const [moving, setMoving] = useState<{ sessionId: number; from: number; to: string; reason: keyof typeof reasons; note: string } | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
+      const [plan, mine] = await Promise.all([api<Area[]>('/floor-plan'), api<MySession[]>('/sessions/open').catch(() => [])])
+      setAreas(plan)
+      setSessions(mine)
+      // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.
+      const [info, lines] = await Promise.allSettled([api<BusyInfo[]>('/checkout/sessions'), api<ReadyLine[]>('/ready-lines')])
+      setBusyInfo(info.status === 'fulfilled' ? info.value : [])
+      setReady(lines.status === 'fulfilled' ? lines.value : [])
+      // Bàn vừa được thiết bị khác mở thì bỏ khỏi danh sách chọn, để nút mở phiên không gửi bàn đã có khách.
+      const free = new Set(plan.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE').map((t) => t.id))
+      setPicked((p) => p.filter((id) => free.has(id)))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [])
+  // Backend chưa phát sự kiện khi bàn đổi trạng thái nên tải lại mỗi 15 giây, như danh sách thu ngân (PaymentPage).
+  useEffect(() => {
+    void load()
+    const timer = setInterval(() => void load(), 15_000)
+    return () => clearInterval(timer)
+  }, [load])
+  useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
+
+  async function run(path: string, body: unknown) {
+    setBusy(true)
+    setError('')
+    try {
+      await api(path, { method: 'POST', body: JSON.stringify(body) })
+      await load()
+      onChange()
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      await load()
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function open() {
+    if (await run('/sessions', { guestCount: Number(guests), tableIds: picked })) {
+      setPicked([])
+      setGuests('')
+    }
+  }
+
+  async function transfer() {
+    if (!moving) return
+    const { sessionId, from, to, reason, note } = moving
+    if (await run(`/sessions/${sessionId}/transfer-table`, { fromTableId: from, toTableId: Number(to), reason, note: note || undefined }))
+      setMoving(null)
+  }
+
+  const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))
+  const mineOf = (id: number) => sessions.find((s) => s.tables.some((t) => t.id === id))
+  const readyAt = (code: string) => ready.filter((l) => l.tables.some((t) => t.code === code)).reduce((n, l) => n + l.qtyReadyToServe, 0)
+  const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
+
+  const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE')
+  const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+
+  return (
+    <section>
+      <h2>Sơ đồ bàn</h2>
+      <div className="legend" aria-hidden="true">
+        {(['AVAILABLE', 'OCCUPIED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE'] as const).map((st) => (
+          <span key={st}><i className={`swatch ${st}`} />{statusText[st]}</span>
+        ))}
+      </div>
+      {areas.map((area) => (
+        <div key={area.id} className="area">
+          <h3>{area.name}</h3>
+          <div className="table-grid">
+            {area.tables.map((t) => {
+              const info = t.status === 'OCCUPIED' ? infoOf(t.code) : undefined
+              const mine = t.status === 'OCCUPIED' ? mineOf(t.id) : undefined
+              // mine có cả phiên Đã thanh toán (BR-B01); info (/checkout/sessions) có phiên của mọi người (BR-B07).
+              const sid = mine?.id ?? info?.id
+              const st = mine?.status ?? info?.status
+              const waiting = t.status === 'OCCUPIED' ? readyAt(t.code) : 0
+              return (
+                <button
+                  key={t.id}
+                  className={`table-tile ${t.status}${st && sessionText[st] ? ' pay' : ''}`}
+                  disabled={busy || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || (!!onOpenSession && !!sid))}
+                  aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
+                  onClick={() => {
+                    if (t.status === 'AVAILABLE') toggle(t.id)
+                    else if (t.status === 'NEEDS_CLEANING') void run(`/tables/${t.id}/cleaned`, {})
+                    else if (sid && onOpenSession) onOpenSession(sid)
+                  }}
+                >
+                  <span className="code">{t.code}</span>
+                  <span className="st">{(st && sessionText[st]) || statusText[t.status]}</span>
+                  <span className="meta">
+                    {t.status === 'NEEDS_CLEANING' ? 'Chạm khi đã dọn'
+                      : t.status === 'OUT_OF_SERVICE' ? 'Không nhận khách'
+                      : info ? `${info.guestCount} khách · ${minutesSince(info.openedAt)} phút`
+                      : `${t.capacity} chỗ`}
+                  </span>
+                  {waiting > 0 && <span className="flag">{waiting} món chờ</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+
+      {picked.length > 0 && (
+        <div className="opener">
+          <span className="opener-title">Mở phiên {areas.flatMap((a) => a.tables).filter((t) => picked.includes(t.id)).map((t) => t.code).join(', ')}</span>
+          <label>
+            Số khách
+            <input type="number" min={1} inputMode="numeric" value={guests} onChange={(e) => setGuests(e.target.value)} />
+          </label>
+          <button disabled={busy || !guests} onClick={() => void open()}>Mở phiên</button>
+          <button className="secondary" onClick={() => setPicked([])}>Bỏ chọn</button>
+        </div>
+      )}
+
+      {sessions.length > 0 && <h3>Phiên tôi phụ trách</h3>}
+      {sessions.map((s) => (
+        <div key={s.id} className="row session-row">
+          <span>Phiên {s.id} · bàn {s.tables.map((t) => t.code).join(', ')} · {s.status === 'PAID' ? 'Đã thanh toán' : s.status === 'AWAITING_PAYMENT' ? 'Chờ thanh toán' : 'Đang phục vụ'}</span>
+          <button className="secondary" disabled={busy} onClick={() => setMoving({ sessionId: s.id, from: s.tables[0]?.id ?? 0, to: '', reason: 'CUSTOMER_CHANGED_MIND', note: '' })}>
+            Chuyển bàn
+          </button>
+          {s.status === 'PAID' && (
+            <button disabled={busy} onClick={() => void run(`/sessions/${s.id}/close`, { guestsLeft: true })}>Khách đã rời, đóng phiên</button>
+          )}
+        </div>
+      ))}
+
+      {moving && (
+        <div className="transfer">
+          <h3>Chuyển bàn phiên {moving.sessionId}</h3>
+          <label>
+            Từ bàn
+            <select value={moving.from} onChange={(e) => setMoving({ ...moving, from: Number(e.target.value) })}>
+              {sessions.find((s) => s.id === moving.sessionId)?.tables.map((t) => <option key={t.id} value={t.id}>{t.code}</option>)}
+            </select>
+          </label>
+          <label>
+            Sang bàn trống
+            <select value={moving.to} onChange={(e) => setMoving({ ...moving, to: e.target.value })}>
+              <option value="">Chọn bàn</option>
+              {free.map((t) => <option key={t.id} value={t.id}>{t.code} ({t.capacity} chỗ)</option>)}
+            </select>
+          </label>
+          <label>
+            Lý do
+            <select value={moving.reason} onChange={(e) => setMoving({ ...moving, reason: e.target.value as keyof typeof reasons })}>
+              {Object.entries(reasons).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          {moving.reason === 'OTHER' && (
+            <label>
+              Ghi chú
+              <input value={moving.note} onChange={(e) => setMoving({ ...moving, note: e.target.value })} />
+            </label>
+          )}
+          <div className="row">
+            <button disabled={busy || !moving.to} onClick={() => void transfer()}>Chuyển</button>
+            <button className="secondary" onClick={() => setMoving(null)}>Hủy</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
