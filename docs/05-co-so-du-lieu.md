@@ -84,7 +84,7 @@ Quy tắc ánh xạ (Lesson 14):
 | Lớp | Bảng | Module | Ghi chú |
 | --- | --- | --- | --- |
 | `Account` | `account` | auth | Có từ PR #44, không đổi |
-| `Param` | `param` | common | Có từ PR #44; seed đủ P01–P19 |
+| `Param` | `param` | common | Có từ PR #44; seed đủ P01–P20 |
 | `AuditLog` | `audit_log` | audit | Có từ PR #44; `actor_id`, `approver_id` không có khóa ngoại để nhật ký không phụ thuộc tài khoản |
 | `Area` | `area` | catalog | |
 | `Table` | `dining_table` | catalog | |
@@ -172,7 +172,7 @@ CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn đư�
 
 | Nhóm | Nội dung |
 | --- | --- |
-| Tham số | P01–P19 theo giá trị mặc định ở `02-quy-tac-nghiep-vu.md` |
+| Tham số | P01–P20 theo giá trị mặc định ở `02-quy-tac-nghiep-vu.md` |
 | Tài khoản | 6 tài khoản ở mục 1 |
 | Khu vực, bàn | Tầng 1 (A01–A06, 4 chỗ), Sân vườn (S01–S04, 6 chỗ), Tầng 2 (B01–B03; B04 ngừng sử dụng) |
 | Thuế | Đồ ăn, đồ uống không cồn 8% tới 31/12/2026, 10% từ 01/01/2027; bia, rượu 10% (P13) |

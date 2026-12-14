@@ -11,7 +11,7 @@ Quy trình: RUP rút gọn, lặp theo tuần (OOAD: use case → phân tích BC
 | File | Nội dung |
 | --- | --- |
 | `docs/01-tong-quan-nghiep-vu.md` | Phạm vi, 6 tác nhân, khái niệm cốt lõi, 31 nghiệp vụ NV01–NV31, vòng đời trạng thái, phân tầng phạm vi, kiến trúc, 31 kịch bản nghiệm thu |
-| `docs/02-quy-tac-nghiep-vu.md` | Quy tắc BR-A…BR-H, tham số P01–P19, công thức tính tiền và thuế, ma trận phân quyền |
+| `docs/02-quy-tac-nghiep-vu.md` | Quy tắc BR-A…BR-H, tham số P01–P20, công thức tính tiền và thuế, ma trận phân quyền |
 | `docs/03-phan-cong.md` | Ai làm gì (TV1–TV5), lịch, bảng theo dõi 16 việc, cách phối hợp |
 
 Bản gốc là Claude Doc https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf; các file trong `docs/` là bản xuất. Sơ đồ quy trình tổng thể và sơ đồ kiến trúc chỉ có trong doc.

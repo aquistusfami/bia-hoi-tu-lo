@@ -170,7 +170,7 @@ Một số quyết định kỹ thuật bám theo quy tắc nghiệp vụ trong 
 | Kiểm quyền ở backend | Mọi route cần đăng nhập và có chính sách quyền riêng | BR-G01 |
 | Nhật ký chỉ ghi thêm | Truy vết hủy món, miễn tiền, chênh lệch tiền | BR-G05 |
 | Giờ theo máy chủ | Thời gian ngồi, thời điểm thu tiền không phụ thuộc đồng hồ thiết bị | BR-G10 |
-| Tham số P01–P19 lưu trong CSDL | Đổi ngưỡng, thời hạn, thông tin in hóa đơn mà không cần sửa code; thay đổi có ngày hiệu lực và được ghi nhật ký | BR-H13 |
+| Tham số P01–P20 lưu trong CSDL | Đổi ngưỡng, thời hạn, thông tin in hóa đơn mà không cần sửa code; thay đổi có ngày hiệu lực và được ghi nhật ký | BR-H13 |
 
 <details>
 <summary>Cấu trúc thư mục</summary>
@@ -202,7 +202,7 @@ docker-compose.yml     db + backend + web (Caddy, HTTPS)
 | Tài liệu | Nội dung |
 | --- | --- |
 | [Tổng quan nghiệp vụ](docs/01-tong-quan-nghiep-vu.md) | Phạm vi, 6 tác nhân, 31 nghiệp vụ, vòng đời trạng thái, phân tầng phạm vi, 31 kịch bản nghiệm thu |
-| [Quy tắc nghiệp vụ](docs/02-quy-tac-nghiep-vu.md) | Quy tắc BR-A đến BR-H, tham số P01–P19, công thức tính tiền và thuế, ma trận phân quyền |
+| [Quy tắc nghiệp vụ](docs/02-quy-tac-nghiep-vu.md) | Quy tắc BR-A đến BR-H, tham số P01–P20, công thức tính tiền và thuế, ma trận phân quyền |
 | [Phân công](docs/03-phan-cong.md) | Ai làm gì, lịch theo tuần, bảng theo dõi |
 | [Cơ sở dữ liệu](docs/05-co-so-du-lieu.md) | ERD, lược đồ quan hệ, dữ liệu mẫu |
 | [Kiểm thử](docs/06-kiem-thu.md) | Kết quả 31 kịch bản nghiệm thu |

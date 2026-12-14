@@ -68,7 +68,7 @@ model Account {
 // ---- common: tham số P (bảng cấu hình) ----
 
 model Param {
-  code      String   @id // P01…P19 (docs/02)
+  code      String   @id // P01…P20 (docs/02)
   name      String
   value     Json
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
