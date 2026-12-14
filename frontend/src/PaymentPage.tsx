@@ -44,14 +44,22 @@ const lineStatus: Record<string, string> = { SENT: 'chờ làm', IN_PROGRESS: '�
 const tableNames = (s: Session) => `Bàn ${s.tables.join(', ')}`
 
 // canCollect: thu ngân, quản ca. Phục vụ chỉ yêu cầu thanh toán và xem tạm tính (BR-G01, kiểm lại ở backend).
-export function PaymentPage({ canCollect }: { canCollect: boolean }) {
+// initialSessionId: mở từ sơ đồ bàn khi thu ngân/quản ca chạm bàn đang có khách.
+export function PaymentPage({ canCollect, initialSessionId }: { canCollect: boolean; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [selected, setSelected] = useState<Session | null>(null)
   const [error, setError] = useState('')
+  const pending = useRef(initialSessionId)
 
   const load = useCallback(() => {
     api<Session[]>('/checkout/sessions')
-      .then((r) => { setSessions(r); setError('') })
+      .then((r) => {
+        setSessions(r)
+        setError('')
+        const s = r.find((x) => x.id === pending.current)
+        pending.current = undefined
+        if (s) setSelected(s)
+      })
       .catch((e: Error) => setError(e.message))
   }, [])
 
@@ -67,29 +75,35 @@ export function PaymentPage({ canCollect }: { canCollect: boolean }) {
 
   if (selected) return <Checkout key={selected.id} session={selected} canCollect={canCollect} onBack={() => setSelected(null)} />
 
-  const group = (title: string, status: Session['status'], empty: string) => {
-    const list = sessions?.filter((s) => s.status === status) ?? []
-    return (
-      <div>
-        <h3>{title} ({list.length})</h3>
-        {list.length === 0 && <p>{empty}</p>}
-        <div className="tiles">
-          {list.map((s) => (
-            <button key={s.id} className={status === 'SERVING' ? 'secondary' : ''} onClick={() => setSelected(s)}>
-              {tableNames(s)}
-              <small>{s.guestCount} khách, từ {new Date(s.openedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-    )
-  }
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  // Chờ thanh toán lên đầu, rồi theo giờ vào.
+  const list = [...(sessions ?? [])].sort((a, b) => (a.status === b.status ? a.openedAt.localeCompare(b.openedAt) : a.status === 'AWAITING_PAYMENT' ? -1 : 1))
+  const waiting = list.filter((s) => s.status === 'AWAITING_PAYMENT').length
   return (
     <section className="pay">
       <h2>Thanh toán</h2>
       {error && <p className="error" role="alert">{error}</p>}
-      {sessions && group('Chờ thanh toán', 'AWAITING_PAYMENT', 'Chưa có bàn nào yêu cầu thanh toán.')}
-      {sessions && group('Đang phục vụ', 'SERVING', 'Không có bàn đang phục vụ.')}
+      {sessions && list.length === 0 && <p className="muted">Không có bàn đang phục vụ.</p>}
+      {list.length > 0 && (
+        <>
+          <p className="muted">{waiting > 0 ? `${waiting} bàn chờ thanh toán` : 'Chưa có bàn nào yêu cầu thanh toán.'}</p>
+          <table className="session-table">
+            <thead>
+              <tr><th>Bàn</th><th>Trạng thái</th><th className="num">Khách</th><th className="num">Vào lúc</th></tr>
+            </thead>
+            <tbody>
+              {list.map((s) => (
+                <tr key={s.id} className={s.status === 'AWAITING_PAYMENT' ? 'due-row' : ''}>
+                  <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => setSelected(s)}>{tableNames(s)}</button></td>
+                  <td>{s.status === 'AWAITING_PAYMENT' ? <strong>Chờ thanh toán</strong> : 'Đang phục vụ'}</td>
+                  <td className="num">{s.guestCount}</td>
+                  <td className="num">{time(s.openedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   )
 }
@@ -105,6 +119,19 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
   const [seller, setSeller] = useState<Seller | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  async function closeSession() {
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/sessions/${session.id}/close`, { method: 'POST', body: JSON.stringify({ guestsLeft: true }) })
+      onBack()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => { api<Seller>('/checkout/seller').then(setSeller).catch(() => {}) }, [])
 
@@ -234,7 +261,11 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
         <InvoicePanel key={inv.id} invoice={inv} session={session} seller={seller} onChange={replace} onReopen={openInvoices} />
       ))}
       {invoices && invoices.length > 0 && invoices.every((i) => i.status === 'PAID') && (
-        <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi phục vụ xác nhận khách đã rời.</p>
+        <div className="row">
+          <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi xác nhận khách đã rời.</p>
+          {/* UC-F04: thu ngân cũng được đóng phiên (BR-E14) */}
+          {canCollect && <button disabled={busy} onClick={() => void closeSession()}>Khách đã rời, đóng phiên</button>}
+        </div>
       )}
       {invoices?.length === 0 && <p>Bàn không còn món nào cần thu tiền.</p>}
 
