@@ -8,6 +8,7 @@ import {
 import type { AuthUser } from '../auth/auth-user.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ClockService } from '../common/clock.service.js';
+import { CurrentShift } from '../common/current-shift.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import type {
   InvoiceStatus,
@@ -165,6 +166,7 @@ export class InvoiceService {
     @Inject(SESSION_BILLING) private readonly session: SessionBilling,
     @Inject(SALE_UNIT_CATALOG) private readonly catalog: SaleUnitCatalog,
     @Inject(PENDING_RETURNS) private readonly returns: PendingReturns,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   /** Cho module shift (UC-F02, BR-F05): hóa đơn chưa trả và phần chuyển khoản dư Chờ hoàn của các phiên; chỉ đọc. */
@@ -184,6 +186,7 @@ export class InvoiceService {
     device?: string,
   ): Promise<SessionInvoices> {
     return this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
       const snap = await this.session.getForBilling(sessionId, tx);
       // BR-E01: chỉ thanh toán phiên Chờ thanh toán.
       if (snap.status !== 'AWAITING_PAYMENT')
@@ -253,6 +256,7 @@ export class InvoiceService {
     device?: string,
   ): Promise<SessionInvoices> {
     return this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
       const ctx = await this.splittable(sessionId, input.invoices, tx);
       let parts: BilledLine[][];
       try {
@@ -274,6 +278,7 @@ export class InvoiceService {
     device?: string,
   ): Promise<SessionInvoices> {
     return this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
       const ctx = await this.splittable(sessionId, invoices, tx);
       if (ctx.open.length < 2)
         throw ctx.all.length > ctx.open.length
