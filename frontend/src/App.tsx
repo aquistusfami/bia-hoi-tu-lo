@@ -8,6 +8,7 @@ import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 import { ReturnConfirmPanel } from './Returns'
 import { ServeScreen } from './Serve'
+import { TableAdmin } from './TableAdmin'
 import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
 import { QrTracking } from './QrTracking'
 
@@ -195,6 +196,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         {current === 'payment' && <PaymentPage key={orderSession} canCollect={user.role !== 'PHUC_VU'} initialSessionId={views.includes('order') ? undefined : orderSession} />}
         {current === 'payment' && user.role === 'THU_NGAN' && <CashierCancel />}
         {current === 'menu' && <MenuAdmin />}
+        {current === 'tables' && <TableAdmin />}
         {current === 'accounts' && <Accounts />}
         {current === 'params' && <Params />}
         {current === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
@@ -217,13 +219,13 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   )
 }
 
-type View = 'floor' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'accounts' | 'params' | 'audit' | 'shift'
+type View = 'floor' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'params' | 'audit' | 'shift'
 const viewsFor: Record<User['role'], View[]> = {
   PHUC_VU: ['floor', 'order', 'serve', 'payment', 'shift'],
   BEP: ['station', 'shift'],
   QUAY_BIA: ['station', 'returns', 'shift'],
   THU_NGAN: ['payment', 'floor', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
-  QUAN_CA: ['floor', 'serve', 'payment', 'returns', 'menu', 'accounts', 'params', 'audit', 'shift'],
+  QUAN_CA: ['floor', 'serve', 'payment', 'returns', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
 }
 const viewInfo: Record<View, { label: string; icon: IconName }> = {
   floor: { label: 'Sơ đồ bàn', icon: 'grid' },
@@ -233,6 +235,7 @@ const viewInfo: Record<View, { label: string; icon: IconName }> = {
   returns: { label: 'Trả đồ', icon: 'undo' },
   payment: { label: 'Thanh toán', icon: 'cash' },
   menu: { label: 'Thực đơn', icon: 'list' },
+  tables: { label: 'Bàn', icon: 'table' },
   accounts: { label: 'Tài khoản', icon: 'users' },
   params: { label: 'Tham số', icon: 'sliders' },
   audit: { label: 'Nhật ký', icon: 'clock' },
@@ -240,7 +243,7 @@ const viewInfo: Record<View, { label: string; icon: IconName }> = {
 }
 
 // Bộ biểu tượng nét 2px, vẽ tay cho đủ các mục điều hướng.
-type IconName = 'grid' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'users' | 'sliders' | 'clock' | 'user'
+type IconName = 'grid' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'table' | 'users' | 'sliders' | 'clock' | 'user'
 const iconPaths: Record<IconName, string> = {
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
@@ -249,6 +252,7 @@ const iconPaths: Record<IconName, string> = {
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   cash: 'M3 6h18v12H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 9.5v5M18 9.5v5',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  table: 'M3 8h18M5 8v11M19 8v11M3 5h18v3H3z',
   users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3',
   sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
