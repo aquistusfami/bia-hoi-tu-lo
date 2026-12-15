@@ -6,6 +6,7 @@ import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { DomainEventBus } from '../common/domain-event.bus.js';
 import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
+import { ReservationService } from '../reservation/reservation.service.js';
 import { SessionClosingRepository } from './session-closing.repository.js';
 import { SessionTransferRepository } from './session-transfer.repository.js';
 
@@ -45,6 +46,7 @@ export class SessionTransferService {
     private readonly clock: ClockService,
     private readonly events: DomainEventBus,
     private readonly currentShift: CurrentShift,
+    private readonly reservations: ReservationService,
   ) {}
 
   async transfer(sessionId: number, input: TransferInput, user: AuthUser, device?: string): Promise<TransferResult> {
@@ -67,6 +69,7 @@ export class SessionTransferService {
           throw new ConflictException('Bàn nguồn không thuộc phiên này');
         }
         const [toTableCode = ''] = await this.tables.occupy([input.toTableId], tx); // BR-D01, BR-D09: bàn đích phải Trống
+        await this.reservations.assertNotHeld([input.toTableId], tx); // BR-A04: kiểm sau khi khóa bàn đích
         const [fromTableCode = ''] = await this.tables.release([input.fromTableId], tx); // BR-D01: bàn cũ sang Chờ dọn
         await this.links.moveTable(sessionId, input.fromTableId, input.toTableId, changedAt, tx); // BR-D02
         await this.audit.record(

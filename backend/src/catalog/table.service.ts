@@ -17,6 +17,11 @@ export class TableService {
     return this.tables.listAreasWithTables();
   }
 
+  /** UC-A01: khóa hàng các bàn khi đặt để hai người không đặt trùng, kèm sức chứa cho BR-A02. */
+  lockForBooking(tableIds: number[], tx: DbTx) {
+    return this.tables.lockByIds([...new Set(tableIds)], tx);
+  }
+
   /** Bàn sang Có khách: mở phiên, bàn đích khi chuyển hoặc ghép (BR-A10, BR-D01, BR-D03). Trả mã các bàn theo thứ tự id. */
   occupy(tableIds: number[], tx?: DbTx): Promise<string[]> {
     return this.transition(tableIds, 'OCCUPIED', tx);

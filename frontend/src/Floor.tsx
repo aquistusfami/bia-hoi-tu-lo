@@ -12,6 +12,7 @@ interface MySession { id: number; status: string; tables: { id: number; code: st
 interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[] }
 interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number }
 interface MergePreview { sessionId: number; status: string; orderCount: number; paidAmount: number }
+interface HeldTable { tableId: number; code: string; arrivalTime: string }
 
 const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
@@ -37,6 +38,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [sessions, setSessions] = useState<MySession[]>([])
   const [busyInfo, setBusyInfo] = useState<BusyInfo[]>([])
   const [ready, setReady] = useState<ReadyLine[]>([])
+  const [held, setHeld] = useState<HeldTable[]>([])
   const [picked, setPicked] = useState<number[]>([])
   const [guests, setGuests] = useState('')
   const [cleaning, setCleaning] = useState<{ id: number; code: string } | null>(null)
@@ -54,9 +56,14 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       setAreas(plan)
       setSessions(mine)
       // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.
-      const [info, lines] = await Promise.allSettled([api<BusyInfo[]>('/checkout/sessions'), api<ReadyLine[]>('/ready-lines')])
+      const [info, lines, heldTables] = await Promise.allSettled([
+        api<BusyInfo[]>('/checkout/sessions'),
+        api<ReadyLine[]>('/ready-lines'),
+        api<HeldTable[]>('/reservations/held-tables'),
+      ])
       setBusyInfo(info.status === 'fulfilled' ? info.value : [])
       setReady(lines.status === 'fulfilled' ? lines.value : [])
+      setHeld(heldTables.status === 'fulfilled' ? heldTables.value : [])
       // Bàn vừa được thiết bị khác mở thì bỏ khỏi danh sách chọn, để nút mở phiên không gửi bàn đã có khách.
       const free = new Set(plan.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE').map((t) => t.id))
       setPicked((p) => p.filter((id) => free.has(id)))
@@ -138,6 +145,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))
   const mineOf = (id: number) => sessions.find((s) => s.tables.some((t) => t.id === id))
   const readyAt = (code: string) => ready.filter((l) => l.tables.some((t) => t.code === code)).reduce((n, l) => n + l.qtyReadyToServe, 0)
+  const heldAt = (code: string) => held.find((h) => h.code === code)
   const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
 
   const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE')
@@ -175,6 +183,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
               const sid = mine?.id ?? info?.id
               const st = mine?.status ?? info?.status
               const waiting = t.status === 'OCCUPIED' ? readyAt(t.code) : 0
+              const booked = t.status === 'AVAILABLE' ? heldAt(t.code) : undefined
               return (
                 <button
                   key={t.id}
@@ -196,6 +205,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
                       : `${t.capacity} chỗ`}
                   </span>
                   {waiting > 0 && <span className="flag">{waiting} món chờ</span>}
+                  {booked && (
+                    <span className="flag">Đã đặt {new Date(booked.arrivalTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                  )}
                 </button>
               )
             })}
