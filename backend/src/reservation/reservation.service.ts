@@ -171,7 +171,7 @@ export class ReservationService {
     const held = await this.reservations.heldForTables(ids, addMinutes(this.clock.now(), p04), tx);
     if (held.length === 0) return;
     const list = held.map((h) => `bàn ${h.code} lúc ${this.hhmm(h.arrivalTime)}`).join(', ');
-    throw new ConflictException(`Đã có khách đặt ${list}, không nhận khách vãng lai`);
+    throw new ConflictException(`Đã có khách đặt ${list}, bàn đang được giữ`);
   }
 
   /** UC-A02: sửa giờ/số khách/bàn/ghi chú; kiểm lại BR-A02, BR-A03 và bỏ qua chính lượt này. */
