@@ -133,7 +133,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
       {lines?.length === 0 && <p>Không có đồ chai, lon, két.</p>}
       {lines && lines.length > 0 && (
         <>
-          <p className="muted">Chỉ nhận chai, lon còn nguyên nắp (P07). Dòng két nhập theo số chai.</p>
+          <p className="muted">Chỉ nhận chai, lon còn nguyên nắp. Dòng két nhập theo số chai.</p>
           {lines.map((l) => (
             <div key={l.lineId} className="return-line">
               <div>
@@ -174,7 +174,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
             <button type="button" disabled={busy || lines.every((l) => l.pending)} onClick={submit}>Gửi quầy xác nhận</button>
             <button type="button" className="secondary" disabled={busy || waiting} onClick={() => onCheckedRef.current()}>Không có đồ trả</button>
           </div>
-          {waiting && <p role="status">Chờ quầy bia xác nhận đồ trả, chưa lập tạm tính được (A5).</p>}
+          {waiting && <p role="status">Chờ quầy bia xác nhận đồ trả, chưa lập tạm tính được.</p>}
         </>
       )}
       {notice && <p className="notice" role="status">{notice}</p>}

@@ -36,6 +36,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
+  const [sent, setSent] = useState('')
   const pendingSubmitRef = useRef<{ orderId: number; key: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -54,7 +55,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
       }
       setSessions(open)
       // Phiên đã đóng không còn trong /sessions/open thì bỏ chọn. Phiên Đã thanh toán vẫn gọi thêm được (BR-B01).
-      setSessionId((cur) => (open.some((s) => String(s.id) === cur) ? cur : ''))
+      // Chỉ có một bàn đang phục vụ thì chọn sẵn, đỡ một lần chạm.
+      setSessionId((cur) => (open.some((s) => String(s.id) === cur) ? cur : open.length === 1 ? String(open[0].id) : ''))
       setMenu(items)
     } catch (err) {
       setError((err as Error).message)
@@ -91,6 +93,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     if (!sessionId) return setError('Chọn phiên/bàn trước')
     setBusy(true)
     setError('')
+    setSent('')
     try {
       // Chạm lại món đã có trong giỏ thì tăng số lượng dòng nháp, để bếp nhận một dòng "2 × Lạc rang".
       const same = draftLines.find((l) => l.saleUnit.id === saleUnitId && l.status === 'NOT_SENT' && !l.note)
@@ -141,6 +144,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
 
     pendingSubmitRef.current = null
     setConfirmed(false)
+    setSent(`Đã gửi ${draftLines.reduce((n, l) => n + l.qtyOrdered, 0)} phần tới bếp/quầy`)
     setOrders((prev) => prev.filter((o) => o.id !== draftOrder.id))
 
     // Tách lỗi tải lại khỏi lỗi gửi để không hiểu nhầm là gửi thất bại và không giữ lại khóa cũ.
@@ -188,14 +192,14 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
       {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở phiên ở Sơ đồ bàn trước.</p>}
       <div className="chips" role="group" aria-label="Bàn">
         {sessions.map((s) => (
-          <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => setSessionId(String(s.id))}>
+          <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => { setSessionId(String(s.id)); setSent('') }}>
             {s.tables.map((t) => t.code).join(', ')}
           </button>
         ))}
       </div>
       {selectedSession && (
         <details className="qr-share">
-          <summary>Mã QR cho khách theo dõi món (BR-B12)</summary>
+          <summary>Mã QR cho khách theo dõi món</summary>
           <QRCodeSVG value={`${window.location.origin}/qr/${encodeURIComponent(selectedSession.qrToken)}`} size={180} />
           <a href={`/qr/${encodeURIComponent(selectedSession.qrToken)}`} target="_blank" rel="noreferrer">
             Mở trang theo dõi
@@ -207,6 +211,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           <button key={g} type="button" className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{groups[g]}</button>
         ))}
       </div>
+      {sessions.length > 0 && !sessionId && <p className="hint">Chọn bàn ở trên để gọi món.</p>}
       <div className="menu-grid">
         {shown.flatMap((item) => item.saleUnits.map((unit) => (
           <button key={unit.id} type="button" className="menu-tile" disabled={busy || !sessionId} onClick={() => void addLine(unit.id)}>
@@ -217,7 +222,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           </button>
         )))}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && !selectedSession && <p className="error" role="alert">{error}</p>}
       {selectedSession && (
         <div className="cart">
           <div className="cart-head">
@@ -236,6 +241,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
               ))}
             </ul>
           )}
+          {error && <p className="error" role="alert">{error}</p>}
+          {sent && !error && <p className="notice" role="status">{sent}</p>}
           <div className="row">
             <label className="inline">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />

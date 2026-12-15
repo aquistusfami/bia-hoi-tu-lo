@@ -37,6 +37,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [ready, setReady] = useState<ReadyLine[]>([])
   const [picked, setPicked] = useState<number[]>([])
   const [guests, setGuests] = useState('')
+  const [cleaning, setCleaning] = useState<{ id: number; code: string } | null>(null)
   const [moving, setMoving] = useState<{ sessionId: number; from: number; to: string; reason: keyof typeof reasons; note: string } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -131,8 +132,8 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
                   disabled={busy || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || (!!onOpenSession && !!sid))}
                   aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
                   onClick={() => {
-                    if (t.status === 'AVAILABLE') toggle(t.id)
-                    else if (t.status === 'NEEDS_CLEANING') void run(`/tables/${t.id}/cleaned`, {})
+                    if (t.status === 'AVAILABLE') { setCleaning(null); toggle(t.id) }
+                    else if (t.status === 'NEEDS_CLEANING') { setPicked([]); setCleaning({ id: t.id, code: t.code }) }
                     else if (sid && onOpenSession) onOpenSession(sid)
                   }}
                 >
@@ -151,6 +152,14 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
           </div>
         </div>
       ))}
+
+      {cleaning && (
+        <div className="opener">
+          <span className="opener-title">Bàn {cleaning.code} đã dọn xong?</span>
+          <button disabled={busy} onClick={() => { void run(`/tables/${cleaning.id}/cleaned`, {}); setCleaning(null) }}>Đã dọn</button>
+          <button className="secondary" onClick={() => setCleaning(null)}>Chưa</button>
+        </div>
+      )}
 
       {picked.length > 0 && (
         <div className="opener">

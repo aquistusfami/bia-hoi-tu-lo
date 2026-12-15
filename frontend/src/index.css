@@ -120,10 +120,11 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .table-tile.AVAILABLE .st { color: var(--ok); }
 .table-tile.AVAILABLE:hover { background: var(--accent-soft); border-color: var(--accent); }
 .table-tile.AVAILABLE[aria-pressed='true'] { background: var(--accent-soft); border: 2px solid var(--accent); padding: 9px 11px; }
-.OCCUPIED { background: var(--accent-soft); border-color: #93c5fd; }
+.OCCUPIED { background: #dbeafe; border-color: #93c5fd; box-shadow: inset 5px 0 0 var(--accent); }
 .table-tile.OCCUPIED .st { color: var(--accent-strong); }
-.table-tile.OCCUPIED:not(:disabled):hover { border-color: var(--accent); background: #dbeafe; }
-.table-tile.OCCUPIED.pay .st { color: #b45309; }
+.table-tile.OCCUPIED:not(:disabled):hover { border-color: var(--accent); background: #bfdbfe; }
+.table-tile.OCCUPIED.pay { background: #ffedd5; border-color: #fdba74; box-shadow: inset 5px 0 0 #ea580c; }
+.table-tile.OCCUPIED.pay .st { color: #9a3412; }
 .table-tile .flag { margin-top: 4px; padding: 1px 8px; border-radius: 6px; background: var(--ok); color: #fff; font-size: 0.8125rem; font-weight: 600; }
 .NEEDS_CLEANING { background: var(--warn-soft); border-color: #fcd34d; }
 .table-tile.NEEDS_CLEANING .st { color: var(--warn); }
@@ -171,7 +172,8 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .menu-tile { position: relative; display: grid; align-content: start; justify-items: start; gap: 2px; min-height: 84px; padding: 10px 12px; text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); font-weight: 400; }
 .menu-tile:hover { background: var(--accent-soft); border-color: var(--accent); }
 .menu-tile:active { background: #dbeafe; }
-.menu-tile:disabled { opacity: 1; color: var(--muted); }
+.menu-tile:disabled { opacity: 0.45; cursor: not-allowed; }
+.hint { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
 .menu-tile .name { font-weight: 700; line-height: 1.25; padding-right: 28px; }
 .menu-tile .unit { font-size: 0.875rem; color: var(--muted); }
 .menu-tile .price { font-weight: 600; margin-top: auto; }

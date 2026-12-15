@@ -301,7 +301,7 @@ function CashClosingDetail({ shiftId, counted, explanation }: { shiftId: number;
   const diff = counted - l.byMethod.CASH
   return (
     <>
-      <p>Thực đếm {vnd(counted)}, chênh lệch {vnd(diff)}{Math.abs(diff) > l.diffThreshold && ' (vượt P09)'}{explanation && `. Giải trình: ${explanation}`}</p>
+      <p>Thực đếm {vnd(counted)}, chênh lệch {vnd(diff)}{Math.abs(diff) > l.diffThreshold && ' (vượt ngưỡng cho phép)'}{explanation && `. Giải trình: ${explanation}`}</p>
       <LedgerView l={l} />
     </>
   )
