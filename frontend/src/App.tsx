@@ -9,7 +9,10 @@ import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realti
 import { ReturnConfirmPanel } from './Returns'
 import { ServeScreen } from './Serve'
 import { TableAdmin } from './TableAdmin'
-import { MenuAdmin, ReadyLines, StationTickets, WaiterOrder } from './Tv3'
+import { MenuAdmin } from './MenuAdmin'
+import { ReadyLines } from './ReadyLines'
+import { StationTickets } from './StationTickets'
+import { WaiterOrder } from './WaiterOrder'
 import { QrTracking } from './QrTracking'
 
 
