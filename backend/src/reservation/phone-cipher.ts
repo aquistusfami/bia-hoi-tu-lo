@@ -4,12 +4,14 @@ import { Injectable, Logger } from '@nestjs/common';
 // BR-G06: số điện thoại khách lưu mã hóa AES-256-GCM ở tầng ứng dụng.
 const PREFIX = 'gcm1';
 
-/** Khóa từ PHONE_KEY; chưa đặt thì dùng khóa ngẫu nhiên (mất khi khởi động lại) như JWT_SECRET. */
+/** Khóa từ PHONE_KEY. Khác JWT_SECRET, khóa này không được đổi giữa các lần chạy, nếu không SĐT đã lưu thành rác. */
 export function resolvePhoneKey(): Buffer {
-  if (process.env.PHONE_KEY) return createHash('sha256').update(process.env.PHONE_KEY, 'utf8').digest();
-  // shortcut: khóa ngẫu nhiên mỗi lần khởi động nên SĐT đã lưu không giải mã được lần sau; đặt PHONE_KEY khi chạy thật.
-  new Logger('Reservation').warn('Chưa đặt PHONE_KEY, dùng khóa ngẫu nhiên');
-  return randomBytes(32);
+  const secret = process.env.PHONE_KEY;
+  if (secret) return createHash('sha256').update(secret, 'utf8').digest();
+  // shortcut: chưa đặt PHONE_KEY thì suy khóa từ DATABASE_URL (có mật khẩu CSDL) để seed và máy chủ dùng chung, không mất
+  // dữ liệu khi khởi động lại; ai có chuỗi kết nối CSDL cũng giải mã được, nên khi chạy thật phải đặt PHONE_KEY riêng.
+  new Logger('Reservation').warn('Chưa đặt PHONE_KEY, dùng khóa suy từ DATABASE_URL');
+  return createHash('sha256').update(`phone:${process.env.DATABASE_URL ?? ''}`, 'utf8').digest();
 }
 
 export function encryptPhone(plain: string, key: Buffer): string {

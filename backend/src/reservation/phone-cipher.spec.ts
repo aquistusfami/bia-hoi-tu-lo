@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { decryptPhone, encryptPhone, shortenName } from './phone-cipher.js';
+import { decryptPhone, encryptPhone, resolvePhoneKey, shortenName } from './phone-cipher.js';
 
 describe('phone-cipher (BR-G06, BR-G07)', () => {
   const key = randomBytes(32);
@@ -22,5 +22,17 @@ describe('phone-cipher (BR-G06, BR-G07)', () => {
   it('rút gọn tên thành viết tắt, chạy lại vẫn giữ nguyên (BR-G07)', () => {
     expect(shortenName('Nguyễn Văn An')).toBe('N. V. A.');
     expect(shortenName('N. V. A.')).toBe('N. V. A.');
+  });
+});
+
+describe('resolvePhoneKey (BR-G06)', () => {
+  it('chưa đặt PHONE_KEY: khóa ổn định giữa các lần gọi, seed và máy chủ giải mã được của nhau', () => {
+    const saved = process.env.PHONE_KEY;
+    delete process.env.PHONE_KEY;
+    try {
+      expect(decryptPhone(encryptPhone('0912345678', resolvePhoneKey()), resolvePhoneKey())).toBe('0912345678');
+    } finally {
+      if (saved !== undefined) process.env.PHONE_KEY = saved;
+    }
   });
 });
