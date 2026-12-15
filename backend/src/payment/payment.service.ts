@@ -22,6 +22,7 @@ import {
   type PaymentView,
   type Priced,
 } from './invoice.service.js';
+import { coverage, uncoveredLines } from './invoice-math.js';
 import { InvoiceRepository, type InvoiceWithLines } from './invoice.repository.js';
 import { PaymentRepository } from './payment.repository.js';
 import {
@@ -139,7 +140,7 @@ export class PaymentService {
       const payment = await this.payments.markSucceeded(p.id, received, alloc, now, tx);
       await this.invoices.bumpVersion(inv.id, tx);
       if (inv.status !== 'PAID')
-        await this.finalize(inv, amountDue, paid + alloc.allocated, now, tx);
+        await this.finalize(inv, amountDue, paid + alloc.allocated, now, snap, priced, tx);
       await this.audit.record(
         {
           action: 'TRANSFER_CONFIRMED',
@@ -324,7 +325,7 @@ export class PaymentService {
     }
 
     if (payment.status === 'SUCCEEDED')
-      await this.finalize(inv, amountDue, paid + payment.allocatedAmount, now, tx);
+      await this.finalize(inv, amountDue, paid + payment.allocatedAmount, now, snap, priced, tx);
     await this.audit.record(
       {
         action: payment.status === 'PENDING' ? 'TRANSFER_CREATED' : 'PAYMENT_RECORDED',
@@ -352,17 +353,36 @@ export class PaymentService {
     amountDue: number,
     allocatedTotal: number,
     now: Date,
+    snap: BillingSnapshot,
+    priced: Priced,
     tx: DbTx,
   ): Promise<InvoiceStatus> {
     const status = this.calc.statusFor(allocatedTotal, amountDue);
     if (status === 'PAID') {
       await this.invoices.setStatus(inv.id, 'PAID', now, tx);
-      if (await this.invoices.allPaidForSession(inv.sessionId, tx))
+      if (await this.sessionSettled(inv.sessionId, snap, priced, tx))
         await this.session.markPaid(inv.sessionId, tx);
     } else if (status !== inv.status) {
       await this.invoices.setStatus(inv.id, status, null, tx);
     }
     return status;
+  }
+
+  /**
+   * BR-E14: phiên chỉ sang Đã thanh toán khi mọi hóa đơn đã thanh toán và không còn món nào chưa tính tiền.
+   * Khách gọi thêm sau khi đã lập hóa đơn (BR-B01): món gọi thêm chưa thuộc hóa đơn nào, hoặc chưa phục vụ
+   * (BR-E01), thì phiên giữ nguyên để lập hóa đơn mới; không thì phiên đóng được mà món đó mất tiền (BR-E16).
+   */
+  private async sessionSettled(
+    sessionId: number,
+    snap: BillingSnapshot,
+    priced: Priced,
+    tx: DbTx,
+  ): Promise<boolean> {
+    if (!(await this.invoices.allPaidForSession(sessionId, tx))) return false;
+    const all = await this.invoices.findBySession(sessionId, tx);
+    if (uncoveredLines(priced.billed, snap.lines, coverage(all)).length) return false;
+    return (await this.session.getUnservedLines(sessionId, tx)).length === 0;
   }
 
   private async result(

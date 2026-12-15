@@ -355,6 +355,37 @@ describe('InvoiceService.openForSession (UC-E02 bước 1–2)', () => {
     expect(res.invoice.status).toBe('PAID');
     expect(db.markPaid).toBe(0); // hóa đơn 2 chưa trả (BR-E14)
   });
+
+  it('BR-E14, BR-B01: gọi thêm chưa lập hóa đơn mới, thu nốt hóa đơn cũ thì phiên không sang Đã thanh toán', async () => {
+    const { db, invoices, payments } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, cash(0, 300_000));
+    db.session.lines.push(line(3, 20, 20_000, 2)); // gọi thêm 2 cốc, đã phục vụ, chưa thuộc hóa đơn nào
+    db.session.lineVersion = 2;
+    db.session.status = 'SERVING';
+    const res = await payments.record(cashier, 1, cash(db.invoices[0].version, 700_000));
+    expect(res.invoice.status).toBe('PAID');
+    expect(db.markPaid).toBe(0); // còn 40.000 chưa tính tiền (BR-E16)
+    expect(db.session.status).toBe('SERVING');
+    // lập hóa đơn cho phần gọi thêm, thu đủ thì phiên mới Đã thanh toán
+    db.session.status = 'AWAITING_PAYMENT';
+    const r = await invoices.openForSession(cashier, SESSION);
+    expect(r.invoices.map((i) => [i.id, i.amountDue])).toEqual([[2, 40_000]]);
+    await payments.record(cashier, 2, cash(r.invoices[0].version, 40_000));
+    expect(db.markPaid).toBe(1);
+  });
+
+  it('BR-E14, BR-E01: gọi thêm chưa phục vụ, thu nốt hóa đơn cũ thì phiên không sang Đã thanh toán', async () => {
+    const { db, invoices, payments } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, cash(0, 300_000));
+    db.session.lines.push(line(3, 20, 20_000, 0)); // gọi thêm 2 cốc, bếp chưa mang ra
+    db.unserved = [{ orderLineId: 3, item: 'Bia (cốc)', qty: 2, status: 'SENT' }];
+    db.session.lineVersion = 2;
+    db.session.status = 'SERVING';
+    await payments.record(cashier, 1, cash(db.invoices[0].version, 700_000));
+    expect(db.markPaid).toBe(0);
+  });
 });
 
 describe('InvoiceService.prebill (UC-E01 bước 8–9)', () => {
