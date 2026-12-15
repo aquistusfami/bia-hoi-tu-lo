@@ -10,6 +10,14 @@ import {
   type UpdateMenuItemData,
 } from './catalog.repository.js';
 
+/** BR-H01: món bia, rượu chỉ gắn vào nhóm thuế bia rượu, để không bao giờ được áp mức giảm. */
+function requireAlcoholGroup(isAlcohol: boolean, taxGroup: { name: string; forAlcohol: boolean }) {
+  if (isAlcohol && !taxGroup.forAlcohol)
+    throw new BadRequestException(
+      `Món bia, rượu phải thuộc nhóm thuế bia rượu, không được gắn vào nhóm "${taxGroup.name}" (BR-H01)`,
+    );
+}
+
 export interface SaleUnitInfo {
   id: number;
   menuItemId: number;
@@ -57,6 +65,7 @@ export class CatalogService {
       return await this.prisma.$transaction(async (tx) => {
         const taxGroup = await this.repo.findTaxGroupById(input.taxGroupId, tx);
         if (!taxGroup) throw new NotFoundException('Nhóm thuế không tồn tại');
+        requireAlcoholGroup(input.isAlcohol, taxGroup); // BR-H01
 
         const created = await this.repo.createMenuItem(input, tx);
         await this.audit.record(
@@ -90,9 +99,10 @@ export class CatalogService {
         const existing = await this.repo.findMenuItemById(id, tx);
         if (!existing) throw new NotFoundException('Món không tồn tại');
 
-        if (input.taxGroupId !== undefined) {
-          const taxGroup = await this.repo.findTaxGroupById(input.taxGroupId, tx);
+        if (input.taxGroupId !== undefined || input.isAlcohol !== undefined) {
+          const taxGroup = await this.repo.findTaxGroupById(input.taxGroupId ?? existing.taxGroupId, tx);
           if (!taxGroup) throw new NotFoundException('Nhóm thuế không tồn tại');
+          requireAlcoholGroup(input.isAlcohol ?? existing.isAlcohol, taxGroup); // BR-H01
         }
 
         const updated = await this.repo.updateMenuItem(id, input, tx);

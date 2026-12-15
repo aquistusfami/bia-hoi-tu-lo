@@ -9,6 +9,7 @@ describe('CatalogService (UC-G03, BR-B02, BR-B03, BR-G05, BR-G09)', () => {
     findMenuItemById: ReturnType<typeof vi.fn>;
     findTaxGroupById: ReturnType<typeof vi.fn>;
     createMenuItem: ReturnType<typeof vi.fn>;
+    updateMenuItem: ReturnType<typeof vi.fn>;
     replaceOrUpdateSaleUnits: ReturnType<typeof vi.fn>;
     setSoldOut: ReturnType<typeof vi.fn>;
   };
@@ -19,7 +20,10 @@ describe('CatalogService (UC-G03, BR-B02, BR-B03, BR-G05, BR-G09)', () => {
     repo = {
       findMenu: vi.fn().mockResolvedValue([]),
       findMenuItemById: vi.fn(),
-      findTaxGroupById: vi.fn().mockResolvedValue({ id: 1, name: 'Đồ ăn' }),
+      // Dữ liệu mẫu: 1 = đồ ăn (8% tới 31/12/2026), 2 = bia rượu (BR-H01).
+      findTaxGroupById: vi.fn(async (id: number) =>
+        id === 1 ? { id, name: 'Đồ ăn', forAlcohol: false } : id === 2 ? { id, name: 'Bia, rượu', forAlcohol: true } : null,
+      ),
       createMenuItem: vi.fn(async (data) => ({
         id: 10,
         ...data,
@@ -36,6 +40,7 @@ describe('CatalogService (UC-G03, BR-B02, BR-B03, BR-G05, BR-G09)', () => {
         })),
       })),
       setSoldOut: vi.fn(async (id, soldOut) => ({ id, soldOut })),
+      updateMenuItem: vi.fn(async (id, data) => ({ id, name: 'Bia hơi', station: 'BAR', quickServe: false, active: true, isAlcohol: true, taxGroupId: 2, ...data })),
     };
     audit = { record: vi.fn() };
     const prisma = {
@@ -65,6 +70,25 @@ describe('CatalogService (UC-G03, BR-B02, BR-B03, BR-G05, BR-G09)', () => {
 
     expect(created.id).toBe(10);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'MENU_ITEM_CREATED', actorId: 1 }), {});
+  });
+
+  it('BR-H01: món bia, rượu không thêm được vào nhóm thuế không phải bia rượu, kể cả khi sửa món', async () => {
+    const beer = { name: 'Bia chai', station: 'BAR' as const, isAlcohol: true, quickServe: false, active: true, saleUnits: [{ name: 'chai', price: 20000 }] };
+    await expect(service.createMenuItem(manager, { ...beer, taxGroupId: 1 })).rejects.toThrow(BadRequestException);
+    expect(repo.createMenuItem).not.toHaveBeenCalled();
+    // món không cồn vào nhóm đồ ăn vẫn được
+    await service.createMenuItem(manager, { ...beer, name: 'Trà đá', isAlcohol: false, taxGroupId: 1 });
+
+    repo.findMenuItemById.mockResolvedValue({ id: 3, name: 'Bia chai', isAlcohol: true, taxGroupId: 2, saleUnits: [] });
+    // đổi nhóm thuế của món bia sang nhóm đồ ăn
+    await expect(service.updateMenuItem(manager, 3, { taxGroupId: 1 })).rejects.toThrow(BadRequestException);
+    repo.findMenuItemById.mockResolvedValue({ id: 4, name: 'Nước chanh', isAlcohol: false, taxGroupId: 1, saleUnits: [] });
+    // bật cờ bia rượu cho món đang ở nhóm đồ ăn
+    await expect(service.updateMenuItem(manager, 4, { isAlcohol: true })).rejects.toThrow(BadRequestException);
+    expect(repo.updateMenuItem).not.toHaveBeenCalled();
+    // bật cờ và chuyển sang nhóm bia rượu cùng lúc thì được
+    await service.updateMenuItem(manager, 4, { isAlcohol: true, taxGroupId: 2 });
+    expect(repo.updateMenuItem).toHaveBeenCalledTimes(1);
   });
 
   it('từ chối khi thiếu đơn vị bán hoặc giá âm (UC-G03 A2)', async () => {

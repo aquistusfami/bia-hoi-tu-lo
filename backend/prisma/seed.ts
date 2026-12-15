@@ -117,7 +117,10 @@ async function seedCatalog() {
     });
   }
 
-  for (const name of [FOOD, ALCOHOL]) await prisma.taxGroup.upsert({ where: { name }, update: {}, create: { name } });
+  for (const name of [FOOD, ALCOHOL]) {
+    const forAlcohol = name === ALCOHOL; // BR-H01
+    await prisma.taxGroup.upsert({ where: { name }, update: { forAlcohol }, create: { name, forAlcohol } });
+  }
   const groupId = Object.fromEntries((await prisma.taxGroup.findMany()).map((g) => [g.name, g.id]));
   for (const r of taxRates) {
     const exists = await prisma.taxRate.findFirst({ where: { taxGroupId: groupId[r.group], validFrom: new Date(r.validFrom) } });
