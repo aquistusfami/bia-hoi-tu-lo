@@ -31,6 +31,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(DispatchService.name);
   private readonly unsubscribers: (() => void)[] = [];
   private readonly alertedOverdueIds = new Set<number>();
+  private readonly dispatchingOrderIds = new Set<number>();
+  private reconciling = false;
   private overdueTimer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -51,7 +53,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       this.events.on('order.sent', (evt) => this.onOrderSent(evt)),
       this.events.on('session.table_changed', (evt) => this.onTableChanged(evt)),
     );
+    void this.reconcilePendingTickets().catch((err: unknown) => {
+      this.logger.error('Lỗi đối soát phiếu bếp/quầy khi khởi động', err instanceof Error ? err.stack : String(err));
+    });
     this.overdueTimer = setInterval(() => {
+      void this.reconcilePendingTickets().catch((err: unknown) => {
+        this.logger.error('Lỗi đối soát phiếu bếp/quầy định kỳ', err instanceof Error ? err.stack : String(err));
+      });
       void this.scanOverdueLines().catch((err: unknown) => {
         this.logger.error('Lỗi quét món quá thời gian P06', err instanceof Error ? err.stack : String(err));
       });
@@ -71,49 +79,102 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   // BR-B05, NFR01: nhận sự kiện OrderSent sau commit, tự tách phiếu theo trạm bếp/quầy và đẩy WebSocket.
   async onOrderSent(evt: DomainEventMap['order.sent']): Promise<void> {
     const lines = await this.orderLines.findByIds(evt.lineIds);
-    if (lines.length === 0) return;
+    await this.dispatchOrderLines(evt.orderId, evt.sessionId, evt.sentAt, lines);
+  }
 
-    const byStation = new Map<PrepStation, typeof lines>();
-    for (const line of lines) {
-      const station = line.saleUnit.menuItem.station;
-      const list = byStation.get(station) ?? [];
-      list.push(line);
-      byStation.set(station, list);
-    }
+  // BR-B05, BR-B06: đối soát các dòng món đã gửi nhưng chưa gắn phiếu (sau crash/lỗi sự kiện), giữ nguyên sentAt gốc.
+  async reconcilePendingTickets(): Promise<number> {
+    if (this.reconciling) return 0;
+    this.reconciling = true;
+    try {
+      const lines = await this.orderLines.findSubmittedLinesMissingPrepTicket();
+      if (lines.length === 0) return 0;
 
-    const createdTickets = await this.prisma.$transaction(async (tx) => {
-      const out: { station: PrepStation; ticketId: number; lines: typeof lines }[] = [];
-      for (const [station, stationLines] of byStation) {
-        const ticket = await this.tickets.upsertTicket(evt.orderId, station, evt.sentAt, tx);
-        await this.orderLines.attachPrepTicket(
-          stationLines.map((l) => l.id),
-          ticket.id,
-          tx,
-        );
-        out.push({ station, ticketId: ticket.id, lines: stationLines });
+      const byOrder = new Map<number, typeof lines>();
+      for (const line of lines) {
+        const list = byOrder.get(line.orderId) ?? [];
+        list.push(line);
+        byOrder.set(line.orderId, list);
       }
-      return out;
-    });
 
-    for (const item of createdTickets) {
-      const first = item.lines[0];
-      this.realtime.notifyStation(item.station, 'order.sent', {
-        ticketId: item.ticketId,
-        orderId: evt.orderId,
-        sessionId: evt.sessionId,
-        station: item.station,
-        sentAt: evt.sentAt.toISOString(),
-        sentByName: first.order.sentBy?.fullName ?? null,
-        tableCodes: first.order.session.tables.map((t) => t.table.code),
-        lines: item.lines.map((l) => ({
-          id: l.id,
-          menuItemName: l.saleUnit.menuItem.name,
-          saleUnitName: l.saleUnit.name,
-          qtyOrdered: l.qtyOrdered,
-          note: l.note,
-          status: l.status,
-        })),
+      let recoveredTickets = 0;
+      for (const [orderId, orderLines] of byOrder) {
+        const first = orderLines[0];
+        const sentAt = first.order.sentAt ?? first.createdAt;
+        try {
+          recoveredTickets += await this.dispatchOrderLines(orderId, first.order.sessionId, sentAt, orderLines);
+        } catch (err) {
+          this.logger.error(
+            `Lỗi đối soát phiếu cho order #${orderId}`,
+            err instanceof Error ? err.stack : String(err),
+          );
+        }
+      }
+      return recoveredTickets;
+    } finally {
+      this.reconciling = false;
+    }
+  }
+
+  private async dispatchOrderLines(
+    orderId: number,
+    sessionId: number,
+    sentAt: Date,
+    lines: Awaited<ReturnType<OrderLineService['findByIds']>>,
+  ): Promise<number> {
+    const pendingLines = lines.filter((l) => l.prepTicketId == null);
+    if (pendingLines.length === 0 || this.dispatchingOrderIds.has(orderId)) return 0;
+
+    // Tránh race trong cùng tiến trình giữa sự kiện order.sent và vòng quét đối soát.
+    this.dispatchingOrderIds.add(orderId);
+    try {
+      const byStation = new Map<PrepStation, typeof pendingLines>();
+      for (const line of pendingLines) {
+        const station = line.saleUnit.menuItem.station;
+        const list = byStation.get(station) ?? [];
+        list.push(line);
+        byStation.set(station, list);
+      }
+
+      const dispatchedTickets = await this.prisma.$transaction(async (tx) => {
+        const out: { station: PrepStation; ticketId: number; lines: typeof pendingLines }[] = [];
+        for (const [station, stationLines] of byStation) {
+          const ticket = await this.tickets.upsertTicket(orderId, station, sentAt, tx);
+          const attached = await this.orderLines.attachPrepTicket(
+            stationLines.map((l) => l.id),
+            ticket.id,
+            tx,
+          );
+          if ((attached?.count ?? 0) > 0) {
+            out.push({ station, ticketId: ticket.id, lines: stationLines });
+          }
+        }
+        return out;
       });
+
+      for (const item of dispatchedTickets) {
+        const first = item.lines[0];
+        this.realtime.notifyStation(item.station, 'order.sent', {
+          ticketId: item.ticketId,
+          orderId,
+          sessionId,
+          station: item.station,
+          sentAt: sentAt.toISOString(),
+          sentByName: first.order.sentBy?.fullName ?? null,
+          tableCodes: first.order.session.tables.map((t) => t.table.code),
+          lines: item.lines.map((l) => ({
+            id: l.id,
+            menuItemName: l.saleUnit.menuItem.name,
+            saleUnitName: l.saleUnit.name,
+            qtyOrdered: l.qtyOrdered,
+            note: l.note,
+            status: l.status,
+          })),
+        });
+      }
+      return dispatchedTickets.length;
+    } finally {
+      this.dispatchingOrderIds.delete(orderId);
     }
   }
 

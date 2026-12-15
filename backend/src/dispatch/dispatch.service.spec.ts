@@ -15,6 +15,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
   };
   let orderLines: {
     findByIds: ReturnType<typeof vi.fn>;
+    findSubmittedLinesMissingPrepTicket: ReturnType<typeof vi.fn>;
     attachPrepTicket: ReturnType<typeof vi.fn>;
     findByStation: ReturnType<typeof vi.fn>;
     applyStationStatus: ReturnType<typeof vi.fn>;
@@ -42,7 +43,8 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     };
     orderLines = {
       findByIds: vi.fn(),
-      attachPrepTicket: vi.fn(),
+      findSubmittedLinesMissingPrepTicket: vi.fn().mockResolvedValue([]),
+      attachPrepTicket: vi.fn(async (lineIds: number[]) => ({ count: lineIds.length })),
       findByStation: vi.fn().mockResolvedValue([]),
       applyStationStatus: vi.fn(),
       findSentNotStartedByMenuItem: vi.fn().mockResolvedValue([]),
@@ -193,5 +195,184 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     const out = await service.reprintTicket(50, 'KITCHEN', kitchenUser);
     expect(out.reprint).toBe(true);
     expect(out.printCount).toBe(2);
+  });
+
+  describe('đối soát phiếu bị thiếu sau crash/lỗi sự kiện (BR-B05, BR-B06)', () => {
+    const originalSentAt = new Date('2026-12-08T18:05:00Z');
+    const makeMissingLine = (overrides: {
+      id: number;
+      orderId: number;
+      sessionId?: number;
+      station: 'KITCHEN' | 'BAR';
+      sentAt?: Date;
+      prepTicketId?: number | null;
+      menuItemName?: string;
+    }) => ({
+      id: overrides.id,
+      orderId: overrides.orderId,
+      prepTicketId: overrides.prepTicketId ?? null,
+      qtyOrdered: 2,
+      note: null,
+      status: 'SENT' as const,
+      createdAt: overrides.sentAt ?? originalSentAt,
+      order: {
+        sessionId: overrides.sessionId ?? 10,
+        sentAt: overrides.sentAt ?? originalSentAt,
+        sentBy: { fullName: 'Phục vụ 01' },
+        session: { tables: [{ table: { code: 'A01' } }] },
+      },
+      saleUnit: {
+        name: overrides.station === 'BAR' ? 'cốc' : 'đĩa',
+        menuItem: { name: overrides.menuItemName ?? 'Món mẫu', station: overrides.station },
+      },
+    });
+
+    it('khôi phục phiếu theo từng order/trạm với đúng sentAt gốc và đẩy WebSocket', async () => {
+      const earlier = new Date('2026-12-08T18:01:00Z');
+      const later = new Date('2026-12-08T18:04:00Z');
+      orderLines.findSubmittedLinesMissingPrepTicket.mockResolvedValue([
+        makeMissingLine({ id: 21, orderId: 70, station: 'KITCHEN', sentAt: earlier, menuItemName: 'Lạc rang' }),
+        makeMissingLine({ id: 22, orderId: 70, station: 'BAR', sentAt: earlier, menuItemName: 'Bia hơi' }),
+        makeMissingLine({ id: 23, orderId: 71, sessionId: 11, station: 'KITCHEN', sentAt: later, menuItemName: 'Đậu rán' }),
+      ]);
+
+      const recovered = await service.reconcilePendingTickets();
+
+      expect(recovered).toBe(3);
+      expect(tickets.upsertTicket).toHaveBeenNthCalledWith(1, 70, 'KITCHEN', earlier, {});
+      expect(tickets.upsertTicket).toHaveBeenNthCalledWith(2, 70, 'BAR', earlier, {});
+      expect(tickets.upsertTicket).toHaveBeenNthCalledWith(3, 71, 'KITCHEN', later, {});
+      expect(orderLines.attachPrepTicket).toHaveBeenCalledWith([21], 1, {});
+      expect(orderLines.attachPrepTicket).toHaveBeenCalledWith([22], 2, {});
+      expect(orderLines.attachPrepTicket).toHaveBeenCalledWith([23], 3, {});
+      expect(realtime.notifyStation).toHaveBeenCalledWith(
+        'KITCHEN',
+        'order.sent',
+        expect.objectContaining({ orderId: 70, ticketId: 1, sentAt: earlier.toISOString() }),
+      );
+      expect(realtime.notifyStation).toHaveBeenCalledWith(
+        'BAR',
+        'order.sent',
+        expect.objectContaining({ orderId: 70, ticketId: 2, sentAt: earlier.toISOString() }),
+      );
+      expect(realtime.notifyStation).toHaveBeenCalledWith(
+        'KITCHEN',
+        'order.sent',
+        expect.objectContaining({ orderId: 71, sessionId: 11, ticketId: 3, sentAt: later.toISOString() }),
+      );
+    });
+
+    it('không phát thông báo trùng khi dòng đã được gắn phiếu trước đó (idempotent)', async () => {
+      orderLines.findSubmittedLinesMissingPrepTicket.mockResolvedValue([
+        makeMissingLine({ id: 31, orderId: 80, station: 'KITCHEN' }),
+      ]);
+      orderLines.attachPrepTicket.mockResolvedValueOnce({ count: 0 });
+
+      expect(await service.reconcilePendingTickets()).toBe(0);
+      expect(realtime.notifyStation).not.toHaveBeenCalled();
+
+      // Sự kiện order.sent đến muộn sau khi dòng đã có prepTicketId cũng bị bỏ qua
+      orderLines.findByIds.mockResolvedValue([
+        makeMissingLine({ id: 31, orderId: 80, station: 'KITCHEN', prepTicketId: 9 }),
+      ]);
+      await service.onOrderSent({
+        orderId: 80,
+        sessionId: 10,
+        tableIds: [1],
+        areaIds: [1],
+        lineIds: [31],
+        sentAt: originalSentAt,
+        sentById: 1,
+      });
+      expect(tickets.upsertTicket).toHaveBeenCalledTimes(1);
+      expect(realtime.notifyStation).not.toHaveBeenCalled();
+    });
+
+    it('tránh race giữa onOrderSent và reconcilePendingTickets chạy đồng thời trên cùng order', async () => {
+      let releaseUpsert!: () => void;
+      const upsertGate = new Promise<void>((resolve) => {
+        releaseUpsert = resolve;
+      });
+      tickets.upsertTicket.mockImplementationOnce(async (orderId, station) => {
+        await upsertGate;
+        return { id: 101, orderId, station, printCount: 1 };
+      });
+
+      const line = makeMissingLine({ id: 41, orderId: 90, station: 'KITCHEN' });
+      orderLines.findByIds.mockResolvedValue([line]);
+      orderLines.findSubmittedLinesMissingPrepTicket.mockResolvedValue([line]);
+
+      const eventRun = service.onOrderSent({
+        orderId: 90,
+        sessionId: 10,
+        tableIds: [1],
+        areaIds: [1],
+        lineIds: [41],
+        sentAt: originalSentAt,
+        sentById: 1,
+      });
+      // Đợi onOrderSent vào tới upsertTicket
+      await Promise.resolve();
+      await Promise.resolve();
+
+      const reconcileRun = service.reconcilePendingTickets();
+      releaseUpsert();
+
+      const [, recovered] = await Promise.all([eventRun, reconcileRun]);
+      expect(recovered).toBe(0);
+      expect(tickets.upsertTicket).toHaveBeenCalledTimes(1);
+      expect(realtime.notifyStation).toHaveBeenCalledTimes(1);
+    });
+
+    it('lỗi ở một order không chặn đối soát order khác và cho phép thử lại vòng sau', async () => {
+      const lineFail = makeMissingLine({ id: 51, orderId: 95, station: 'KITCHEN' });
+      const lineOk = makeMissingLine({ id: 52, orderId: 96, station: 'BAR' });
+      orderLines.findSubmittedLinesMissingPrepTicket.mockResolvedValue([lineFail, lineOk]);
+      tickets.upsertTicket.mockRejectedValueOnce(new Error('DB transient error'));
+
+      expect(await service.reconcilePendingTickets()).toBe(1);
+      expect(realtime.notifyStation).toHaveBeenCalledTimes(1);
+      expect(realtime.notifyStation).toHaveBeenCalledWith(
+        'BAR',
+        'order.sent',
+        expect.objectContaining({ orderId: 96 }),
+      );
+
+      // Lần quét sau chỉ còn order 95 bị lỗi trước đó -> phục hồi thành công
+      orderLines.findSubmittedLinesMissingPrepTicket.mockResolvedValue([lineFail]);
+      expect(await service.reconcilePendingTickets()).toBe(1);
+      expect(realtime.notifyStation).toHaveBeenCalledWith(
+        'KITCHEN',
+        'order.sent',
+        expect.objectContaining({ orderId: 95 }),
+      );
+    });
+
+    it('chạy đối soát khi khởi động module và trong vòng quét định kỳ sẵn có', async () => {
+      vi.useFakeTimers();
+      try {
+        orderLines.findSubmittedLinesMissingPrepTicket
+          .mockResolvedValueOnce([makeMissingLine({ id: 61, orderId: 97, station: 'KITCHEN' })])
+          .mockResolvedValueOnce([makeMissingLine({ id: 62, orderId: 98, station: 'BAR' })]);
+
+        service.onModuleInit();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(realtime.notifyStation).toHaveBeenCalledWith(
+          'KITCHEN',
+          'order.sent',
+          expect.objectContaining({ orderId: 97 }),
+        );
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(realtime.notifyStation).toHaveBeenCalledWith(
+          'BAR',
+          'order.sent',
+          expect.objectContaining({ orderId: 98 }),
+        );
+      } finally {
+        service.onModuleDestroy();
+        vi.useRealTimers();
+      }
+    });
   });
 });
