@@ -97,41 +97,43 @@ const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boo
   { name: 'Coca-Cola', station: 'BAR', units: [{ name: 'lon', price: 15000 }] },
   { name: 'Trà đá', station: 'BAR', quick: true, units: [{ name: 'cốc', price: 5000 }] },
   { name: 'Lạc rang', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 20000 }] },
-  { name: 'Đậu phụ rán', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 40000 }] },
+  { name: 'Đậu rán', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 35000 }] }, // chấm mắm tôm
   { name: 'Nem chua rán', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
   { name: 'Ngô chiên', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
   { name: 'Gà rang muối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 150000 }] },
   { name: 'Lẩu riêu cua', station: 'KITCHEN', units: [{ name: 'nồi', price: 250000 }] },
   { name: 'Cá trắm nướng', station: 'KITCHEN', soldOut: true, units: [{ name: 'đĩa', price: 180000 }] }, // thử BR-B03
   { name: 'Ốc luộc', station: 'KITCHEN', active: false, units: [{ name: 'đĩa', price: 70000 }] }, // ngừng bán
-  // Các món dưới thêm cho giống thực đơn quán bia hơi Hà Nội; giá tham khảo 2026, đã gồm thuế.
+  // Thêm theo thực đơn quán bia hơi Hà Nội (tham khảo menu quán Cầu Cót và bảng món của đại lý bia hơi Hà Nội, 12/2026);
+  // giá bán ước theo mặt bằng quán bình dân, đã gồm thuế.
   { name: 'Bia Trúc Bạch chai', station: 'BAR', alcohol: true, units: [{ name: 'chai', price: 30000 }] },
   { name: 'Bia Hà Nội lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 20000 }] },
   { name: 'Bia Heineken lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 30000 }] },
   { name: 'Rượu nếp cái hoa vàng', station: 'BAR', alcohol: true, units: [{ name: 'chai 500ml', price: 80000 }] },
-  { name: 'Pepsi', station: 'BAR', units: [{ name: 'lon', price: 15000 }] },
   { name: 'Nước suối', station: 'BAR', quick: true, units: [{ name: 'chai', price: 10000 }] },
-  { name: 'Nước sấu đá', station: 'BAR', units: [{ name: 'cốc', price: 15000 }] },
   { name: 'Nước chanh', station: 'BAR', units: [{ name: 'cốc', price: 20000 }] },
-  { name: 'Khăn lạnh', station: 'BAR', quick: true, units: [{ name: 'cái', price: 3000 }] },
+  { name: 'Khăn lạnh', station: 'BAR', quick: true, units: [{ name: 'cái', price: 3000 }] }, // đồ tính tiền gọi như món (BR-C11)
   { name: 'Lạc luộc', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 25000 }] },
-  { name: 'Dưa chuột chẻ', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 20000 }] },
+  { name: 'Bánh đa nướng', station: 'KITCHEN', quick: true, units: [{ name: 'cái', price: 10000 }] },
+  { name: 'Dưa chuột chẻ', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 25000 }] },
   { name: 'Nem chua Thanh Hóa', station: 'KITCHEN', quick: true, units: [{ name: 'chục', price: 50000 }] },
+  { name: 'Nem Phùng trộn thính', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
+  { name: 'Đậu tẩm hành', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
   { name: 'Khoai tây chiên', station: 'KITCHEN', units: [{ name: 'đĩa', price: 40000 }] },
-  { name: 'Đậu tẩm hành', station: 'KITCHEN', units: [{ name: 'đĩa', price: 45000 }] },
-  { name: 'Nộm bò khô', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
+  { name: 'Dồi sụn rán', station: 'KITCHEN', units: [{ name: 'đĩa', price: 70000 }] },
+  { name: 'Nộm tai heo hoa chuối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
   { name: 'Nộm sứa', station: 'KITCHEN', units: [{ name: 'đĩa', price: 70000 }] },
   { name: 'Chân gà nướng', station: 'KITCHEN', units: [{ name: 'đĩa', price: 80000 }] },
-  { name: 'Cá chỉ vàng nướng', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
-  { name: 'Dồi sụn nướng', station: 'KITCHEN', units: [{ name: 'đĩa', price: 90000 }] },
-  { name: 'Sụn gà rang muối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 120000 }] },
-  { name: 'Ếch chiên giòn', station: 'KITCHEN', units: [{ name: 'đĩa', price: 120000 }] },
-  { name: 'Mực nướng', station: 'KITCHEN', units: [{ name: 'con', price: 160000 }] },
-  { name: 'Bò nhúng giấm', station: 'KITCHEN', units: [{ name: 'suất', price: 220000 }] },
-  { name: 'Rau muống xào tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 40000 }] },
-  { name: 'Cơm rang dưa bò', station: 'KITCHEN', units: [{ name: 'đĩa', price: 70000 }] },
-  { name: 'Mì xào bò', station: 'KITCHEN', units: [{ name: 'đĩa', price: 70000 }] },
-  { name: 'Lẩu Thái hải sản', station: 'KITCHEN', units: [{ name: 'nồi', price: 350000 }] },
+  { name: 'Cá chỉ vàng nướng', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
+  { name: 'Mực khô nướng', station: 'KITCHEN', units: [{ name: 'con', price: 150000 }] },
+  { name: 'Sụn gà rang muối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 100000 }] },
+  { name: 'Cánh gà chiên mắm', station: 'KITCHEN', units: [{ name: 'đĩa', price: 90000 }] },
+  { name: 'Ếch chiên bơ tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 110000 }] },
+  { name: 'Lòng xào dưa', station: 'KITCHEN', units: [{ name: 'đĩa', price: 80000 }] },
+  { name: 'Bê xào lăn', station: 'KITCHEN', units: [{ name: 'đĩa', price: 130000 }] },
+  { name: 'Bò nhúng giấm', station: 'KITCHEN', units: [{ name: 'suất', price: 280000 }] },
+  { name: 'Rau muống xào tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 35000 }] },
+  { name: 'Lẩu Thái hải sản', station: 'KITCHEN', units: [{ name: 'nồi', price: 450000 }] },
 ];
 
 async function seedCatalog() {
@@ -345,7 +347,7 @@ async function seedOperations() {
       { item: 'Khăn lạnh', unit: 'cái', qty: 6, status: 'SERVED' },
       { item: 'Lạc luộc', unit: 'đĩa', qty: 1, status: 'SERVED' },
       { item: 'Chân gà nướng', unit: 'đĩa', qty: 2, status: 'IN_PROGRESS' },
-      { item: 'Mực nướng', unit: 'con', qty: 1, status: 'SENT', note: 'nướng kỹ' },
+      { item: 'Mực khô nướng', unit: 'con', qty: 1, status: 'SENT', note: 'nướng kỹ' },
     ]);
     // Ba người ngồi vỉa hè đã lâu, đồ ra đủ: dùng để thử kiểm đồ, tạm tính, thanh toán.
     await openTable('V02', 'phucvu04', 3, 95, [
@@ -396,7 +398,7 @@ async function seedHistory() {
   const units = await prisma.saleUnit.findMany({ include: { menuItem: true } });
   const u = (item: string, name: string) => units.find((x) => x.menuItem.name === item && x.name === name)!;
   const food = units.filter((x) => x.menuItem.station === 'KITCHEN' && x.menuItem.active && !x.menuItem.soldOut);
-  const otherDrinks = ['Bia Hà Nội chai/chai', 'Bia Trúc Bạch chai/chai', 'Bia Heineken lon/lon', 'Trà đá/cốc', 'Coca-Cola/lon', 'Nước sấu đá/cốc', 'Nước suối/chai']
+  const otherDrinks = ['Bia Hà Nội chai/chai', 'Bia Trúc Bạch chai/chai', 'Bia Heineken lon/lon', 'Trà đá/cốc', 'Coca-Cola/lon', 'Nước chanh/cốc', 'Nước suối/chai']
     .map((k) => u(...(k.split('/') as [string, string])));
   const waiters = ['phucvu01', 'phucvu02', 'phucvu03', 'phucvu04', 'phucvu05'];
 
