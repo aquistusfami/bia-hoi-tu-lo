@@ -8,6 +8,20 @@ export const roleName: Record<Role, string> = {
   QUAN_CA: 'Quản ca',
 }
 export interface User { id: number; username: string; fullName: string; role: Role }
+// Kết quả đăng nhập (mật khẩu hoặc PIN); idleLockMinutes là P10 (UC-G01 A8).
+export interface LoginResponse { accessToken: string; user: User; idleLockMinutes: number }
+
+// UC-G01 A6: thiết bị dùng chung nhớ những người đã đăng nhập để đổi người nhanh bằng PIN.
+// shortcut: danh sách theo từng thiết bị (localStorage), không lấy toàn bộ nhân viên từ máy chủ; đủ cho máy dùng chung của quán.
+export interface RecentUser { username: string; fullName: string }
+const RECENT = 'recentUsers'
+export function recentUsers(): RecentUser[] {
+  try { return JSON.parse(localStorage.getItem(RECENT) ?? '[]') as RecentUser[] } catch { return [] }
+}
+export function rememberUser(u: User) {
+  const list = [{ username: u.username, fullName: u.fullName }, ...recentUsers().filter((r) => r.username !== u.username)].slice(0, 8)
+  try { localStorage.setItem(RECENT, JSON.stringify(list)) } catch { /* bỏ qua */ }
+}
 
 const TOKEN = 'token'
 

@@ -64,6 +64,37 @@ describe('CredentialsService (UC-G01)', () => {
     expect(await service.login('phucvu01', 'Bia@2026')).toEqual({ outcome: 'DISABLED' });
   });
 
+  describe('loginWithPin (UC-G01 A6, A7)', () => {
+    beforeEach(async () => {
+      account.pinHash = await hasher.hash('1234');
+    });
+
+    it('A6: đúng PIN thì đăng nhập, không ghi nhật ký', async () => {
+      expect(await service.loginWithPin('PhucVu01', '1234')).toEqual({
+        outcome: 'SUCCESS', user: { id: 1, username: 'phucvu01', fullName: 'Phục vụ 01', role: 'PHUC_VU' },
+      });
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it('A6: sai PIN tính chung bộ đếm với mật khẩu, đủ P11 lần thì khóa (BR-G03)', async () => {
+      for (let i = 0; i < 2; i++) await service.login('phucvu01', 'sai');
+      for (let i = 0; i < 2; i++) expect((await service.loginWithPin('phucvu01', '0000')).outcome).toBe('INVALID_CREDENTIALS');
+      expect((await service.loginWithPin('phucvu01', '0000')).outcome).toBe('LOCKED');
+      expect((await service.loginWithPin('phucvu01', '1234')).outcome).toBe('LOCKED');
+      expect(JSON.stringify(audit.record.mock.calls)).not.toContain('0000');
+    });
+
+    it('A7: tài khoản chưa có PIN thì báo riêng, không tính lần sai', async () => {
+      account.pinHash = null;
+      expect(await service.loginWithPin('phucvu01', '1234')).toEqual({ outcome: 'NO_PIN' });
+      expect(account.failedAttempts).toBe(0);
+    });
+
+    it('tên không tồn tại trả kết quả như sai PIN', async () => {
+      expect(await service.loginWithPin('khongco', '1234')).toEqual({ outcome: 'INVALID_CREDENTIALS' });
+    });
+  });
+
   describe('verifySupervisorPin (UC-G04)', () => {
     beforeEach(async () => {
       inShift = true;

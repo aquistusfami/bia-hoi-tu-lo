@@ -1,5 +1,5 @@
-import { type FormEvent, useEffect, useState } from 'react'
-import { api, getToken, roleName, setToken, type User } from './api'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { api, getToken, type LoginResponse, recentUsers, rememberUser, roleName, setToken, type User } from './api'
 import { CashierCancel, StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
 import { FloorPlan } from './Floor'
@@ -18,7 +18,11 @@ import { QrTracking } from './QrTracking'
 
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
-function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
+// Có `current` thì là màn khóa (A8): người đang dùng mở lại bằng PIN hoặc mật khẩu, người khác đổi vào bằng PIN (A6).
+function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse) => void; current?: User; onLogout?: () => void }) {
+  const people = [...(current ? [{ username: current.username, fullName: current.fullName }] : []), ...recentUsers().filter((r) => r.username !== current?.username)]
+  const [mode, setMode] = useState<'pin' | 'password'>(people.length ? 'pin' : 'password')
+  const [who, setWho] = useState(people[0]?.username ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -28,12 +32,10 @@ function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
     setBusy(true)
     setError('')
     try {
-      const r = await api<{ accessToken: string; user: User }>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
-      })
-      setToken(r.accessToken)
-      onLogin(r.user)
+      const r = mode === 'pin'
+        ? await api<LoginResponse>('/auth/login-pin', { method: 'POST', body: JSON.stringify({ username: who, pin: form.get('pin') }) })
+        : await api<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ username: form.get('username'), password: form.get('password') }) })
+      onLogin(r)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -43,19 +45,57 @@ function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
 
   return (
     <form className="card" onSubmit={submit}>
-      <h1>Bia hơi Tự Lo</h1>
-      <label>
-        Tên đăng nhập
-        <input name="username" autoComplete="username" autoCapitalize="none" required />
-      </label>
-      <label>
-        Mật khẩu
-        <input name="password" type="password" autoComplete="current-password" required />
-      </label>
+      <h1>{current ? 'Màn hình đã khóa' : 'Bia hơi Tự Lo'}</h1>
+      {current && <p className="hint">Không thao tác quá lâu nên màn hình tự khóa. Dữ liệu đang nhập vẫn được giữ.</p>}
+      {mode === 'pin' ? (
+        <>
+          <div className="chips who" role="group" aria-label="Nhân viên">
+            {people.map((p) => (
+              <button key={p.username} type="button" className="chip" aria-pressed={p.username === who} onClick={() => setWho(p.username)}>
+                {p.fullName}
+              </button>
+            ))}
+          </div>
+          <label>
+            PIN
+            <input key={who} name="pin" type="password" inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="off" autoFocus required />
+          </label>
+        </>
+      ) : (
+        <>
+          <label>
+            Tên đăng nhập
+            <input name="username" autoComplete="username" autoCapitalize="none" defaultValue={current?.username} required />
+          </label>
+          <label>
+            Mật khẩu
+            <input name="password" type="password" autoComplete="current-password" autoFocus={!!current} required />
+          </label>
+        </>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
-      <button disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+      <button disabled={busy}>{busy ? 'Đang đăng nhập…' : current && who === current.username && mode === 'pin' ? 'Mở khóa' : 'Đăng nhập'}</button>
+      {people.length > 0 && (
+        <button type="button" className="secondary" onClick={() => { setMode(mode === 'pin' ? 'password' : 'pin'); setError('') }}>
+          {mode === 'pin' ? 'Dùng mật khẩu' : 'Dùng PIN'}
+        </button>
+      )}
+      {onLogout && <button type="button" className="secondary" onClick={onLogout}>Đăng xuất</button>}
     </form>
   )
+}
+
+// UC-G01 A8, BR-G03: không thao tác quá P10 phút thì khóa màn hình.
+function useIdleLock(active: boolean, minutes: number, onIdle: () => void) {
+  useEffect(() => {
+    if (!active || minutes <= 0) return
+    const ms = minutes * 60_000
+    let timer = window.setTimeout(onIdle, ms)
+    const reset = () => { window.clearTimeout(timer); timer = window.setTimeout(onIdle, ms) }
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+    events.forEach((e) => window.addEventListener(e, reset, { passive: true }))
+    return () => { window.clearTimeout(timer); events.forEach((e) => window.removeEventListener(e, reset)) }
+  }, [active, minutes, onIdle])
 }
 
 interface Shift { id: number; startedAt: string; areas: { areaId: number }[] }
@@ -284,22 +324,44 @@ export default function App() {
 function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(!getToken())
+  const [idleMinutes, setIdleMinutes] = useState(0)
+  const [locked, setLocked] = useState(false)
+  const lock = useCallback(() => setLocked(true), [])
+  useIdleLock(!!user && !locked, idleMinutes, lock)
 
   useEffect(() => {
     if (!getToken()) return
-    api<User>('/auth/me')
-      .then(setUser)
+    api<User & { idleLockMinutes: number }>('/auth/me')
+      .then(({ idleLockMinutes, ...u }) => { setUser(u); setIdleMinutes(idleLockMinutes) })
       .catch(() => setToken(null))
       .finally(() => setReady(true))
   }, [])
 
+  function signedIn(r: LoginResponse) {
+    setToken(r.accessToken)
+    rememberUser(r.user)
+    setIdleMinutes(r.idleLockMinutes)
+    setLocked(false)
+    setUser(r.user) // người khác mở khóa (A6) thì Home dựng lại theo tài khoản mới, phiên cũ kết thúc
+  }
+  function logout() {
+    realtimeClient.disconnect()
+    setToken(null)
+    setLocked(false)
+    setUser(null)
+  }
+
   if (!ready) return null
+  if (!user) return <main><LoginForm onLogin={signedIn} /></main>
   return (
     <main>
-      {user ? (
-        <Home user={user} onLogout={() => { setToken(null); setUser(null) }} />
-      ) : (
-        <LoginForm onLogin={setUser} />
+      <div className="lockable" inert={locked}>
+        <Home key={user.id} user={user} onLogout={logout} />
+      </div>
+      {locked && (
+        <div className="lock-screen" role="dialog" aria-modal="true" aria-label="Màn hình đã khóa">
+          <LoginForm current={user} onLogin={signedIn} onLogout={logout} />
+        </div>
       )}
     </main>
   )

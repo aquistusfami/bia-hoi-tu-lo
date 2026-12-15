@@ -15,6 +15,7 @@ const password = process.env.SEED_PASSWORD || 'Bia@2026';
 const supervisorPin = process.env.SEED_PIN || '2468';
 // BR-G06: SĐT của lượt đặt mẫu cũng lưu mã hóa như dữ liệu thật.
 const phoneKey = resolvePhoneKey();
+const staffPin = process.env.SEED_STAFF_PIN || '1357'; // UC-G01 A6: đổi người nhanh bằng PIN; dữ liệu mẫu nên dùng chung một PIN
 
 // ---- Tham số P01–P20 (docs/02-quy-tac-nghiep-vu.md) ----
 const params = [
@@ -152,7 +153,7 @@ async function seedCatalog() {
         fullName: a.fullName,
         role: a.role,
         passwordHash: await hasher.hash(password),
-        pinHash: a.pin ? await hasher.hash(supervisorPin) : null,
+        pinHash: await hasher.hash(a.pin ? supervisorPin : staffPin),
       },
     });
   }

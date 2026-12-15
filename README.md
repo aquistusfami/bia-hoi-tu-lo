@@ -101,7 +101,7 @@ Mở `https://<IP máy chủ>`. Các máy khác trong cùng Wi-Fi dùng IP nội
 | `thungan01` | Thu ngân |
 | `quanca01` | Quản ca |
 
-Mật khẩu chung là `Bia@2026`. Mã PIN quản ca có trong [`docs/05-co-so-du-lieu.md`](docs/05-co-so-du-lieu.md).
+Mật khẩu chung là `Bia@2026`. Mã PIN (đăng nhập nhanh và quản ca duyệt) có trong [`docs/05-co-so-du-lieu.md`](docs/05-co-so-du-lieu.md).
 
 Muốn xem cập nhật trực tiếp, hãy mở mỗi vai trò ở một trình duyệt hoặc cửa sổ ẩn danh riêng. Mỗi nhân viên phải **nhận ca** trước khi thao tác.
 
