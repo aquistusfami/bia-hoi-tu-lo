@@ -8,7 +8,14 @@ import type { SessionLifecycleRepository } from './session-lifecycle.repository.
 import { SessionLifecycleService } from './session-lifecycle.service.js';
 
 const user: AuthUser = { id: 7, username: 'pv01', fullName: 'Phục vụ 01', role: 'PHUC_VU' };
-const tx = {};
+const tx = {
+  $queryRaw: vi.fn().mockResolvedValue([]),
+  reservation: {
+    findFirst: vi.fn().mockResolvedValue(null),
+    findUnique: vi.fn().mockResolvedValue(null),
+    update: vi.fn().mockResolvedValue(undefined),
+  },
+};
 
 function setup() {
   const prisma = { $transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)) };
@@ -76,5 +83,92 @@ describe('SessionLifecycleService.open (UC-A04)', () => {
       }),
     );
     await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).rejects.toThrow(ConflictException);
+  });
+});
+describe('Reservation integration (BR-A04, BR-A09)', () => {
+  beforeEach(() => {
+    tx.reservation.findFirst.mockReset().mockResolvedValue(null);
+    tx.reservation.findUnique.mockReset().mockResolvedValue(null);
+    tx.reservation.update.mockClear();
+  });
+
+  it('không mở phiên vãng lai trên bàn đang giữ', async () => {
+    const { service, sessions } = setup();
+
+    tx.reservation.findFirst.mockResolvedValueOnce({
+      id: 10,
+    });
+
+    await expect(
+      service.open(
+        { guestCount: 4, tableIds: [1] },
+        user,
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    expect(sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('mở phiên từ lượt đặt và nhận đủ các bàn', async () => {
+    const { service, sessions, tables } = setup();
+
+    tx.reservation.findUnique.mockResolvedValueOnce({
+      id: 10,
+      status: 'BOOKED',
+      guestCount: 4,
+      tables: [
+        { tableId: 1 },
+        { tableId: 2 },
+      ],
+    });
+
+    await service.openFromReservation(10, user);
+
+    expect(tables.occupy).toHaveBeenCalledWith(
+      [1, 2],
+      tx,
+    );
+
+    expect(sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        guestCount: 4,
+        reservationId: 10,
+        assignedStaffId: user.id,
+      }),
+      [1, 2],
+      tx,
+    );
+
+    expect(tx.reservation.update).toHaveBeenCalledWith({
+      where: { id: 10 },
+      data: { status: 'CHECKED_IN' },
+    });
+  });
+
+  it('không nhận khách hai lần trên cùng lượt đặt', async () => {
+    const { service, sessions } = setup();
+
+    tx.reservation.findUnique.mockResolvedValueOnce({
+      id: 10,
+      status: 'CHECKED_IN',
+      guestCount: 4,
+      tables: [{ tableId: 1 }],
+    });
+
+    await expect(
+      service.openFromReservation(10, user),
+    ).rejects.toThrow(ConflictException);
+
+    expect(sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('từ chối lượt đặt không tồn tại', async () => {
+    const { service, sessions } = setup();
+
+    await expect(
+      service.openFromReservation(999, user),
+    ).rejects.toThrow('Không tìm thấy lượt đặt bàn');
+
+    expect(sessions.create).not.toHaveBeenCalled();
   });
 });

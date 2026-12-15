@@ -16,7 +16,7 @@ export interface OpenedSession {
 export class SessionLifecycleRepository {
   /** Tạo phiên Đang phục vụ gắn với các bàn; chỉ mục duy nhất session_table_open_table_key chặn một bàn thuộc hai phiên mở (BR-D09). */
   async create(
-    data: { guestCount: number; assignedStaffId: number; qrToken: string },
+data: { guestCount: number; assignedStaffId: number; qrToken: string; reservationId?: number },
     tableIds: number[],
     tx: DbTx,
   ): Promise<OpenedSession> {
