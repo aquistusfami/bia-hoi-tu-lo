@@ -30,8 +30,8 @@ alt thu ngân thấy tiền về tài khoản quán
         C -> M : 17: // báo có tiền chuyển dư cần hoàn
         M --> QC : 18: // hiện cảnh báo
     end
-else quá P08 vẫn Chờ xác nhận
-    C -> P : 19: // tìm giao dịch Chờ xác nhận quá P08
+else quá thời gian chờ xác nhận vẫn Chờ xác nhận
+    C -> P : 19: // tìm giao dịch Chờ xác nhận quá thời gian chờ xác nhận
     C -> M : 20: // báo chuyển khoản chưa về
     M --> QC : 21: // hiện cảnh báo
 end

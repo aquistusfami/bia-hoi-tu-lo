@@ -26,10 +26,10 @@ NV -> F : 7: // chọn dòng món, nhập số lượng, chọn "Đã phục v�
 activate F
 F -> C : 8: // ghi nhận phục vụ(dòng món, số lượng)
 activate C
-C -> L : 9: // kiểm tra số phục vụ không vượt số đã chuẩn bị (BR-C01)
+C -> L : 9: // kiểm tra số phục vụ không vượt số đã chuẩn bị
 activate L
 deactivate L
-C -> L : 10: // cộng số đã phục vụ, đủ số còn hiệu lực thì sang Đã phục vụ (BR-C02)
+C -> L : 10: // cộng số đã phục vụ, đủ số còn hiệu lực thì sang Đã phục vụ
 activate L
 deactivate L
 C -> G : 11: // phát cập nhật tới màn hình phục vụ, sơ đồ bàn, trang QR

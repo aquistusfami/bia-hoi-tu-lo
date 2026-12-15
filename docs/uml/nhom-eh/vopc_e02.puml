@@ -93,15 +93,15 @@ Invoice "1" *-- "*" Payment
 Payment "*" --> "1" Shift
 note right of Payment
 requestKey: mã chống trùng yêu cầu ghi
-giao dịch (BR-E12), do PaymentForm sinh,
-unique, bắt buộc (#59). Khác reference: mã tham chiếu
+giao dịch, do PaymentForm sinh,
+unique, bắt buộc. Khác reference: mã tham chiếu
 giao dịch của ngân hàng (chuyển khoản).
 end note
 note right of Invoice
-version: khóa lạc quan (BR-E12), đã có.
+version: khóa lạc quan, đã có.
 basedOnLineVersion: lineVersion của phiên
-lúc lập số phải trả (BR-E05).
-basedOnLineVersion bắt buộc (#59);
+lúc lập số phải trả.
+basedOnLineVersion bắt buộc;
 lineVersion đã có.
 end note
 @enduml

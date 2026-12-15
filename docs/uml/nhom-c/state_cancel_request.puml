@@ -15,14 +15,14 @@ state Rut <<choice>>
 [*] --> Rut : request()
 Rut --> WaitStation : [phần chưa làm]\n/ báo bếp/quầy
 Rut --> Awaiting : [phần đã làm, chưa phục vụ]
-note bottom of Rut : A4, BR-C04; sự kiện cancel.requested
+note bottom of Rut : A4; sự kiện cancel.requested
 WaitStation --> Accepted : bếp/quầy trả lời [stoppableQty = quantity]\n/ qtyCancelled += quantity (bước 5–6, A2)
 WaitStation --> WaitGuest : bếp/quầy trả lời [stoppableQty < quantity, chưa xong]\n/ qtyCancelled += stoppableQty (A3)
 WaitStation --> Awaiting : bếp/quầy báo vừa làm xong [finished]\n/ qtyCancelled += stoppableQty (A5)
 WaitGuest --> Rejected : khách giữ món (A3.1)
 WaitGuest --> Awaiting : khách vẫn hủy (A3.2)
-Awaiting --> Approved : quản ca duyệt bằng PIN (UC-G04)\n/ qtyCancelled += quantity − (stoppableQty ?? 0)
-Awaiting --> Denied : quản ca không duyệt (UC-G04)\n/ món tiếp tục làm, tính tiền
+Awaiting --> Approved : quản ca duyệt bằng PIN\n/ qtyCancelled += quantity − (stoppableQty ?? 0)
+Awaiting --> Denied : quản ca không duyệt\n/ món tiếp tục làm, tính tiền
 Accepted --> [*]
 Rejected --> [*]
 Approved --> [*]
@@ -30,9 +30,9 @@ Denied --> [*]
 
 note right of Pending
   PENDING và AWAITING_APPROVAL là "yêu cầu chưa xử lý":
-  đưa vào biên bản bàn giao ca (A9, BR-F05).
+  đưa vào biên bản bàn giao ca (A9).
   Mọi chuyển trạng thái ghi confirmedBy / approvedBy,
-  resolvedAt và nhật ký (BR-G04, BR-G05).
-  Yêu cầu bị từ chối hay không duyệt vẫn lưu (BR-C07).
+  resolvedAt và nhật ký.
+  Yêu cầu bị từ chối hay không duyệt vẫn lưu.
 end note
 @enduml

@@ -8,18 +8,18 @@ skinparam ActivityDiamondBorderColor #1F3A5F
 skinparam SwimlaneBorderColor #1F3A5F
 |Bếp / quầy bia|
 start
-:Báo dòng món Sẵn sàng (UC-B02);
+:Báo dòng món Sẵn sàng;
 |Hệ thống|
-:Báo nhân viên phụ trách phiên (BR-B09);
+:Báo nhân viên phụ trách phiên;
 |Phục vụ|
 :Mang món ra bàn;
 :Mở phiên, chọn dòng món,
 nhập số lượng vừa phục vụ;
 |Hệ thống|
-if (Đã phục vụ + số mới ≤ đã chuẩn bị?\n(BR-C01)) then ([đúng])
+if (Đã phục vụ + số mới ≤ đã chuẩn bị?\n) then ([đúng])
   :Cộng số đã phục vụ;
   if (Đã phục vụ đủ số còn hiệu lực?\n(đã gọi − đã hủy)) then ([đủ])
-    :Dòng món sang Đã phục vụ (BR-C02);
+    :Dòng món sang Đã phục vụ;
   else ([chưa đủ])
     :Dòng món giữ Sẵn sàng,
     chờ lượt mang tiếp;

@@ -25,8 +25,8 @@ group tx = prisma.$transaction
   note right of SS : khóa hàng phiên (FOR UPDATE);\nstatus ≠ AWAITING_PAYMENT → 409
   IS -> IR : 5: findOpenBySession(sessionId, tx)
   IR --> IS : Invoice | null
-  note right of IR : hóa đơn Trả một phần + dòng món đổi: giữ nguyên hóa đơn đó,\nlập hóa đơn mới cho dòng chưa thuộc hóa đơn nào (BR-B01, #67)
-  opt chưa có hóa đơn chưa trả xong; hoặc basedOnLineVersion ≠ lineVersion và chưa có giao dịch thành công (BR-E05); hoặc hóa đơn Trả một phần mà dòng món đổi (BR-B01)
+  note right of IR : hóa đơn Trả một phần + dòng món đổi: giữ nguyên hóa đơn đó,\nlập hóa đơn mới cho dòng chưa thuộc hóa đơn nào
+  opt chưa có hóa đơn chưa trả xong; hoặc basedOnLineVersion ≠ lineVersion và chưa có giao dịch thành công; hoặc hóa đơn Trả một phần mà dòng món đổi
     IS -> CS : 6: getSaleUnits(saleUnitIds)
     CS --> IS : SaleUnitInfo[]
     IS -> BC : 7: billLines(lines, units)
@@ -57,13 +57,13 @@ else mã mới
   group tx = prisma.$transaction
     PS -> SH : 21: require(user.id, tx)
     SH --> PS : OpenShift {id, staffId, supervisorId}
-    note right of SH : chưa nhận ca → 403 "Bạn chưa nhận ca" (BR-F01)\nshiftId = OpenShift.id (BR-F06)
+    note right of SH : chưa nhận ca → 403 "Bạn chưa nhận ca"\nshiftId = OpenShift.id
     PS -> IR : 22: claimVersion(invoiceId, invoiceVersion, tx)
     IR --> PS : boolean
-    note right of IR : UPDATE ... SET version = version + 1\nWHERE id = ? AND version = ? AND status ≠ PAID\nfalse → 409 INVOICE_CHANGED (A6, BR-E12)
+    note right of IR : UPDATE ... SET version = version + 1\nWHERE id = ? AND version = ? AND status ≠ PAID\nfalse → 409 INVOICE_CHANGED (A6)
     PS -> SS : 23: getForBilling(sessionId, tx)
     SS --> PS : BillingSnapshot
-    note right of SS : lineVersion ≠ basedOnLineVersion và hóa đơn chưa có giao dịch\nthành công → 409 LINES_CHANGED (A7, BR-E05); đã có thì thu tiếp (BR-B01)
+    note right of SS : lineVersion ≠ basedOnLineVersion và hóa đơn chưa có giao dịch\nthành công → 409 LINES_CHANGED (A7); đã có thì thu tiếp
     PS -> PR : 24: sumAllocated(invoiceId, tx)
     PR --> PS : paid
     PS -> PS : 25: remaining = amountDue − paid;\nallocated = min(tendered, remaining);\nchange = max(0, tendered − remaining)
@@ -79,10 +79,10 @@ else mã mới
     PS -> BC : 31: taxByGroup(billed, discountAmount, rates)
     BC --> PS : TaxLine[]
     PS -> PS : 32: taxLines vào PaymentResult để in hóa đơn
-    note right of PS : không lưu bảng thuế riêng: thuế suất chỉ áp từ ngày mai (BR-H13),\nnên tính lại từ issuedAt + tax_rate luôn ra cùng kết quả
+    note right of PS : không lưu bảng thuế riêng: thuế suất chỉ áp từ ngày mai,\nnên tính lại từ issuedAt + tax_rate luôn ra cùng kết quả
     PS -> IR : 33: allPaidForSession(sessionId, tx)
     IR --> PS : boolean
-    opt mọi hóa đơn của phiên đã thanh toán (BR-E14)
+    opt mọi hóa đơn của phiên đã thanh toán
       PS -> SS : 34: markPaid(sessionId, tx)
     end
     PS -> AU : 35: record({action: "PAYMENT_RECORDED", actorId, target, after}, tx)
