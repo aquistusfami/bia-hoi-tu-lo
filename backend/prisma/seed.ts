@@ -86,8 +86,7 @@ const taxRates = [
 // ---- Thực đơn: món và đơn vị bán ----
 type Unit = { name: string; price: number; bottlesPerUnit?: number; refundPerBottle?: number };
 const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boolean; soldOut?: boolean; active?: boolean; units: Unit[] }[] = [
-  { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true,
-    units: [{ name: 'cốc', price: 15000 }, { name: 'ca', price: 60000 }, { name: 'tháp', price: 100000 }] }, // cốc 0,5 lít, ca 2 lít, tháp 3 lít
+  { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true, units: [{ name: 'cốc', price: 15000 }, { name: 'ca', price: 60000 }] },
   {
     name: 'Bia Hà Nội chai', station: 'BAR', alcohol: true,
     units: [{ name: 'chai', price: 20000 }, { name: 'két', price: 380000, bottlesPerUnit: 20, refundPerBottle: 19000 }],
@@ -134,6 +133,8 @@ const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boo
   { name: 'Bò nhúng giấm', station: 'KITCHEN', units: [{ name: 'suất', price: 280000 }] },
   { name: 'Rau muống xào tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 35000 }] },
   { name: 'Lẩu Thái hải sản', station: 'KITCHEN', units: [{ name: 'nồi', price: 450000 }] },
+  // Tháp 3 lít thêm vào món Bia hơi ở cuối để id các đơn vị bán cũ không đổi (kịch bản kb18, kb23 ghi cứng id).
+  { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true, units: [{ name: 'tháp', price: 100000 }] },
 ];
 
 async function seedCatalog() {
@@ -496,6 +497,6 @@ const createdOps = await seedOperations();
 await prisma.$disconnect();
 console.log(
   `Seed xong: ${accounts.length} tài khoản (mật khẩu ${process.env.SEED_PASSWORD ? '(SEED_PASSWORD)' : password}, ` +
-    `PIN quản ca ${process.env.SEED_PIN ? '(SEED_PIN)' : supervisorPin}), ${params.length} tham số, ${tables.length} bàn, ${menu.length} món; ` +
+    `PIN quản ca ${process.env.SEED_PIN ? '(SEED_PIN)' : supervisorPin}), ${params.length} tham số, ${tables.length} bàn, ${new Set(menu.map((m) => m.name)).size} món; ` +
     (createdOps ? 'đã tạo dữ liệu nghiệp vụ mẫu.' : 'dữ liệu nghiệp vụ mẫu đã có, bỏ qua.'),
 );
