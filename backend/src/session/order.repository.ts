@@ -275,10 +275,27 @@ export class OrderRepository {
     });
   }
 
+  // BR-B05: dòng món đã gửi (còn hiệu lực tại bếp/quầy) nhưng chưa gắn phiếu do sự cố/mất sự kiện.
+  findSubmittedLinesMissingPrepTicket(tx?: DbTx) {
+    return this.prisma.client(tx).orderLine.findMany({
+      where: {
+        prepTicketId: null,
+        status: { in: ['SENT', 'IN_PROGRESS'] },
+        order: {
+          sentAt: { not: null },
+          session: { status: { not: 'CLOSED' } },
+        },
+      },
+      include: stationLineInclude,
+      // FIFO theo thời điểm gửi (BR-B08).
+      orderBy: [{ order: { sentAt: 'asc' } }, { id: 'asc' }],
+    });
+  }
+
   attachPrepTicket(lineIds: number[], prepTicketId: number, tx: DbTx) {
     if (lineIds.length === 0) return Promise.resolve({ count: 0 });
     return tx.orderLine.updateMany({
-      where: { id: { in: lineIds } },
+      where: { id: { in: lineIds }, prepTicketId: null },
       data: { prepTicketId },
     });
   }

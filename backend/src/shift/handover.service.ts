@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
+import { AccountService } from '../auth/account.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { ClockService } from '../common/clock.service.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
@@ -32,6 +33,7 @@ export class HandoverService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly shifts: ShiftRepository,
+    private readonly accounts: AccountService,
     private readonly sessions: SessionService,
     private readonly invoices: InvoiceService,
     private readonly clock: ClockService,
@@ -69,7 +71,7 @@ export class HandoverService {
         // BR-F04: còn việc dở thì phải bàn giao cho người nhận hoặc quản ca.
         if (!input.intendedReceiverId) throw new BadRequestException('Còn việc dở, chọn người nhận bàn giao (BR-F04)');
         if (input.intendedReceiverId === user.id) throw new BadRequestException('Không bàn giao cho chính mình');
-        if (!(await this.shifts.isReceiver(input.intendedReceiverId, user.id, tx)))
+        if (!(await this.accounts.isReceiver(input.intendedReceiverId, user.id, tx)))
           throw new BadRequestException('Người nhận phải là phục vụ hoặc quản ca đang hoạt động'); // UC-F01 A1
         const h = await this.shifts.createHandover(
           { fromShiftId: shift.id, intendedReceiverId: input.intendedReceiverId, createdAt: now, note: input.note, snapshot: snapshot as never },
@@ -178,6 +180,6 @@ export class HandoverService {
   }
 
   listReceivers(user: AuthUser) {
-    return this.shifts.listReceivers(user.id);
+    return this.accounts.listReceivers(user.id);
   }
 }

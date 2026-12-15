@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
-import { isUniqueViolation, PrismaService } from '../common/prisma.service.js';
+import { type DbTx, isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import type { AccountStatus, Role } from '../generated/prisma/client.js';
 import { AccountRepository } from './account.repository.js';
 import type { AuthUser } from './auth-user.js';
@@ -30,6 +30,14 @@ export class AccountService {
 
   listSupervisors() {
     return this.accounts.listSupervisors();
+  }
+
+  listReceivers(exceptId: number, tx?: DbTx) {
+    return this.accounts.listReceivers(exceptId, tx);
+  }
+
+  isReceiver(id: number, exceptId: number, tx?: DbTx): Promise<boolean> {
+    return this.accounts.isReceiver(id, exceptId, tx);
   }
 
   // Bước 2–4: mật khẩu và PIN lưu dạng băm (BR-G02).

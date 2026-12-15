@@ -117,7 +117,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
   });
 
   it('A7: gửi lại cùng Idempotency-Key trả về order cũ và không phát sự kiện trùng (BR-B06)', async () => {
-    const existingOrder = { id: 99, requestKey: 'dup-key', lines: [] };
+    const existingOrder = { id: 99, sessionId: 10, sentById: waiter1.id, requestKey: 'dup-key', lines: [] };
     orders.findByRequestKey.mockResolvedValue(existingOrder);
 
     const res = await service.submitOrder(
@@ -129,6 +129,20 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
     expect(res).toEqual({ order: existingOrder, reused: true });
     expect(orders.createAndSubmitOrder).not.toHaveBeenCalled();
     expect(events.publish).not.toHaveBeenCalled();
+  });
+
+  it('BR-B06, BR-B07: mã gửi lại phải khớp phiên, người gửi và order nháp', async () => {
+    orders.findByRequestKey.mockResolvedValue({ id: 99, sessionId: 10, sentById: waiter1.id });
+    const input = { confirmedReadBack: true, requestKey: 'dup-key', orderId: 99 };
+    await expect(service.submitOrder(11, input, waiter1)).rejects.toThrow(ConflictException);
+    await expect(service.submitOrder(10, input, { ...waiter1, id: 2 })).rejects.toThrow(ConflictException);
+    await expect(service.submitOrder(10, { ...input, orderId: 100 }, waiter1)).rejects.toThrow(ConflictException);
+  });
+
+  it('BR-B07: không gửi nhầm nháp của người khác khi truyền orderId', async () => {
+    orders.findById.mockResolvedValue({ id: 99, sessionId: 10, createdById: 2, sentAt: null, lines: [] });
+    await expect(service.submitOrder(10, { confirmedReadBack: true, requestKey: 'k', orderId: 99 }, waiter1))
+      .rejects.toThrow('Không tìm thấy order nháp');
   });
 
   it('A5: chặn thêm/gửi món đang Hết món (BR-B03)', async () => {

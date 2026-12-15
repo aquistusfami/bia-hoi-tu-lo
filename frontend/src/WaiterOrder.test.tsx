@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from './api'
+import { WaiterOrder } from './WaiterOrder'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const { apiMock, createKeyMock } = vi.hoisted(() => ({
+  apiMock: vi.fn(),
+  createKeyMock: vi.fn(),
+}))
+
+vi.mock('./api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./api')>()
+  return { ...actual, api: apiMock }
+})
+
+vi.mock('./realtime', () => ({
+  createIdempotencyKey: createKeyMock,
+  useRealtimeEvent: vi.fn(),
+}))
+
+const sessions = [
+  { id: 1, status: 'SERVING', tables: [{ id: 1, code: 'A1', areaId: 1 }], qrToken: 'qr-1' },
+  { id: 2, status: 'SERVING', tables: [{ id: 2, code: 'A2', areaId: 1 }], qrToken: 'qr-2' },
+]
+
+const menu = [
+  {
+    id: 10,
+    name: 'Lạc rang',
+    station: 'KITCHEN',
+    active: true,
+    soldOut: false,
+    quickServe: false,
+    taxGroupId: 1,
+    saleUnits: [{ id: 100, name: 'Đĩa', price: 25000 }],
+  },
+]
+
+function makeDraftOrder(orderId: number, qtyOrdered = 1) {
+  return {
+    id: orderId,
+    createdById: 5,
+    sentAt: null,
+    requestKey: '',
+    lines: [
+      {
+        id: orderId * 10,
+        status: 'NOT_SENT',
+        qtyOrdered,
+        note: null,
+        saleUnit: { id: 100, name: 'Đĩa', price: 25000, menuItem: { name: 'Lạc rang' } },
+      },
+    ],
+  }
+}
+
+let host: HTMLDivElement
+let root: Root
+let keySeq = 0
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+function clickButton(label: string) {
+  const btn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(label))
+  if (!btn) throw new Error(`Button not found: ${label}`)
+  act(() => { btn.click() })
+}
+
+function checkConfirm() {
+  const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+  if (!checkbox.checked) {
+    act(() => { checkbox.click() })
+  }
+}
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  keySeq = 0
+  apiMock.mockReset()
+  createKeyMock.mockReset()
+  createKeyMock.mockImplementation(() => `key-${++keySeq}`)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+describe('WaiterOrder BR-B06 idempotency-key', () => {
+  it('giữ cùng idempotency-key và gắn orderId khi thử lại lỗi mạng và 5xx trên cùng bản nháp', async () => {
+    const submitCalls: Array<{ headers: Record<string, string>; body: Record<string, unknown> }> = []
+    let submitAttempt = 0
+    let session1Orders = [makeDraftOrder(101)]
+
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/sessions/open') return sessions
+      if (path === '/menu') return menu
+      if (path === '/sessions/1/orders') return { session: sessions[0], orders: session1Orders }
+      if (path === '/sessions/1/orders/submit') {
+        submitCalls.push({
+          headers: (init?.headers ?? {}) as Record<string, string>,
+          body: JSON.parse(String(init?.body ?? '{}')),
+        })
+        submitAttempt += 1
+        if (submitAttempt === 1) throw new TypeError('Failed to fetch')
+        if (submitAttempt === 2) throw new ApiError('Máy chủ tạm lỗi', 503)
+        session1Orders = []
+        return { order: { id: 101 }, reused: false }
+      }
+      throw new Error(`Unexpected API call: ${path}`)
+    })
+
+    act(() => { root.render(<WaiterOrder userId={5} initialSessionId={1} />) })
+    await flush()
+
+    checkConfirm()
+    clickButton('Gửi bếp/quầy')
+    await flush()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Bấm gửi lại')
+
+    clickButton('Gửi bếp/quầy')
+    await flush()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Bấm gửi lại')
+
+    clickButton('Gửi bếp/quầy')
+    await flush()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+
+    expect(submitCalls).toHaveLength(3)
+    expect(submitCalls.map((c) => c.headers['idempotency-key'])).toEqual(['key-1', 'key-1', 'key-1'])
+    expect(submitCalls.map((c) => c.body)).toEqual([
+      { orderId: 101, confirmedReadBack: true },
+      { orderId: 101, confirmedReadBack: true },
+      { orderId: 101, confirmedReadBack: true },
+    ])
+  })
+
+  it('không tái sử dụng khóa sau lỗi 4xx, khi đổi bản nháp hoặc đổi phiên', async () => {
+    const submitCalls: Array<{ path: string; key: string; orderId: number }> = []
+    let session1Orders = [makeDraftOrder(101, 1)]
+    let session2Orders = [makeDraftOrder(202, 1)]
+    let submitCount = 0
+
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/sessions/open') return sessions
+      if (path === '/menu') return menu
+      if (path === '/sessions/1/orders') return { session: sessions[0], orders: session1Orders }
+      if (path === '/sessions/2/orders') return { session: sessions[1], orders: session2Orders }
+      if (path === '/order-lines/1010' && init?.method === 'PATCH') {
+        session1Orders = [makeDraftOrder(101, 2)]
+        return {}
+      }
+      if (path.endsWith('/orders/submit')) {
+        submitCount += 1
+        const body = JSON.parse(String(init?.body ?? '{}')) as { orderId: number }
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        submitCalls.push({ path, key: headers['idempotency-key'], orderId: body.orderId })
+        if (submitCount === 1) throw new ApiError('Món vừa hết', 409)
+        if (submitCount === 2) throw new ApiError('Lỗi tạm thời', 502)
+        if (submitCount === 3) throw new ApiError('Lỗi tạm thời', 503)
+        session2Orders = []
+        return { order: { id: body.orderId }, reused: false }
+      }
+      throw new Error(`Unexpected API call: ${path}`)
+    })
+
+    act(() => { root.render(<WaiterOrder userId={5} initialSessionId={1} />) })
+    await flush()
+
+    // 1) Lỗi 409 -> không giữ khóa cũ ở lần gửi tiếp theo.
+    checkConfirm()
+    clickButton('Gửi bếp/quầy')
+    await flush()
+
+    // 2) Thử lại sau 409 -> khóa mới (key-2), gặp 502 -> giữ khóa.
+    clickButton('Gửi bếp/quầy')
+    await flush()
+
+    // 3) Sửa bản nháp (thêm 1 phần Lạc rang) -> bỏ khóa cũ, lần gửi tiếp theo phải là key-3.
+    clickButton('Lạc rang')
+    await flush()
+    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false)
+    checkConfirm()
+    clickButton('Gửi bếp/quầy')
+    await flush()
+
+    // 4) Đổi sang bàn A2 (session 2, orderId 202) -> phải dùng khóa mới key-4.
+    clickButton('A2')
+    await flush()
+    checkConfirm()
+    clickButton('Gửi bếp/quầy')
+    await flush()
+
+    expect(submitCalls).toEqual([
+      { path: '/sessions/1/orders/submit', key: 'key-1', orderId: 101 },
+      { path: '/sessions/1/orders/submit', key: 'key-2', orderId: 101 },
+      { path: '/sessions/1/orders/submit', key: 'key-3', orderId: 101 },
+      { path: '/sessions/2/orders/submit', key: 'key-4', orderId: 202 },
+    ])
+  })
+
+  it('tách lỗi tải lại sau khi gửi thành công và không tái sử dụng khóa cũ', async () => {
+    let ordersLoadCount = 0
+    const submitKeys: string[] = []
+
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/sessions/open') return sessions
+      if (path === '/menu') return menu
+      if (path === '/sessions/1/orders') {
+        ordersLoadCount += 1
+        if (ordersLoadCount === 1) return { session: sessions[0], orders: [makeDraftOrder(101)] }
+        if (ordersLoadCount === 2) throw new TypeError('Refresh network failed')
+        return { session: sessions[0], orders: [makeDraftOrder(102)] }
+      }
+      if (path === '/sessions/1/draft-lines' && init?.method === 'POST') return {}
+      if (path === '/sessions/1/orders/submit') {
+        submitKeys.push(((init?.headers ?? {}) as Record<string, string>)['idempotency-key'])
+        return { order: { id: 101 }, reused: false }
+      }
+      throw new Error(`Unexpected API call: ${path}`)
+    })
+
+    act(() => { root.render(<WaiterOrder userId={5} initialSessionId={1} />) })
+    await flush()
+
+    checkConfirm()
+    clickButton('Gửi bếp/quầy')
+    await flush()
+
+    // Gửi đã thành công: báo rõ lỗi tải lại, bỏ tích xác nhận và không còn dòng nháp cũ trong giỏ.
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Đã gửi bếp/quầy nhưng không tải lại được order')
+    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false)
+    expect(host.textContent).toContain('Chưa chọn món')
+
+    // Gọi món mới tạo bản nháp 102 -> gửi dùng khóa mới key-2.
+    clickButton('Lạc rang')
+    await flush()
+    checkConfirm()
+    clickButton('Gửi bếp/quầy')
+    await flush()
+
+    expect(submitKeys).toEqual(['key-1', 'key-2'])
+  })
+})

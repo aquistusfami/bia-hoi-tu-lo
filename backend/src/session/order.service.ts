@@ -157,11 +157,15 @@ export class OrderService {
       throw new BadRequestException('Thiếu mã chống trùng Idempotency-Key (BR-B06)');
     }
 
-    // A7: gửi lại cùng mã chống trùng thì trả về order đã lưu trước đó.
+    // BR-B06, BR-B07: mã trùng chỉ đại diện cho lần gửi của chính nhân viên trên đúng phiên.
+    const reuse = (order: NonNullable<Awaited<ReturnType<OrderRepository['findByRequestKey']>>>) => {
+      if (order.sessionId !== sessionId || order.sentById !== user.id || (input.orderId != null && input.orderId !== order.id)) {
+        throw new ConflictException('Mã gửi đã được dùng cho order khác');
+      }
+      return { order, reused: true };
+    };
     const alreadySent = await this.orders.findByRequestKey(requestKey);
-    if (alreadySent) {
-      return { order: alreadySent, reused: true };
-    }
+    if (alreadySent) return reuse(alreadySent);
 
     const now = this.clock.now();
     let committed: {
@@ -229,7 +233,7 @@ export class OrderService {
             ? await this.orders.findById(input.orderId, tx)
             : await this.orders.findDraftOrder(sessionId, user.id, tx);
 
-          if (!draft || draft.sessionId !== sessionId || draft.sentAt !== null) {
+          if (!draft || draft.sessionId !== sessionId || draft.createdById !== user.id || draft.sentAt !== null) {
             throw new NotFoundException('Không tìm thấy order nháp hợp lệ để gửi');
           }
           const notSentLines = draft.lines.filter((l) => l.status === 'NOT_SENT');
@@ -263,13 +267,13 @@ export class OrderService {
     } catch (err) {
       if (isUniqueViolation(err, 'request_key')) {
         const existing = await this.orders.findByRequestKey(requestKey);
-        if (existing) return { order: existing, reused: true };
+        if (existing) return reuse(existing);
       }
       throw err;
     }
 
     if ('__reused' in committed) {
-      return { order: committed.order, reused: true };
+      return reuse(committed.order);
     }
 
     // Bước 10–11: chỉ phát sự kiện sau khi giao dịch CSDL đã commit thành công.

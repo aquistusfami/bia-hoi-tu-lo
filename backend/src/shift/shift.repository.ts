@@ -184,15 +184,6 @@ export class ShiftRepository {
     });
   }
 
-  // shortcut: đọc bảng account qua Prisma, chỉ đọc; chuyển sang AccountService khi module auth export.
-  listReceivers(exceptId: number) {
-    return this.prisma.account.findMany({
-      where: receiverWhere(exceptId),
-      orderBy: { fullName: 'asc' },
-      select: { id: true, fullName: true, role: true },
-    });
-  }
-
   // UC-F03 bước 6: lưu bản chốt ca; gửi lại sau khi bị từ chối (A5) thì ghi đè số đếm lại, lần trước còn trong nhật ký.
   saveCashClosing(data: { shiftId: number; countedCash: number; explanation: string | null; createdAt: Date }, tx: DbTx) {
     const { shiftId, ...rest } = data;
@@ -207,12 +198,4 @@ export class ShiftRepository {
   reopen(shiftId: number, tx: DbTx) {
     return tx.shift.update({ where: { id: shiftId }, data: { status: 'OPEN', endedAt: null } });
   }
-
-  async isReceiver(id: number, exceptId: number, tx: DbTx): Promise<boolean> {
-    return (await tx.account.count({ where: { AND: [receiverWhere(exceptId), { id }] } })) > 0;
-  }
 }
-
-// Người nhận bàn giao được: tài khoản hoạt động, phục vụ hoặc quản ca, khác người gửi (UC-F01 A1).
-const receiverWhere = (exceptId: number): Prisma.AccountWhereInput =>
-  ({ status: 'ACTIVE', role: { in: ['PHUC_VU', 'QUAN_CA'] }, id: { not: exceptId } });

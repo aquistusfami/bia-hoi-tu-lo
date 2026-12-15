@@ -137,6 +137,11 @@ export class OrderLineService {
     return this.orders.findSentNotStartedByMenuItem(menuItemId, tx);
   }
 
+  // BR-B05: các dòng đã gửi nhưng chưa gắn phiếu bếp/quầy để đối soát sau sự cố/khởi động lại.
+  findSubmittedLinesMissingPrepTicket(tx?: DbTx) {
+    return this.orders.findSubmittedLinesMissingPrepTicket(tx);
+  }
+
   attachPrepTicket(lineIds: number[], prepTicketId: number, tx: DbTx) {
     return this.orders.attachPrepTicket(lineIds, prepTicketId, tx);
   }
