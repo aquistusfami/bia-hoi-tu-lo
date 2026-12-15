@@ -12,9 +12,9 @@ start
 :Yêu cầu hủy hoặc đổi món;
 |Phục vụ, thu ngân|
 :Chọn dòng món, chọn Hủy hoặc Đổi,
-nhập số lượng, chọn lý do (BR-C06);
+nhập số lượng, chọn lý do;
 |Hệ thống|
-switch (Trạng thái dòng món? (BR-C04))
+switch (Trạng thái dòng món?)
 case ([Chưa gửi])
   :Sửa hoặc xóa ngay,
   không cần xác nhận (A1);
@@ -49,7 +49,7 @@ endswitch
 if (Có phần chờ quản ca duyệt?) then ([có])
   |Quản ca|
   :Duyệt hoặc từ chối
-  bằng PIN (UC-G04);
+  bằng PIN;
   |Hệ thống|
   if (Duyệt?) then ([duyệt])
     :Hủy phần đó, không tính tiền;
@@ -60,10 +60,10 @@ else ([không])
 endif
 :Ghi số đã hủy, người yêu cầu,
 người xác nhận, người duyệt,
-ghi nhật ký (BR-C07, BR-G04, BR-G05);
+ghi nhật ký;
 if (Đổi món và có phần đã hủy?) then ([có])
   :Tạo dòng món mới liên kết
-  dòng cũ (BR-C05), gửi theo UC-B01;
+  dòng cũ, gửi theo luồng gọi món;
 else ([không])
 endif
 :Cập nhật màn hình phục vụ,

@@ -55,7 +55,7 @@ group tx = prisma.$transaction
   deactivate OR
   S -> SR : 14: findByIdForUpdate(targetSessionId, tx)
   activate SR
-  note right of SR : phiên bàn nhầm đã đóng → 409;\ndòng đã thu tiền → 409 LINE_BILLED (BR-E08)
+  note right of SR : phiên bàn nhầm đã đóng → 409;\ndòng đã thu tiền → 409 LINE_BILLED
   deactivate SR
   S -> LR : 15: updateCounts(lineId, version, {qtyWaived}, tx)
   activate LR
@@ -63,7 +63,7 @@ group tx = prisma.$transaction
   S -> LR : 16: createMisservedLine({sessionId: đích, cùng giá,\nreplacesId: lineId}, tx)
   activate LR
   deactivate LR
-  S -> SR : 17: bumpLineVersion cho cả hai phiên (BR-E05)
+  S -> SR : 17: bumpLineVersion cho cả hai phiên
   activate SR
   deactivate SR
   S -> AU : 18: record({action: "ITEM_MISSERVED_TRANSFERRED", ...}, tx)

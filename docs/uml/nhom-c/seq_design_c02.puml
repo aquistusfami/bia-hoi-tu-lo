@@ -20,7 +20,7 @@ boundary ":StationCancelPanel" as P
 actor ":Bếp/quầy bia" as B
 
 == Gửi yêu cầu hủy (bước 1–4; A1, A4) ==
-NV -> F : 1: chọn dòng, "Hủy"/"Đổi", số lượng, lý do (BR-C06)
+NV -> F : 1: chọn dòng, "Hủy"/"Đổi", số lượng, lý do
 activate F
 F -> C : 2: POST /api/order-lines/{lineId}/cancel-requests\n{quantity, reason, note?, version}
 activate C
@@ -31,12 +31,12 @@ group tx = prisma.$transaction
   activate OR
   OR --> S : OrderLine + order.session
   deactivate OR
-  note right of OR : NOT_SENT → 400 "Sửa/xóa trên order nháp" (A1, BR-B04)\nphiên ∉ {SERVING, AWAITING_PAYMENT} → 409\nversion khác → 409 LINE_CHANGED
+  note right of OR : NOT_SENT → 400 "Sửa/xóa trên order nháp" (A1)\nphiên ∉ {SERVING, AWAITING_PAYMENT} → 409\nversion khác → 409 LINE_CHANGED
   S -> BG : 5: lockedLineIds([lineId], tx)
   activate BG
   BG --> S : number[]
   deactivate BG
-  note right of BG : dòng thuộc hóa đơn đã có giao dịch thành công\n→ 409 LINE_BILLED, dùng giảm giá (BR-E08)\npayment cài: InvoiceBilledLineGuard
+  note right of BG : dòng thuộc hóa đơn đã có giao dịch thành công\n→ 409 LINE_BILLED, dùng giảm giá\npayment cài: InvoiceBilledLineGuard
   S -> RR : 5': countOpenForLine(lineId, tx)
   activate RR
   note right of RR : dòng đang có yêu cầu PENDING/AWAITING_APPROVAL\n→ 409 CANCEL_PENDING (mỗi lần chỉ một lượt hủy)
@@ -45,7 +45,7 @@ group tx = prisma.$transaction
   activate LQ
   LQ --> S : {toStation, toSupervisor}
   deactivate LQ
-  note right of LQ : toStation = phần chưa làm (qtyOrdered − qtyCancelled − qtyPrepared);\ntoSupervisor = phần đã làm chưa phục vụ;\nvượt tổng → 400: món đã phục vụ không hủy (A4, BR-C04)
+  note right of LQ : toStation = phần chưa làm (qtyOrdered − qtyCancelled − qtyPrepared);\ntoSupervisor = phần đã làm chưa phục vụ;\nvượt tổng → 400: món đã phục vụ không hủy (A4)
   opt toStation > 0
     S -> RR : 7: create({quantity: toStation, status: PENDING, reason, requestedById}, tx)
     activate RR
@@ -68,7 +68,7 @@ activate G
 deactivate G
 S -> G : 12: emitToRoom("session:{id}", "cancel.updated", view);\nphần Chờ duyệt: notifyRole(QUAN_CA, "cancel.awaiting_approval", view)
 activate G
-note right of G : không tạo CancelRelay trong dispatch\n(phải sửa dispatch.module.ts của TV3):\nsession gọi RealtimeGateway trực tiếp sau commit
+note right of G : không tạo CancelRelay trong dispatch\n(phải sửa dispatch.module.ts):\nsession gọi RealtimeGateway trực tiếp sau commit
 S --> C : 13: CancelRequestView[]
 deactivate G
 deactivate S
@@ -87,13 +87,13 @@ B -> P : 17: nhập số còn dừng được; hoặc báo vừa làm xong
 activate P
 P -> C : 18: POST /api/cancel-requests/{id}/station-response {stoppableQty, finished}
 activate C
-note right of C : @Can(DispatchPolicy, 'operateStation'):\nroute đặt ở CancelRequestController,\nkhông sửa StationController của TV3
+note right of C : @Can(DispatchPolicy, 'operateStation'):\nroute đặt ở CancelRequestController,\nkhông sửa StationController
 C -> S : 19: respondAsStation(user, id, input, device)
 activate S
 group tx = prisma.$transaction
   S -> RR : 20: findById(id, tx)
   activate RR
-  note right of RR : món không thuộc trạm của tài khoản → 403 (BR-G01)
+  note right of RR : món không thuộc trạm của tài khoản → 403
   deactivate RR
   S -> OR : 21: findLineWithOrderForUpdate(orderLineId, tx)
   activate OR
@@ -110,7 +110,7 @@ group tx = prisma.$transaction
     S -> LR : 23: updateCounts(lineId, line.version, {qtyCancelled, status}, tx)
     activate LR
     deactivate LR
-    S -> SR : 24: bumpLineVersion(sessionId, tx) (BR-E05)
+    S -> SR : 24: bumpLineVersion(sessionId, tx)
     activate SR
   deactivate SR
   end
@@ -132,7 +132,7 @@ S -> G : 29: notifyUser(requestedById, "cancel.resolved", view); notifyQr(...)
 activate G
 G -> F : 30: kết quả
 activate F
-F --> NV : 31: hiện kết quả; đổi món thì gọi món mới (UC-B01)\nrồi liên kết với dòng cũ (BR-C05)
+F --> NV : 31: hiện kết quả; đổi món thì gọi món mới\nrồi liên kết với dòng cũ
 deactivate F
 
 deactivate G

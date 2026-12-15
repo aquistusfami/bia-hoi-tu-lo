@@ -29,7 +29,7 @@ F -> C : 13: // tiếp tục hủy
 activate C
 C -> R : 14: // chuyển Chờ quản ca duyệt
 activate R
-ref over F, C : UC-G04 Phê duyệt bằng PIN quản ca\n(điểm mở rộng "hủy món đã làm")
+ref over F, C : Phê duyệt bằng PIN quản ca\n(điểm mở rộng "hủy món đã làm")
 deactivate R
 alt quản ca duyệt
   C -> R : 15: // ghi người duyệt, chuyển Đã duyệt
@@ -38,7 +38,7 @@ alt quản ca duyệt
   C -> L : 16: // cộng số đã hủy (không tính tiền)
   activate L
   deactivate L
-  C -> A : 17: // ghi nhật ký, người duyệt riêng người đề nghị (BR-G04)
+  C -> A : 17: // ghi nhật ký, người duyệt riêng người đề nghị
   activate A
 deactivate A
 else quản ca không duyệt
