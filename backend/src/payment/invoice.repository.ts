@@ -72,7 +72,13 @@ export class InvoiceRepository {
 
   /** Lập hóa đơn Mở với dòng hóa đơn; basedOnLineVersion = lineVersion đang dùng (BR-E05). */
   create(
-    data: { code: string; sessionId: number; basedOnLineVersion: number; splitMode?: SplitMode },
+    data: {
+      code: string;
+      sessionId: number;
+      basedOnLineVersion: number;
+      splitMode?: SplitMode;
+      assignedAmount?: number | null; // UC-E03 A1, A2: số phải trả của hóa đơn chia đều / theo số tiền
+    },
     billed: BilledLine[],
     tx: DbTx,
   ): Promise<InvoiceWithLines> {
@@ -97,12 +103,15 @@ export class InvoiceRepository {
     lineVersion: number,
     tx: DbTx,
     splitMode?: SplitMode, // UC-E03: đổi kiểu tách khi tách, gộp lại; bỏ trống thì giữ nguyên
+    assignedAmount?: number | null,
   ): Promise<InvoiceWithLines> {
     await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
     return tx.invoice.update({
       where: { id },
       data: {
-        ...(splitMode ? { splitMode } : {}),
+        ...(splitMode
+          ? { splitMode, assignedAmount: assignedAmount ?? null }
+          : {}),
         basedOnLineVersion: lineVersion,
         version: { increment: 1 },
         lines: {
@@ -150,6 +159,40 @@ export class InvoiceRepository {
     await tx.invoice.update({
       where: { id },
       data: { status, ...(issuedAt ? { issuedAt } : {}) },
+    });
+  }
+
+  /** UC-E04, BR-E13: ghi hoặc bỏ giảm giá của hóa đơn Mở; tăng version để màn hình khác tải lại (BR-E12). */
+  setDiscount(
+    id: number,
+    data: { amount: number; reason: string | null; approvedById: number | null },
+    tx: DbTx,
+  ): Promise<InvoiceWithLines> {
+    return tx.invoice.update({
+      where: { id },
+      data: {
+        discountAmount: data.amount,
+        discountReason: data.reason,
+        discountApprovedById: data.approvedById,
+        version: { increment: 1 },
+      },
+      include: withLines,
+    });
+  }
+
+  /**
+   * Hóa đơn chia đều / theo số tiền giữ số tiền đã chốt khi phiên có dòng mới (BR-E07): chỉ dời mốc dòng món
+   * để hóa đơn không còn "cũ" (BR-E05), không lập lại dòng.
+   */
+  setBasedOnLineVersion(
+    id: number,
+    lineVersion: number,
+    tx: DbTx,
+  ): Promise<InvoiceWithLines> {
+    return tx.invoice.update({
+      where: { id },
+      data: { basedOnLineVersion: lineVersion, version: { increment: 1 } },
+      include: withLines,
     });
   }
 

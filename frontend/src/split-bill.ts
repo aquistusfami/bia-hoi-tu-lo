@@ -26,3 +26,25 @@ export async function mergeInvoices<T extends SplitInvoice>(sessionId: number, i
   })
   return r.invoices
 }
+
+/**
+ * UC-E03 A1 xem trước chia đều (BR-E07): mỗi hóa đơn làm tròn xuống 1.000đ, phần dư vào hóa đơn đầu.
+ * Backend tính lại và là nguồn đúng; đây chỉ để thu ngân thấy trước số tiền.
+ */
+export function equalSplit(total: number, count: number): number[] {
+  if (!Number.isInteger(count) || count < 2) throw new Error('Chia thành ít nhất 2 hóa đơn')
+  const each = Math.floor(total / count / 1000) * 1000
+  if (each <= 0) throw new Error(`Chia ${total.toLocaleString('vi-VN')}đ cho ${count} hóa đơn thì mỗi hóa đơn dưới 1.000đ; giảm số hóa đơn`)
+  const out = new Array<number>(count).fill(each)
+  out[0] += total - each * count
+  return out
+}
+
+/** UC-E03 A2 xem trước theo số tiền: hóa đơn cuối nhận phần còn lại (BR-E07). */
+export function amountSplit(total: number, amounts: number[]): number[] {
+  if (!amounts.length) throw new Error('Nhập số tiền của ít nhất một hóa đơn')
+  if (amounts.some((a) => !Number.isInteger(a) || a <= 0)) throw new Error('Mỗi hóa đơn phải có số tiền là số nguyên lớn hơn 0')
+  const sum = amounts.reduce((s, a) => s + a, 0)
+  if (sum >= total) throw new Error(`Các hóa đơn đã nhập ${sum.toLocaleString('vi-VN')}đ, phải nhỏ hơn tổng ${total.toLocaleString('vi-VN')}đ để hóa đơn cuối còn phần còn lại`)
+  return [...amounts, total - sum]
+}

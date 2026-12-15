@@ -104,6 +104,46 @@ export class SplitError extends Error {
 }
 
 /**
+ * UC-E03 A1: chia đều tổng số phải trả thành `parts` hóa đơn (BR-E07). Mỗi hóa đơn làm tròn XUỐNG 1.000đ,
+ * phần dư dồn vào hóa đơn đầu; tổng luôn bằng total.
+ */
+export function equalSplit(total: number, parts: number): number[] {
+  if (!Number.isInteger(parts) || parts < 2)
+    throw new SplitError('SPLIT_TOO_FEW', 'Chia thành ít nhất 2 hóa đơn');
+  if (!Number.isInteger(total) || total <= 0)
+    throw new BillingError('Không có tiền để chia (BR-E07)');
+  const each = Math.floor(total / parts / 1000) * 1000;
+  if (each <= 0)
+    throw new SplitError(
+      'INVALID_SPLIT_AMOUNT',
+      `Chia ${total}đ cho ${parts} hóa đơn thì mỗi hóa đơn dưới 1.000đ; giảm số hóa đơn`,
+    );
+  const out = new Array<number>(parts).fill(each);
+  out[0] += total - each * parts;
+  return out;
+}
+
+/**
+ * UC-E03 A2: số tiền thu ngân nhập cho n−1 hóa đơn, hóa đơn cuối nhận phần còn lại (BR-E07).
+ * Tổng đã nhập phải nhỏ hơn tổng tiền để phần còn lại > 0.
+ */
+export function byAmountSplit(total: number, amounts: number[]): number[] {
+  if (!amounts.length)
+    throw new SplitError('INVALID_SPLIT_AMOUNT', 'Nhập số tiền của ít nhất một hóa đơn');
+  if (amounts.length + 1 > 20)
+    throw new SplitError('SPLIT_TOO_FEW', 'Tách thành ít nhất 2 hóa đơn và nhiều nhất 20 hóa đơn');
+  if (amounts.some((a) => !Number.isInteger(a) || a <= 0))
+    throw new SplitError('INVALID_SPLIT_AMOUNT', 'Mỗi hóa đơn phải có số tiền là số nguyên lớn hơn 0');
+  const sum = amounts.reduce((s, a) => s + a, 0);
+  if (sum >= total)
+    throw new SplitError(
+      'INVALID_SPLIT_AMOUNT',
+      `Các hóa đơn đã nhập ${sum}đ, phải nhỏ hơn tổng ${total}đ để hóa đơn cuối còn phần còn lại`,
+    );
+  return [...amounts, total - sum];
+}
+
+/**
  * UC-E03 tách theo món (BR-E07, BR-H06). pool: phần tách được (dòng của hóa đơn Mở chưa có giao dịch và dòng mới
  * chưa thuộc hóa đơn nào), thứ tự gọi món. parts[k]: số lượng thu ngân gán cho hóa đơn thứ k (k ≥ 1 có thể rỗng).
  * Phần chưa gán vào hóa đơn đầu (bước 4). Trả dòng của từng hóa đơn; tổng thành tiền bằng tổng của pool.

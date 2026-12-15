@@ -31,9 +31,12 @@ interface Invoice extends Bill {
   splitMode: 'NONE' | 'BY_ITEM' | 'EQUAL' | 'BY_AMOUNT' // UC-E03
   version: number
   issuedAt: string | null
+  discountReason: string | null // UC-E04
   payments: Payment[]
 }
 interface PaymentResult { invoice: Invoice; change: number }
+// GET /discount-limit (P05): mức thu ngân được tự áp, vượt thì cần quản ca duyệt PIN (UC-E04 A1).
+interface DiscountLimit { maxPercent: number; maxAmount: number }
 interface Seller { name: string; address: string; taxCode: string }
 // GET /payments/:id/transfer-qr (BR-E11): tài khoản theo P20, demo = tài khoản thử.
 interface TransferQr { amount: number; content: string; bankBin: string; accountNo: string; accountName: string; demo: boolean; payload: string }
@@ -43,12 +46,14 @@ const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
 const methodName = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ' }
 const paymentStatus = { PENDING: 'chờ xác nhận', SUCCEEDED: 'đã nhận', FAILED: 'thất bại' }
 const invoiceStatus = { OPEN: 'Chưa trả', PARTIALLY_PAID: 'Trả một phần', PAID: 'Đã thanh toán', WRITTEN_OFF: 'Thất thu' }
+const splitLabel: Record<Invoice['splitMode'], string> = { NONE: '', BY_ITEM: ' (tách theo món)', EQUAL: ' (chia đều)', BY_AMOUNT: ' (theo số tiền)' }
 const lineStatus: Record<string, string> = { SENT: 'chờ làm', IN_PROGRESS: 'đang làm', READY: 'sẵn sàng, chưa mang ra' }
 const tableNames = (s: Session) => `Bàn ${s.tables.join(', ')}`
 
 // canCollect: thu ngân, quản ca. Phục vụ chỉ yêu cầu thanh toán và xem tạm tính (BR-G01, kiểm lại ở backend).
+// isSupervisor: quản ca tự duyệt giảm giá vượt P05, không cần PIN (UC-E04 A1).
 // initialSessionId: mở từ sơ đồ bàn khi thu ngân/quản ca chạm bàn đang có khách.
-export function PaymentPage({ canCollect, initialSessionId }: { canCollect: boolean; initialSessionId?: number }) {
+export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { canCollect: boolean; isSupervisor: boolean; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [selected, setSelected] = useState<Session | null>(null)
   const [error, setError] = useState('')
@@ -76,7 +81,7 @@ export function PaymentPage({ canCollect, initialSessionId }: { canCollect: bool
   useRealtimeEvent('session.awaiting_payment', load)
   useRealtimeEvent('reconnected', load)
 
-  if (selected) return <Checkout key={selected.id} session={selected} canCollect={canCollect} onBack={() => setSelected(null)} />
+  if (selected) return <Checkout key={selected.id} session={selected} canCollect={canCollect} isSupervisor={isSupervisor} onBack={() => setSelected(null)} />
 
   const time = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
   // Chờ thanh toán lên đầu, rồi theo giờ vào.
@@ -111,7 +116,7 @@ export function PaymentPage({ canCollect, initialSessionId }: { canCollect: bool
   )
 }
 
-function Checkout({ session, canCollect, onBack }: { session: Session; canCollect: boolean; onBack: () => void }) {
+function Checkout({ session, canCollect, isSupervisor, onBack }: { session: Session; canCollect: boolean; isSupervisor: boolean; onBack: () => void }) {
   const [requested, setRequested] = useState(session.status === 'AWAITING_PAYMENT')
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
@@ -119,6 +124,7 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
   const [bill, setBill] = useState<PreBill | null>(null)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
   const [splitting, setSplitting] = useState(false) // UC-E03
+  const [limit, setLimit] = useState<DiscountLimit | null>(null) // P05
   const [seller, setSeller] = useState<Seller | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -137,6 +143,10 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
   }
 
   useEffect(() => { api<Seller>('/checkout/seller').then(setSeller).catch(() => {}) }, [])
+  // UC-E04 A1: biết mức giảm thu ngân tự áp để hiện ô duyệt PIN khi vượt P05.
+  useEffect(() => {
+    if (canCollect) api<DiscountLimit>('/discount-limit').then(setLimit).catch(() => {})
+  }, [canCollect])
 
   const run = useCallback(async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -247,7 +257,7 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
 
       {canCollect && canSplit.length > 0 && !splitting && (
         <div className="row">
-          <button className="secondary" disabled={busy} onClick={() => setSplitting(true)}>Tách hóa đơn theo món</button>
+          <button className="secondary" disabled={busy} onClick={() => setSplitting(true)}>Tách hóa đơn</button>
           {canSplit.length > 1 && <button className="secondary" disabled={busy} onClick={merge}>Gộp lại một hóa đơn</button>}
         </div>
       )}
@@ -261,7 +271,16 @@ function Checkout({ session, canCollect, onBack }: { session: Session; canCollec
       )}
 
       {!splitting && invoices?.map((inv) => (
-        <InvoicePanel key={inv.id} invoice={inv} session={session} seller={seller} onChange={replace} onReopen={openInvoices} />
+        <InvoicePanel
+          key={inv.id}
+          invoice={inv}
+          session={session}
+          seller={seller}
+          isSupervisor={isSupervisor}
+          limit={limit}
+          onChange={replace}
+          onReopen={openInvoices}
+        />
       ))}
       {invoices && invoices.length > 0 && invoices.every((i) => i.status === 'PAID') && (
         <div className="row">
@@ -336,11 +355,13 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
   )
 }
 
-// UC-E02 bước 3–9, A1, A3, A4, A6, A7 cho một hóa đơn.
-function InvoicePanel({ invoice, session, seller, onChange, onReopen }: {
+// UC-E02 bước 3–9, A1, A3, A4, A6, A7 cho một hóa đơn; UC-E04 giảm giá.
+function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange, onReopen }: {
   invoice: Invoice
   session: Session
   seller: Seller | null
+  isSupervisor: boolean
+  limit: DiscountLimit | null
   onChange: (i: Invoice) => void
   onReopen: () => Promise<void>
 }) {
@@ -350,12 +371,32 @@ function InvoicePanel({ invoice, session, seller, onChange, onReopen }: {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const requestKey = useRef<string | null>(null)
+  // UC-E04: giảm giá hóa đơn Mở (BR-E13).
+  const [discounting, setDiscounting] = useState(false)
+  const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
+  const [dvalue, setDvalue] = useState('')
+  const [dreason, setDreason] = useState('')
+  const [supervisors, setSupervisors] = useState<Supervisor[]>([])
 
   const pending = invoice.payments.filter((p) => p.status === 'PENDING')
   // Khoản chuyển đang chờ chưa tính vào số đã thu (A4); trừ ra để không thu hai lần cùng một khoản.
   const toCollect = Math.max(0, invoice.remaining - pending.reduce((s, p) => s + p.amount, 0))
   const value = amount === '' ? 0 : Number(amount)
   const short = value > 0 && value < toCollect
+
+  // A3, BR-E08: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới giảm giá được.
+  const canDiscount = invoice.status === 'OPEN' && invoice.payments.every((p) => p.status === 'FAILED')
+  const dnum = Number(dvalue)
+  const discountValue = Number.isFinite(dnum) && dnum > 0
+    ? dmode === 'PERCENT' ? Math.round((invoice.subtotal * dnum) / 100) : Math.round(dnum)
+    : 0
+  // P05: vừa ≤ maxPercent% vừa ≤ maxAmount thì thu ngân tự áp; vượt thì cần quản ca (A1).
+  const overLimit = limit !== null && discountValue > 0 &&
+    (discountValue * 100 > invoice.subtotal * limit.maxPercent || discountValue > limit.maxAmount)
+
+  useEffect(() => {
+    if (discounting) api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`))
+  }, [discounting])
 
   async function send(path: string, body?: object) {
     setBusy(true)
@@ -393,10 +434,91 @@ function InvoicePanel({ invoice, session, seller, onChange, onReopen }: {
     }
   }
 
+  // UC-E04: giảm giá / bỏ giảm giá trả về hóa đơn đã cập nhật; 409 thì tải lại như khi thu tiền.
+  async function changeInvoice(path: string, body: object) {
+    setBusy(true)
+    setError('')
+    try {
+      onChange(await api<Invoice>(path, { method: 'POST', body: JSON.stringify(body) }))
+      return true
+    } catch (err) {
+      const e = err as Error
+      setError(e.message)
+      if (e instanceof ApiError && e.status === 409) {
+        if (e.code === 'LINES_CHANGED') await onReopen()
+        else await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
+      }
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitDiscount(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const f = new FormData(form)
+    const pin = form.elements.namedItem('pin')
+    if (pin instanceof HTMLInputElement) pin.value = '' // PIN dùng một lần
+    const ok = await changeInvoice(`/invoices/${invoice.id}/discount`, {
+      invoiceVersion: invoice.version,
+      mode: dmode,
+      value: dnum,
+      reason: dreason,
+      ...(overLimit && !isSupervisor ? { supervisorId: Number(f.get('supervisorId')), pin: f.get('pin') } : {}),
+    })
+    if (ok) {
+      setDiscounting(false)
+      setDmode('PERCENT')
+      setDvalue('')
+      setDreason('')
+    }
+  }
+
   return (
     <div className="invoice">
-      <h3>Hóa đơn {invoice.code}: {invoiceStatus[invoice.status]}{invoice.splitMode === 'BY_ITEM' && ' (tách theo món)'}</h3>
+      <h3>Hóa đơn {invoice.code}: {invoiceStatus[invoice.status]}{splitLabel[invoice.splitMode]}</h3>
       <BillTable bill={invoice} />
+      {invoice.discountAmount > 0 && invoice.discountReason && <p className="muted">Lý do giảm giá: {invoice.discountReason}</p>}
+      {canDiscount && !discounting && (
+        <div className="row">
+          {invoice.discountAmount > 0
+            ? <button type="button" className="secondary" disabled={busy} onClick={() => void changeInvoice(`/invoices/${invoice.id}/discount/remove`, { invoiceVersion: invoice.version })}>Bỏ giảm giá</button>
+            : <button type="button" className="secondary" disabled={busy} onClick={() => setDiscounting(true)}>Giảm giá…</button>}
+        </div>
+      )}
+      {discounting && (
+        <form className="card-inner" onSubmit={submitDiscount}>
+          <h4>Giảm giá hóa đơn</h4>
+          <div className="row" role="group" aria-label="Kiểu giảm giá">
+            {(['PERCENT', 'AMOUNT'] as const).map((m) => (
+              <button type="button" key={m} aria-pressed={dmode === m} className={dmode === m ? '' : 'secondary'} disabled={busy} onClick={() => setDmode(m)}>
+                {m === 'PERCENT' ? 'Theo %' : 'Theo số tiền'}
+              </button>
+            ))}
+          </div>
+          <label>
+            {dmode === 'PERCENT' ? 'Mức giảm (%)' : 'Số tiền giảm (đồng)'}
+            <input
+              required type="number" inputMode="decimal" min={dmode === 'PERCENT' ? 0.01 : 1} step={dmode === 'PERCENT' ? 0.01 : 1}
+              value={dvalue} onChange={(e) => setDvalue(e.target.value)}
+            />
+          </label>
+          {discountValue > 0 && <p className="muted">Giảm {vnd(discountValue)}, khách trả {vnd(Math.max(0, invoice.subtotal - discountValue))}.</p>}
+          {discountValue > invoice.subtotal && <p className="error">Số giảm vượt số phải trả {vnd(invoice.subtotal)}.</p>}
+          <textarea required maxLength={500} aria-label="Lý do giảm giá" placeholder="Lý do giảm giá, ví dụ: khách quen, bù món ra chậm" value={dreason} onChange={(e) => setDreason(e.target.value)} />
+          {overLimit && !isSupervisor && (
+            <>
+              <p className="muted">Giảm giá vượt mức thu ngân được tự áp (P05: tối đa {limit?.maxPercent}% và {vnd(limit?.maxAmount ?? 0)}), cần quản ca duyệt bằng PIN.</p>
+              <SupervisorFields supervisors={supervisors} />
+            </>
+          )}
+          <div className="row">
+            <button disabled={busy || discountValue <= 0 || discountValue > invoice.subtotal}>{busy ? 'Đang ghi…' : 'Lưu giảm giá'}</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => { setDiscounting(false); setError('') }}>Thôi</button>
+          </div>
+        </form>
+      )}
       {invoice.payments.length > 0 && (
         <ul>
           {invoice.payments.map((p) => (

@@ -19,12 +19,15 @@ import type {
 import {
   BillingCalculator,
   type BilledLine,
+  type EffectiveRate,
   type SaleUnitInfo,
   type TaxLine,
 } from './billing-calculator.js';
 import {
   billedForInvoice,
+  byAmountSplit,
   coverage,
+  equalSplit,
   invoiceCode,
   type InvoiceLineQty,
   nextInvoiceSeq,
@@ -78,6 +81,7 @@ export interface InvoiceView {
   lines: LineView[];
   subtotal: number;
   discountAmount: number;
+  discountReason: string | null; // UC-E04, BR-E13
   amountDue: number;
   paid: number;
   remaining: number;
@@ -97,9 +101,12 @@ export interface InvoiceRef {
   version: number;
 }
 
-export interface SplitByItemInput {
+export interface SplitInput {
+  mode?: 'BY_ITEM' | 'EQUAL' | 'BY_AMOUNT'; // bỏ trống = tách theo món (kiểu cũ)
   invoices: InvoiceRef[];
-  parts: InvoiceLineQty[][]; // phần gán cho từng hóa đơn; phần chưa gán vào hóa đơn đầu
+  parts?: InvoiceLineQty[][]; // BY_ITEM: phần gán cho từng hóa đơn; phần chưa gán vào hóa đơn đầu
+  count?: number; // EQUAL: số hóa đơn chia đều
+  amounts?: number[]; // BY_AMOUNT: số tiền của n−1 hóa đơn đầu, hóa đơn cuối nhận phần còn lại
 }
 
 /** Phần tách được của phiên (UC-E03 tiền điều kiện, A3). */
@@ -135,6 +142,13 @@ export interface Priced {
 
 export const conflict = (code: string, message: string) =>
   new ConflictException({ code, message });
+
+/**
+ * Hóa đơn chia đều / theo số tiền (UC-E03 A1, A2): số phải trả chốt ở assignedAmount, dòng món chỉ giữ để
+ * phân bổ thuế theo tỷ lệ nhóm (BR-H06) và khóa dòng đã thu (BR-E08).
+ */
+export const isShare = (inv: { splitMode: SplitMode }): boolean =>
+  inv.splitMode === 'EQUAL' || inv.splitMode === 'BY_AMOUNT';
 
 export function paymentView(p: Payment): PaymentView {
   return {
@@ -201,44 +215,49 @@ export class InvoiceService {
       const opens = all.filter((i) => i.status === 'OPEN');
 
       if (opens.length) {
-        // BR-E05: hóa đơn Mở (chưa có giao dịch thành công) lập theo dòng món cũ thì lập lại. Hóa đơn đã tách
-        // (UC-E03) lập lại lần lượt theo id: hóa đơn đầu nhận phần mới chưa gán (BR-E07), hóa đơn sau giữ phần của mình.
+        // BR-E05: hóa đơn Mở (chưa có giao dịch thành công) lập theo dòng món cũ thì lập lại. Hóa đơn tách theo món
+        // lập lại lần lượt theo id: hóa đơn đầu nhận phần mới chưa gán (BR-E07), hóa đơn sau giữ phần của mình.
         for (const o of opens) {
           if (o.basedOnLineVersion === snap.lineVersion) continue;
+          if (isShare(o)) {
+            // Chia đều / theo số tiền: số tiền từng hóa đơn đã chốt nên chỉ dời mốc dòng món (BR-E07).
+            await this.invoices.setBasedOnLineVersion(o.id, snap.lineVersion, tx);
+            continue;
+          }
           const fresh = await this.invoices.findBySession(sessionId, tx);
           await this.rebuild(user, fresh.find((i) => i.id === o.id)!, fresh, snap, priced, tx, device);
         }
         if (opens.length > 1) await this.dropEmptySplits(user, sessionId, tx, device);
-      } else {
-        // Chưa có hóa đơn Mở: lập từ các dòng chưa thuộc hóa đơn nào. Hóa đơn Trả một phần giữ nguyên
-        // dòng món, phần gọi thêm vào hóa đơn mới (BR-B01, BR-E08, #67).
-        const free = uncoveredLines(priced.billed, snap.lines, coverage(all));
-        if (free.length) {
-          const inv = await this.invoices.create(
-            {
-              code: invoiceCode(sessionId, all.length + 1),
+      }
+      // Dòng chưa thuộc hóa đơn nào: hóa đơn Trả một phần giữ nguyên dòng món, phần gọi thêm vào hóa đơn mới
+      // (BR-B01, BR-E08, #67). Sau khi chia đều / theo số tiền, món gọi thêm cũng vào hóa đơn mới vì số đã chốt.
+      const current = await this.invoices.findBySession(sessionId, tx);
+      const free = uncoveredLines(priced.billed, snap.lines, coverage(current));
+      if (free.length) {
+        const inv = await this.invoices.create(
+          {
+            code: invoiceCode(sessionId, nextInvoiceSeq(current)),
+            sessionId,
+            basedOnLineVersion: snap.lineVersion,
+          },
+          free,
+          tx,
+        );
+        await this.audit.record(
+          {
+            action: 'INVOICE_OPENED',
+            actorId: user.id,
+            device,
+            target: `invoice:${inv.id}`,
+            after: {
+              code: inv.code,
               sessionId,
-              basedOnLineVersion: snap.lineVersion,
+              lineVersion: snap.lineVersion,
+              lines: inv.lines.map((l) => ({ ...l })),
             },
-            free,
-            tx,
-          );
-          await this.audit.record(
-            {
-              action: 'INVOICE_OPENED',
-              actorId: user.id,
-              device,
-              target: `invoice:${inv.id}`,
-              after: {
-                code: inv.code,
-                sessionId,
-                lineVersion: snap.lineVersion,
-                lines: inv.lines.map((l) => ({ ...l })),
-              },
-            },
-            tx,
-          );
-        }
+          },
+          tx,
+        );
       }
 
       return this.sessionInvoices(sessionId, snap, priced, tx);
@@ -246,26 +265,42 @@ export class InvoiceService {
   }
 
   /**
-   * UC-E03 luồng chính: tách theo món (BR-E07). Mỗi hóa đơn tính thuế riêng theo dòng nó chứa khi sang
-   * Đã thanh toán (BR-H06), thanh toán riêng theo UC-E02.
+   * UC-E03 luồng chính: tách theo món, chia đều hay theo số tiền (BR-E07). Hóa đơn tách thanh toán riêng
+   * (UC-E02); hóa đơn theo món tự tính thuế theo dòng nó chứa, hai kiểu còn lại theo tỷ lệ nhóm thuế của
+   * phần tách (BR-H06).
    */
-  async splitByItem(
+  async split(
     user: AuthUser,
     sessionId: number,
-    input: SplitByItemInput,
+    input: SplitInput,
     device?: string,
   ): Promise<SessionInvoices> {
     return this.prisma.$transaction(async (tx) => {
       await this.currentShift.require(user.id, tx); // BR-F01
       const ctx = await this.splittable(sessionId, input.invoices, tx);
+      const total = this.calc.subtotal(ctx.pool);
       let parts: BilledLine[][];
+      let mode: SplitMode;
+      let assigned: number[] | undefined;
       try {
-        parts = splitByItem(ctx.pool, ctx.snap.lines, input.parts);
+        if (!input.mode || input.mode === 'BY_ITEM') {
+          parts = splitByItem(ctx.pool, ctx.snap.lines, input.parts ?? []);
+          mode = 'BY_ITEM';
+        } else {
+          assigned =
+            input.mode === 'EQUAL'
+              ? equalSplit(total, input.count ?? 0)
+              : byAmountSplit(total, input.amounts ?? []);
+          // Mỗi hóa đơn giữ dòng của cả phần tách: dùng cho tỷ lệ nhóm thuế (BR-H06) và khóa dòng đã thu (BR-E08).
+          parts = assigned.map(() => ctx.pool);
+          mode = input.mode;
+        }
       } catch (e) {
-        if (e instanceof SplitError) throw new BadRequestException({ code: e.code, message: e.message });
+        if (e instanceof SplitError)
+          throw new BadRequestException({ code: e.code, message: e.message });
         throw e;
       }
-      await this.saveSplit(user, ctx, parts, 'BY_ITEM', 'INVOICE_SPLIT', tx, device);
+      await this.saveSplit(user, ctx, parts, mode, 'INVOICE_SPLIT', tx, device, assigned);
       return this.sessionInvoices(sessionId, ctx.snap, ctx.priced, tx);
     });
   }
@@ -312,6 +347,9 @@ export class InvoiceService {
     snap: BillingSnapshot,
     tx: DbTx,
   ): Promise<InvoiceWithLines> {
+    // Chia đều / theo số tiền: số tiền đã chốt, không lập lại dòng (BR-E07).
+    if (isShare(invoice))
+      return this.invoices.setBasedOnLineVersion(invoice.id, snap.lineVersion, tx);
     const all = await this.invoices.findBySession(invoice.sessionId, tx);
     return this.rebuild(user, invoice, all, snap, await this.price(snap), tx);
   }
@@ -337,7 +375,14 @@ export class InvoiceService {
         snap.lines,
         coverage(all.filter((i) => i.status === 'PAID')),
       );
-      const subtotal = this.calc.subtotal(lines);
+      const lineSubtotal = this.calc.subtotal(lines);
+      // Hóa đơn chia đều / theo số tiền chứa dòng của cả phần tách, nên khi một phần đã trả thì phần còn lại
+      // không nằm trong `lines`; cộng lại theo số đã chốt của từng hóa đơn (BR-E07).
+      const paidShare = all.some((i) => i.status === 'PAID' && isShare(i));
+      const shareGross = paidShare
+        ? unpaid.filter(isShare).reduce((s, i) => s + (i.assignedAmount ?? 0), 0)
+        : 0;
+      const subtotal = lineSubtotal + shareGross;
       const discount = Math.min(
         subtotal,
         unpaid.reduce((s, i) => s + i.discountAmount, 0),
@@ -345,12 +390,8 @@ export class InvoiceService {
       let paid = 0;
       for (const i of unpaid) paid += await this.payments.sumAllocated(i.id, tx);
       const at = this.clock.now();
-      const amountDue = this.calc.amountDue(lines, discount);
-      const rates = await this.taxRates.effectiveRates(
-        groupsOf(lines),
-        at,
-        tx,
-      );
+      const amountDue = Math.max(0, subtotal - discount);
+      const rates = await this.taxRates.effectiveRates(groupsOf(lines), at, tx);
       return {
         sessionId,
         sessionStatus: snap.status,
@@ -362,7 +403,13 @@ export class InvoiceService {
         amountDue,
         paid,
         remaining: Math.max(0, amountDue - paid),
-        taxLines: this.calc.taxByGroup(lines, discount, rates),
+        // shortcut: khi đã có hóa đơn chia đều / theo số tiền được trả, thuế tạm tính chỉ còn trên dòng chưa thuộc
+        // hóa đơn đã trả (thuế từng hóa đơn chốt lúc thanh toán, BR-H02); nâng cấp khi cần tạm tính đủ thuế cả phần tách.
+        taxLines: this.calc.taxByGroup(
+          lines,
+          Math.min(discount, lineSubtotal),
+          rates,
+        ),
       };
     });
   }
@@ -377,14 +424,38 @@ export class InvoiceService {
     };
   }
 
-  /** Dòng và số phải trả của một hóa đơn (BR-E06). */
+  /** Dòng và số phải trả của một hóa đơn (BR-E06). Chia đều / theo số tiền: số phải trả là số đã chốt. */
   amountDue(
     invoice: InvoiceWithLines,
     snap: BillingSnapshot,
     priced: Priced,
   ): { billed: BilledLine[]; amountDue: number } {
     const billed = billedForInvoice(invoice.lines, priced.billed, snap.lines);
+    if (isShare(invoice))
+      return {
+        billed,
+        amountDue: Math.max(
+          0,
+          (invoice.assignedAmount ?? 0) - invoice.discountAmount,
+        ),
+      };
     return { billed, amountDue: this.calc.amountDue(billed, invoice.discountAmount) };
+  }
+
+  /** Thuế một hóa đơn: theo món tính theo dòng, chia đều / theo số tiền phân bổ theo tỷ lệ nhóm (BR-H06). */
+  taxFor(
+    invoice: InvoiceWithLines,
+    billed: BilledLine[],
+    rates: EffectiveRate[],
+  ): TaxLine[] {
+    if (!isShare(invoice))
+      return this.calc.taxByGroup(billed, invoice.discountAmount, rates);
+    return this.calc.taxByAssigned(
+      billed,
+      invoice.assignedAmount ?? 0,
+      invoice.discountAmount,
+      rates,
+    );
   }
 
   async buildView(
@@ -400,12 +471,13 @@ export class InvoiceService {
       .reduce((s, p) => s + p.allocatedAmount, 0);
     const taxLines =
       inv.status === 'PAID' && inv.issuedAt
-        ? this.calc.taxByGroup(
+        ? this.taxFor(
+            inv,
             billed,
-            inv.discountAmount,
             await this.taxRates.effectiveRates(groupsOf(billed), inv.issuedAt, tx),
           )
         : null;
+    const share = isShare(inv);
     return {
       id: inv.id,
       code: inv.code,
@@ -416,9 +488,12 @@ export class InvoiceService {
       basedOnLineVersion: inv.basedOnLineVersion,
       stale: inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion,
       issuedAt: inv.issuedAt,
-      lines: this.lineViews(billed, snap, priced),
-      subtotal: this.calc.subtotal(billed),
+      // Chia đều / theo số tiền: dòng món của cả phần tách không hiển thị lại trên từng hóa đơn; số phải trả
+      // đã chốt nên hiện ở subtotal (BR-E07).
+      lines: share ? [] : this.lineViews(billed, snap, priced),
+      subtotal: share ? (inv.assignedAmount ?? 0) : this.calc.subtotal(billed),
       discountAmount: inv.discountAmount,
+      discountReason: inv.discountReason,
       amountDue,
       paid,
       remaining: Math.max(0, amountDue - paid),
@@ -520,6 +595,7 @@ export class InvoiceService {
     action: 'INVOICE_SPLIT' | 'INVOICE_MERGED',
     tx: DbTx,
     device?: string,
+    assigned?: number[], // UC-E03 A1, A2: số phải trả của từng hóa đơn chia đều / theo số tiền
   ): Promise<void> {
     const { sessionId, snap, open, withPayments } = ctx;
     const ranked = [...open].sort(
@@ -539,13 +615,21 @@ export class InvoiceService {
     for (const [k, lines] of parts.entries())
       saved.push(
         k < keep.length
-          ? await this.invoices.saveLines(keep[k].id, lines, snap.lineVersion, tx, mode)
+          ? await this.invoices.saveLines(
+              keep[k].id,
+              lines,
+              snap.lineVersion,
+              tx,
+              mode,
+              assigned?.[k] ?? null,
+            )
           : await this.invoices.create(
               {
                 code: invoiceCode(sessionId, seq++),
                 sessionId,
                 basedOnLineVersion: snap.lineVersion,
                 splitMode: mode,
+                assignedAmount: assigned?.[k] ?? null,
               },
               lines,
               tx,
@@ -554,6 +638,7 @@ export class InvoiceService {
     const brief = (i: InvoiceWithLines) => ({
       id: i.id,
       code: i.code,
+      assignedAmount: i.assignedAmount,
       lines: i.lines.map((l) => ({ ...l })),
     });
     await this.audit.record(

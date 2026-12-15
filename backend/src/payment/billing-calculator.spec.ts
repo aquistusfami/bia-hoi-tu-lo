@@ -197,6 +197,41 @@ describe('BillingCalculator', () => {
     });
   });
 
+  describe('thuế hóa đơn chia đều / theo số tiền (BR-E07, BR-H06)', () => {
+    it('V6 – chia đều 1.000.000 cho 3: hóa đơn 334.000 thuế theo tỷ lệ 6:4', () => {
+      const [food, beer] = calc.taxByAssigned(v1, 334_000, 0, before2027);
+      expect(food).toMatchObject({ taxableAmount: 200_400, taxAmount: 14_844 });
+      expect(beer).toMatchObject({ taxableAmount: 133_600, taxAmount: 12_145 });
+      expect(food.taxableAmount + beer.taxableAmount).toBe(334_000);
+    });
+
+    it('giảm giá trừ vào số phải trả đã chốt rồi mới phân bổ thuế (BR-H03)', () => {
+      const taxes = calc.taxByAssigned(v1, 334_000, 34_000, before2027);
+      expect(taxes.reduce((s, t) => s + t.taxableAmount, 0)).toBe(300_000);
+      expect(taxes.map((t) => t.taxableAmount)).toEqual([180_000, 120_000]);
+    });
+
+    it('lệch làm tròn dồn vào nhóm thành tiền lớn nhất, bằng nhau thì nhóm trước (BR-H05)', () => {
+      const three = [
+        { orderLineId: 1, quantity: 1, amount: 1, taxGroupId: FOOD },
+        { orderLineId: 2, quantity: 1, amount: 1, taxGroupId: BEER },
+        { orderLineId: 3, quantity: 1, amount: 1, taxGroupId: 3 },
+      ];
+      const rates = [
+        ...before2027,
+        { taxGroupId: 3, rate: '10.00' },
+      ];
+      const taxes = calc.taxByAssigned(three, 100, 0, rates);
+      expect(taxes.map((t) => t.taxableAmount)).toEqual([34, 33, 33]);
+    });
+
+    it('nhóm chưa có thuế suất hiệu lực thì báo lỗi', () => {
+      expect(() =>
+        calc.taxByAssigned(v1, 334_000, 0, [{ taxGroupId: FOOD, rate: 8 }]),
+      ).toThrow(BillingError);
+    });
+  });
+
   describe('phân bổ giao dịch và trạng thái hóa đơn (BR-E08, BR-E09)', () => {
     it('V7 – hỗn hợp: tiền mặt 400.000 rồi chuyển khoản 550.000', () => {
       const due = 950_000;
