@@ -42,7 +42,7 @@ package "payment (NestJS)" as payment {
     + markFailed(user, paymentId : number) : Promise<PaymentResult>
     + flagOverdueTransfers() : Promise<void>
     - finalizeIfPaid(invoice : Invoice, allocatedTotal : number, tx : DbTx) : Promise<void>
-    .. export cho module shift (UC-F02) ..
+    .. export cho module shift ..
     + getUnpaidInvoicesForSessions(sessionIds : number[], tx? : DbTx)
     + getPendingExcess(shiftId : number, tx? : DbTx)
     + getCollectedOnBehalf(shiftId : number, staffId : number, tx? : DbTx)
@@ -212,15 +212,15 @@ BillingCalculator ..> Allocation : <<create>>
 
 note bottom of BillingCalculator
   Hàm thuần (không đọc CSDL, không giờ hệ thống):
-  công thức mục 2 nhom-eh.md, unit test theo V1–V8 (NFR06).
+  có unit test riêng cho từng công thức.
 end note
 note bottom of SessionService
-  getForBilling, markPaid, getSaleUnits: hợp đồng dự kiến,
-  cần TV2/TV3 thêm.
+  getForBilling, markPaid, getSaleUnits:
+  do module phiên cung cấp.
 end note
 note bottom of CurrentShift
-  common/current-shift.ts (#64). ShiftModule (@Global) cung cấp
+  common/current-shift.ts. ShiftModule (@Global) cung cấp
   CurrentShiftProvider; payment inject thẳng, không import ShiftModule,
-  nên không có vòng payment ↔ shift. Chưa nhận ca: 403 (BR-F01).
+  nên không có vòng payment ↔ shift. Chưa nhận ca: 403.
 end note
 @enduml

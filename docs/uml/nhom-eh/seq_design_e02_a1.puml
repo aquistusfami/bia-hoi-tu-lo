@@ -41,7 +41,7 @@ group tx = prisma.$transaction
   note right of PR : đã SUCCEEDED → trả kết quả cũ (gửi lại);\nFAILED → 409
   PS -> SS : 16: getForBilling(sessionId, tx)
   SS --> PS : BillingSnapshot
-  opt lineVersion ≠ basedOnLineVersion (A7, BR-E05)
+  opt lineVersion ≠ basedOnLineVersion (A7)
     PS -> IS : 17: refresh(invoice, snapshot, tx)
     note right of IS : chỉ khi hóa đơn chưa có giao dịch thành công;\nnhư 6–9 luồng chính
   end
@@ -55,7 +55,7 @@ group tx = prisma.$transaction
   note right of PS : PAID: 27–34 luồng chính (chốt thuế, phiên);\nnhỏ hơn: setStatus(PARTIALLY_PAID) (A4)
   PS -> AU : 23: record({action: "TRANSFER_CONFIRMED", ...}, tx)
 end
-opt excess > 0 (BR-E09)
+opt excess > 0
   PS -> RT : 24: notifyRole(QUAN_CA, {type: "TRANSFER_EXCESS", paymentId, excess})
   RT --> QC : 25: cảnh báo tiền chuyển dư cần hoàn
 end
@@ -63,9 +63,9 @@ PS --> C : 26: PaymentResult
 C --> F : 27: 200 PaymentResult
 F --> TN : 28: hiện kết quả, in hóa đơn nếu đã thanh toán
 
-== Quá P08 vẫn Chờ xác nhận (A1.4) ==
+== Quá thời gian chờ, vẫn Chờ xác nhận (A1.4) ==
 PS -> PS : 29: flagOverdueTransfers() (@Interval mỗi phút)
-PS -> PR : 30: findPendingBefore(clock.now() − P08)
+PS -> PR : 30: findPendingBefore(clock.now() − thời gian chờ)
 PR --> PS : Payment[]
 loop mỗi giao dịch chưa báo
   PS -> RT : 31: notifyRole(QUAN_CA, {type: "TRANSFER_OVERDUE", paymentId})

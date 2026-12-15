@@ -11,7 +11,7 @@ skinparam SwimlaneBorderColor #8899AA
 start
 :Chọn phiên Chờ thanh toán, bấm "Thanh toán";
 |Hệ thống|
-:Lập hoặc mở hóa đơn (BR-E05: lập lại nếu dòng món đã đổi);
+:Lập hoặc mở hóa đơn (lập lại nếu dòng món đã đổi);
 :Hiện số phải trả, đã thu, còn phải trả;
 repeat
   |Thu ngân|
@@ -19,7 +19,7 @@ repeat
     |Quản ca|
     :Chọn tên, nhập PIN, ghi lý do;
     |Hệ thống|
-    :Hóa đơn chưa trả xong → Thất thu;\nphiên Đã đóng, bàn Chờ dọn; ghi nhật ký (BR-E16);
+    :Hóa đơn chưa trả xong → Thất thu;\nphiên Đã đóng, bàn Chờ dọn; ghi nhật ký;
     note right
       Còn chuyển khoản Chờ xác nhận
       thì từ chối (409 TRANSFER_PENDING)
@@ -31,26 +31,26 @@ repeat
   :Chọn phương thức, nhập số tiền;
   |Hệ thống|
   if (Phương thức?) then ([chuyển khoản, A1])
-    :Tạo giao dịch Chờ xác nhận,\nnội dung = mã hóa đơn (BR-E11);
+    :Tạo giao dịch Chờ xác nhận,\nnội dung = mã hóa đơn;
     |Thu ngân|
     :Kiểm tra tài khoản quán;
     if (Tiền đã về?) then ([tiền về])
       :Nhập số thực nhận;
       |Hệ thống|
-      :Tách phần phân bổ và phần dư Chờ hoàn (BR-E09);
+      :Tách phần phân bổ và phần dư Chờ hoàn;
     else ([không về])
       |Hệ thống|
       :Giao dịch Thất bại, không phân bổ,\nsố còn phải trả giữ nguyên;
     endif
   else ([tiền mặt])
-    :Kiểm phiên bản hóa đơn (A6, BR-E12);\nghi giao dịch Thành công, tính tiền thối,\ngắn ca người thu (BR-F06);
+    :Kiểm phiên bản hóa đơn (A6);\nghi giao dịch Thành công, tính tiền thối,\ngắn ca người thu;
   endif
 repeat while (Còn phải trả > 0?) is ([có] · Trả một phần, A4)
 -> [không];
-:Hóa đơn Đã thanh toán, chốt thuế suất theo giờ máy chủ (BR-H02);
+:Hóa đơn Đã thanh toán, chốt thuế suất theo giờ máy chủ;
 :In hóa đơn;
 if (Mọi hóa đơn của phiên đã thanh toán?) then ([có])
-  :Phiên Đã thanh toán, bàn vẫn Có khách (BR-E14);
+  :Phiên Đã thanh toán, bàn vẫn Có khách;
 else ([không])
   :Phiên vẫn Chờ thanh toán,\nthu ngân thu hóa đơn còn lại;
 endif

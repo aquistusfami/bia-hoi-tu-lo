@@ -22,23 +22,23 @@ C -> PS : record(user, invoiceId, input)
 activate PS
 PS -> SH : require(staffId, tx)
 activate SH
-SH --> PS : ca đang mở (BR-F01)
+SH --> PS : ca đang mở
 deactivate SH
-PS -> INV : claimVersion(version) (BR-E12)
+PS -> INV : claimVersion(version)
 activate INV
 INV --> PS : hóa đơn
 deactivate INV
 PS -> SB : getForBilling(sessionId, tx)
 activate SB
-SB --> PS : ảnh chụp phiên, lineVersion (BR-E05)
+SB --> PS : ảnh chụp phiên, lineVersion
 deactivate SB
-PS -> PAY ** : create(số tiền, tiền thừa) (BR-E09)
+PS -> PAY ** : create(số tiền, tiền thừa)
 alt hóa đơn đủ và mọi hóa đơn của phiên đã thu đủ
   PS -> SB : markPaid(sessionId, tx)
   activate SB
   SB --> PS
   deactivate SB
-  note right of SB : phiên sang Đã thanh toán,\nbàn vẫn Có khách (BR-E14)
+  note right of SB : phiên sang Đã thanh toán,\nbàn vẫn Có khách
 end
 PS -> AU : record(PAYMENT_RECORDED, tx)
 activate AU

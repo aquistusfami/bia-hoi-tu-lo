@@ -64,7 +64,7 @@ SHIFT ..> iPin
 
 note as N
   Mọi hệ thống con nghiệp vụ còn dùng **CurrentShift**
-  và **AuditLog** (BR-F01, BR-G05), không vẽ mũi tên.
+  và **AuditLog**, không vẽ mũi tên.
   Dùng chung (common): ClockService, ParamService,
   DomainEventBus, RealtimeGateway, PrismaService.
 end note
