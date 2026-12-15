@@ -324,7 +324,7 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
   return (
     <form className="card" onSubmit={submit}>
       <h3>Khách bỏ về: đóng phiên thất thu</h3>
-      <p>Số còn phải trả <strong>{vnd(amount)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN (BR-E16).</p>
+      <p>Số còn phải trả <strong>{vnd(amount)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <textarea name="reason" required maxLength={500} aria-label="Lý do, sự cố" placeholder="Mô tả sự cố, ví dụ: khách rời quán lúc 21:30, không liên lạc được" />
       <SupervisorFields supervisors={supervisors} />
