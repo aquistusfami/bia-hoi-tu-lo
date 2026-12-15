@@ -60,6 +60,22 @@ export class PaymentRepository {
     return r._sum.allocatedAmount ?? 0;
   }
 
+  /** BR-D05: tổng phần đã thu của mọi hóa đơn thuộc phiên (giao dịch thành công). */
+  async sumAllocatedBySession(sessionId: number, tx: DbTx): Promise<number> {
+    const r = await tx.payment.aggregate({
+      where: { status: 'SUCCEEDED', invoice: { sessionId } },
+      _sum: { allocatedAmount: true },
+    });
+    return r._sum.allocatedAmount ?? 0;
+  }
+
+  /** BR-D06: còn giao dịch chuyển khoản chờ xác nhận của các phiên. */
+  countPendingForSessions(sessionIds: number[], tx: DbTx): Promise<number> {
+    return tx.payment.count({
+      where: { status: 'PENDING', invoice: { sessionId: { in: sessionIds } } },
+    });
+  }
+
   create(data: NewPayment, tx: DbTx): Promise<Payment> {
     return tx.payment.create({ data: { ...data, excessAmount: 0 } });
   }

@@ -11,6 +11,7 @@ import { DispatchModule } from './dispatch/dispatch.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { ReservationModule } from './reservation/reservation.module.js';
 import { SessionModule } from './session/session.module.js';
+import { SessionMergeModule } from './session-merge/session-merge.module.js';
 import { ShiftModule } from './shift/shift.module.js';
 
 function jwtKey(): string {
@@ -36,6 +37,7 @@ function jwtKey(): string {
     CatalogModule,
     ReservationModule,
     SessionModule,
+    SessionMergeModule,
     DispatchModule,
     PaymentModule,
     ShiftModule,

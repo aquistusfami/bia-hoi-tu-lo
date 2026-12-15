@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent } from './realtime'
 
-// UC-A04 đón khách, mở phiên; UC-D01 chuyển bàn; UC-F04 kết thúc phiên; UC-F05 dọn bàn.
+// UC-A04 đón khách, mở phiên; UC-D01 chuyển bàn; UC-D02 ghép bàn, gộp phiên; UC-F04 kết thúc phiên; UC-F05 dọn bàn.
 // API: backend/src/catalog/table.controller.ts, backend/src/session/session-*.controller.ts.
 type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'NEEDS_CLEANING' | 'OUT_OF_SERVICE'
 interface Table { id: number; code: string; capacity: number; status: TableStatus }
@@ -11,8 +11,10 @@ interface MySession { id: number; status: string; tables: { id: number; code: st
 // /checkout/sessions (phục vụ, thu ngân, quản ca) cho số khách, giờ vào; /ready-lines (phục vụ) cho món chờ mang.
 interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[] }
 interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number }
+interface MergePreview { sessionId: number; status: string; orderCount: number; paidAmount: number }
 
 const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 
 const statusText: Record<TableStatus, string> = {
   AVAILABLE: 'Trống',
@@ -39,6 +41,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [guests, setGuests] = useState('')
   const [cleaning, setCleaning] = useState<{ id: number; code: string } | null>(null)
   const [moving, setMoving] = useState<{ sessionId: number; from: number; to: string; reason: keyof typeof reasons; note: string } | null>(null)
+  const [active, setActive] = useState<{ sessionId: number; code: string } | null>(null)
+  const [attaching, setAttaching] = useState<{ sessionId: number; code: string; tableIds: number[]; reason: keyof typeof reasons; note: string } | null>(null)
+  const [merging, setMerging] = useState<{ sessionId: number; code: string; otherTableId: number; otherSessionId: number; preview: MergePreview | null; confirmed: boolean } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -98,6 +103,38 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       setMoving(null)
   }
 
+  async function attach() {
+    if (!attaching) return
+    const { sessionId, tableIds, reason, note } = attaching
+    if (await run(`/sessions/${sessionId}/attach-tables`, { tableIds, reason, note: note || undefined })) setAttaching(null)
+  }
+
+  async function pickMergeTable(tableId: number) {
+    if (!merging) return
+    if (!tableId) {
+      setMerging({ ...merging, otherTableId: 0, otherSessionId: 0, preview: null, confirmed: false })
+      return
+    }
+    const table = areas.flatMap((a) => a.tables).find((t) => t.id === tableId)
+    const sid = mineOf(tableId)?.id ?? (table ? infoOf(table.code)?.id : undefined)
+    if (!sid) {
+      setError('Không tìm thấy phiên của bàn đã chọn')
+      return
+    }
+    setMerging({ ...merging, otherTableId: tableId, otherSessionId: sid, preview: null, confirmed: false })
+    try {
+      const preview = await api<MergePreview>(`/sessions/${sid}/merge-preview`)
+      setMerging((m) => (m && m.otherTableId === tableId ? { ...m, preview } : m))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function merge() {
+    if (!merging || !merging.otherSessionId) return
+    if (await run(`/sessions/${merging.sessionId}/merge`, { mergeSessionId: merging.otherSessionId, customersConfirmed: true })) setMerging(null)
+  }
+
   const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))
   const mineOf = (id: number) => sessions.find((s) => s.tables.some((t) => t.id === id))
   const readyAt = (code: string) => ready.filter((l) => l.tables.some((t) => t.code === code)).reduce((n, l) => n + l.qtyReadyToServe, 0)
@@ -105,6 +142,19 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE')
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  // Mỗi phiên chỉ hiện một bàn đại diện khi chọn phiên để gộp.
+  const mergeChoices = (() => {
+    if (!merging) return []
+    const seen = new Set<number>()
+    return areas.flatMap((a) => a.tables)
+      .filter((t) => t.status === 'OCCUPIED')
+      .map((t) => ({ table: t, sid: mineOf(t.id)?.id ?? infoOf(t.code)?.id }))
+      .filter((x): x is { table: Table; sid: number } => {
+        if (!x.sid || x.sid === merging.sessionId || seen.has(x.sid)) return false
+        seen.add(x.sid)
+        return true
+      })
+  })()
 
   return (
     <section>
@@ -134,7 +184,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
                   onClick={() => {
                     if (t.status === 'AVAILABLE') { setCleaning(null); toggle(t.id) }
                     else if (t.status === 'NEEDS_CLEANING') { setPicked([]); setCleaning({ id: t.id, code: t.code }) }
-                    else if (sid && onOpenSession) onOpenSession(sid)
+                    else if (sid) setActive({ sessionId: sid, code: t.code })
                   }}
                 >
                   <span className="code">{t.code}</span>
@@ -170,6 +220,38 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
           </label>
           <button disabled={busy || !guests} onClick={() => void open()}>Mở phiên</button>
           <button className="secondary" onClick={() => setPicked([])}>Bỏ chọn</button>
+        </div>
+      )}
+
+      {active && (
+        <div className="opener">
+          <span className="opener-title">Bàn {active.code}</span>
+          {onOpenSession && (
+            <button disabled={busy} onClick={() => { const id = active.sessionId; setActive(null); onOpenSession(id) }}>Mở phiên</button>
+          )}
+          <button
+            className="secondary"
+            disabled={busy || free.length === 0}
+            onClick={() => {
+              setAttaching({ sessionId: active.sessionId, code: active.code, tableIds: [], reason: 'PARTY_GREW', note: '' })
+              setMerging(null)
+              setActive(null)
+            }}
+          >
+            Ghép bàn
+          </button>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => {
+              setMerging({ sessionId: active.sessionId, code: active.code, otherTableId: 0, otherSessionId: 0, preview: null, confirmed: false })
+              setAttaching(null)
+              setActive(null)
+            }}
+          >
+            Gộp với phiên khác
+          </button>
+          <button className="secondary" onClick={() => setActive(null)}>Đóng</button>
         </div>
       )}
 
@@ -217,6 +299,76 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
           <div className="row">
             <button disabled={busy || !moving.to} onClick={() => void transfer()}>Chuyển</button>
             <button className="secondary" onClick={() => setMoving(null)}>Hủy</button>
+          </div>
+        </div>
+      )}
+
+      {attaching && (
+        <div className="transfer">
+          <h3>Ghép thêm bàn vào phiên bàn {attaching.code}</h3>
+          {free.length === 0 && <p>Không còn bàn trống để ghép.</p>}
+          {free.map((t) => (
+            <label key={t.id}>
+              <input
+                type="checkbox"
+                checked={attaching.tableIds.includes(t.id)}
+                onChange={() => setAttaching({
+                  ...attaching,
+                  tableIds: attaching.tableIds.includes(t.id) ? attaching.tableIds.filter((x) => x !== t.id) : [...attaching.tableIds, t.id],
+                })}
+              />
+              {t.code} ({t.capacity} chỗ)
+            </label>
+          ))}
+          <label>
+            Lý do
+            <select value={attaching.reason} onChange={(e) => setAttaching({ ...attaching, reason: e.target.value as keyof typeof reasons })}>
+              {Object.entries(reasons).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          {attaching.reason === 'OTHER' && (
+            <label>
+              Ghi chú
+              <input value={attaching.note} onChange={(e) => setAttaching({ ...attaching, note: e.target.value })} />
+            </label>
+          )}
+          <div className="row">
+            <button
+              disabled={busy || attaching.tableIds.length === 0 || (attaching.reason === 'OTHER' && !attaching.note.trim())}
+              onClick={() => void attach()}
+            >
+              Ghép bàn
+            </button>
+            <button className="secondary" onClick={() => setAttaching(null)}>Hủy</button>
+          </div>
+        </div>
+      )}
+
+      {merging && (
+        <div className="transfer">
+          <h3>Gộp phiên khác vào phiên bàn {merging.code}</h3>
+          <label>
+            Phiên sẽ gộp vào phiên này
+            <select value={merging.otherTableId || ''} onChange={(e) => void pickMergeTable(Number(e.target.value))}>
+              <option value="">Chọn bàn của phiên kia</option>
+              {mergeChoices.map(({ table }) => <option key={table.id} value={table.id}>{table.code} ({table.capacity} chỗ)</option>)}
+            </select>
+          </label>
+          {mergeChoices.length === 0 && <p>Không có phiên khác đang mở để gộp.</p>}
+          {merging.preview && (
+            <p>
+              Phiên bàn {areas.flatMap((a) => a.tables).find((t) => t.id === merging.otherTableId)?.code} có {merging.preview.orderCount} order,
+              đã trả {vnd(merging.preview.paidAmount)}. Toàn bộ order, hóa đơn và khoản đã trả sẽ chuyển sang phiên bàn {merging.code};
+              phiên kia đóng lại.
+            </p>
+          )}
+          <label>
+            <input type="checkbox" checked={merging.confirmed} onChange={(e) => setMerging({ ...merging, confirmed: e.target.checked })} />
+            Hai nhóm khách đã đồng ý gộp bàn
+          </label>
+          <div className="row">
+            <button disabled={busy || !merging.otherSessionId || !merging.confirmed} onClick={() => void merge()}>Gộp phiên</button>
+            <button className="secondary" onClick={() => setMerging(null)}>Hủy</button>
           </div>
         </div>
       )}

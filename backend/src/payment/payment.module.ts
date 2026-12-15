@@ -9,6 +9,7 @@ import { SessionService } from '../session/session.service.js';
 import { BilledLineModule } from './billed-line.module.js';
 import { BillingCalculator } from './billing-calculator.js';
 import { CheckoutService } from './checkout.service.js';
+import { InvoiceMergeService } from './invoice-merge.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
 import { OverdueTransferJob } from './overdue-transfer.job.js';
@@ -43,6 +44,7 @@ import { WriteOffService } from './write-off.service.js';
     TaxRateRepository,
     TaxRateService,
     InvoiceRepository,
+    InvoiceMergeService,
     PaymentRepository,
     InvoiceService,
     PaymentService,
@@ -54,6 +56,6 @@ import { WriteOffService } from './write-off.service.js';
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },
     { provide: ROLE_NOTIFIER, useClass: RealtimeRoleNotifier },
   ],
-  exports: [InvoiceService, PaymentService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02), sổ thu của ca (UC-F03)
+  exports: [InvoiceService, InvoiceMergeService, PaymentService], // shift đọc hóa đơn chưa trả khi bàn giao (UC-F02), sổ thu của ca (UC-F03)
 })
 export class PaymentModule { }

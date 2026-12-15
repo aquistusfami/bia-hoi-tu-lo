@@ -26,6 +26,8 @@ import { SessionLifecycleController } from './session-lifecycle.controller.js';
 import { SessionLifecyclePolicy } from './session-lifecycle.policy.js';
 import { SessionLifecycleRepository } from './session-lifecycle.repository.js';
 import { SessionLifecycleService } from './session-lifecycle.service.js';
+import { SessionGroupRepository } from './session-group.repository.js';
+import { SessionGroupService } from './session-group.service.js';
 import { SessionTransferController } from './session-transfer.controller.js';
 import { SessionTransferRepository } from './session-transfer.repository.js';
 import { SessionTransferService } from './session-transfer.service.js';
@@ -68,6 +70,8 @@ import { SessionService } from './session.service.js';
     SessionLifecyclePolicy,
     SessionLifecycleRepository,
     SessionLifecycleService,
+    SessionGroupRepository,
+    SessionGroupService,
     SessionTransferRepository,
     SessionTransferService,
     SessionPolicy,
@@ -86,6 +90,7 @@ import { SessionService } from './session.service.js';
     SessionService,
     SessionLifecycleService,
     SessionClosingService,
+    SessionGroupService,
     SessionTransferService,
   ],
 })
