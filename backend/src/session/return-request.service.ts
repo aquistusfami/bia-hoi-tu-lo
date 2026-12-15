@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { AuditService } from '../audit/audit.service.js';
+import { BilledLineGuard } from '../common/billed-line.guard.js';
 import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import {
@@ -69,6 +70,10 @@ export interface PendingReturnView {
 /** Phiên còn ghi đồ trả được: Đang phục vụ, Chờ thanh toán (UC-E01 tiền điều kiện). */
 const OPEN_SESSION: SessionStatus[] = ['SERVING', 'AWAITING_PAYMENT'];
 
+/** BR-G05: lý do ghi vào nhật ký. Trả đồ chỉ có một lý do theo BR-C08 (P07). */
+const RETURN_REASON = 'Khách trả chai/lon nguyên nắp chưa dùng (BR-C08, P07)';
+const WITHDRAW_REASON = 'Khách giữ lại đồ, rút yêu cầu trả (UC-E01 A5)';
+
 const conflict = (code: string, message: string) =>
   new ConflictException({ code, message });
 const badRequest = (code: string, message: string) =>
@@ -109,15 +114,20 @@ export class ReturnRequestService {
     private readonly gateway: RealtimeGateway,
     private readonly currentShift: CurrentShift,
     private readonly clock: ClockService,
+    private readonly billedLines: BilledLineGuard,
   ) {}
 
   /** GET /sessions/{id}/returnable-lines (bước 4). Không có dòng nào: A2, bỏ qua kiểm đồ. */
   async listReturnable(sessionId: number): Promise<ReturnableLineView[]> {
     if (!(await this.sessions.findById(sessionId)))
       throw new NotFoundException('Phiên phục vụ không tồn tại');
-    const lines = await this.returns.findServedLines(sessionId);
-    return lines
-      .filter((l) => isReturnable(l.saleUnit))
+    const served = await this.returns.findServedLines(sessionId);
+    // BR-E15: dòng đã thuộc hóa đơn đã thu tiền thì không trả được nữa, không hiện để chọn.
+    const billed = new Set(
+      await this.billedLines.lockedLineIds(served.map((l) => l.id)),
+    );
+    return served
+      .filter((l) => !billed.has(l.id) && isReturnable(l.saleUnit))
       .map((l) => {
         const pending = l.returnRequests[0] ?? null;
         return {
@@ -199,6 +209,7 @@ export class ReturnRequestService {
             'RETURN_NOT_ALLOWED',
             `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, P07)`,
           );
+        await this.assertNotBilled(line, tx); // BR-E15
         if (await this.returns.findPendingForLine(line.id, tx))
           throw conflict(
             'RETURN_PENDING',
@@ -241,6 +252,7 @@ export class ReturnRequestService {
               quantity: item.quantity,
               byBottle: returnsByBottle(unitOf(line)),
             },
+            reason: RETURN_REASON,
           },
           tx,
         ); // BR-G05
@@ -277,6 +289,7 @@ export class ReturnRequestService {
           device,
           target: `order_line:${line.id}`,
           before: { returnRequestId: id, quantity: request.quantity },
+          reason: WITHDRAW_REASON,
         },
         tx,
       );
@@ -311,6 +324,9 @@ export class ReturnRequestService {
       await this.currentShift.require(user.id, tx); // BR-F01
       const { line, request } = await this.lockRequest(id, tx);
       this.assertOpen(line);
+      // Yêu cầu ghi trước, hóa đơn có dòng này đã thu tiền trước khi quầy xác nhận: không đổi số tính tiền nữa.
+      if (input.confirmedQty > 0)
+        await this.assertNotBilled(line, tx, ' Ghi nhận 0 hoặc rút yêu cầu.'); // BR-E15
       if (input.confirmedQty > request.quantity)
         throw badRequest(
           'INVALID_RETURN_QUANTITY',
@@ -370,6 +386,7 @@ export class ReturnRequestService {
             quantity: request.quantity,
             confirmedQty: input.confirmedQty,
           },
+          reason: RETURN_REASON,
         },
         tx,
       );
@@ -404,6 +421,22 @@ export class ReturnRequestService {
         status: view.lineStatus,
       });
     return view;
+  }
+
+  /**
+   * BR-E15, BR-E08: dòng thuộc hóa đơn Trả một phần hoặc Đã thanh toán thì hóa đơn đó không đổi nữa,
+   * nên không ghi trả đồ (cùng cách miễn tiền, hủy món ở CancelRequestService).
+   */
+  private async assertNotBilled(
+    line: LockedLine,
+    tx: DbTx,
+    hint = '',
+  ): Promise<void> {
+    if ((await this.billedLines.lockedLineIds([line.id], tx)).includes(line.id))
+      throw conflict(
+        'LINE_BILLED',
+        `${lineName(line)} thuộc hóa đơn đã thu tiền, không nhận trả nữa (BR-E15).${hint}`,
+      );
   }
 
   private async lockLine(lineId: number, tx: DbTx): Promise<LockedLine> {

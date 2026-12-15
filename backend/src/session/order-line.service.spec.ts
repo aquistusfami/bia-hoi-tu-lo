@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { OrderLineService } from './order-line.service.js';
 
 describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
@@ -85,5 +85,90 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
       { status: 'READY', qtyPrepared: 8, readyAt: now },
       {},
     );
+  });
+
+  describe('findReadyLines: món chờ mang theo khu của ca (UC-B04, BR-F01, BR-F02, #126)', () => {
+    const waiter = {
+      id: 7,
+      username: 'pv',
+      fullName: 'PV',
+      role: 'PHUC_VU' as const,
+    };
+    const manager = {
+      id: 9,
+      username: 'qc',
+      fullName: 'QC',
+      role: 'QUAN_CA' as const,
+    };
+    const withShift = (shift: unknown) => {
+      const currentShift = {
+        findOpen: vi.fn(),
+        require: vi.fn(async () => {
+          if (!shift) throw new ForbiddenException('Bạn chưa nhận ca');
+          return shift;
+        }),
+      };
+      return new OrderLineService(
+        { $transaction: vi.fn() } as never,
+        orders as never,
+        {} as never,
+        { now: () => now } as never,
+        currentShift as never,
+      );
+    };
+
+    it('không truyền khu: lọc theo các khu của ca', async () => {
+      await withShift({
+        id: 1,
+        staffId: 7,
+        supervisorId: 9,
+        areaIds: [1, 3],
+      }).findReadyLines(waiter);
+      expect(orders.findReadyLines).toHaveBeenCalledWith([1, 3]);
+    });
+
+    it('khu thuộc ca: chỉ lọc khu đó', async () => {
+      await withShift({
+        id: 1,
+        staffId: 7,
+        supervisorId: 9,
+        areaIds: [1, 3],
+      }).findReadyLines(waiter, 3);
+      expect(orders.findReadyLines).toHaveBeenCalledWith([3]);
+    });
+
+    it('khu của người khác: 403, không đọc dòng món (BR-F02)', async () => {
+      await expect(
+        withShift({
+          id: 1,
+          staffId: 7,
+          supervisorId: 9,
+          areaIds: [1],
+        }).findReadyLines(waiter, 2),
+      ).rejects.toThrow(ForbiddenException);
+      expect(orders.findReadyLines).not.toHaveBeenCalled();
+    });
+
+    it('chưa nhận ca: 403 (BR-F01)', async () => {
+      await expect(withShift(null).findReadyLines(waiter)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(orders.findReadyLines).not.toHaveBeenCalled();
+    });
+
+    it('ca không nhận khu nào: giữ cách cũ, xem mọi khu', async () => {
+      await withShift({
+        id: 1,
+        staffId: 7,
+        supervisorId: 9,
+        areaIds: [],
+      }).findReadyLines(waiter);
+      expect(orders.findReadyLines).toHaveBeenCalledWith(undefined);
+    });
+
+    it('quản ca: không lọc theo ca', async () => {
+      await withShift(null).findReadyLines(manager, 2);
+      expect(orders.findReadyLines).toHaveBeenCalledWith([2]);
+    });
   });
 });

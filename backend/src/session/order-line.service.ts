@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
@@ -94,13 +94,15 @@ export class OrderLineService {
 
   // UC-B04 (NV12): danh sách dòng món sẵn sàng chờ mang ra theo khu vực phụ trách của nhân viên.
   async findReadyLines(user: AuthUser, areaId?: number) {
-    let areaIds: number[] | undefined;
-    if (areaId !== undefined) {
-      areaIds = [areaId];
-    } else if (user.role !== 'QUAN_CA') {
-      const shift = await this.currentShift.findOpen(user.id);
-      if (shift?.areaIds && shift.areaIds.length > 0) {
-        areaIds = shift.areaIds;
+    let areaIds: number[] | undefined = areaId !== undefined ? [areaId] : undefined;
+    if (user.role !== 'QUAN_CA') {
+      // BR-F01, BR-F02 (#126): phục vụ chỉ xem món chờ mang của khu được giao trong ca.
+      // Ca không nhận khu vực nào thì giữ cách cũ (xem mọi khu), cùng cách bàn giao ca (#125).
+      const shift = await this.currentShift.require(user.id);
+      if (shift.areaIds.length > 0) {
+        if (areaId !== undefined && !shift.areaIds.includes(areaId))
+          throw new ForbiddenException('Khu vực này không thuộc ca của bạn (BR-F02)');
+        areaIds ??= shift.areaIds;
       }
     }
 
