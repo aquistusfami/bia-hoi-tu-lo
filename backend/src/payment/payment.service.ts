@@ -120,6 +120,7 @@ export class PaymentService {
     device?: string,
   ): Promise<PaymentResult> {
     const out = await this.prisma.$transaction(async (tx) => {
+      await this.requireShift(user.id, tx); // BR-F01
       const p = await this.lockTransfer(paymentId, tx);
       if (p.status === 'SUCCEEDED') return { kind: 'replay' as const, payment: p }; // gửi lại: trả kết quả cũ
       if (p.status === 'FAILED')
@@ -185,6 +186,7 @@ export class PaymentService {
     device?: string,
   ): Promise<PaymentResult> {
     return this.prisma.$transaction(async (tx) => {
+      await this.requireShift(user.id, tx); // BR-F01
       const p = await this.lockTransfer(paymentId, tx);
       if (p.status === 'SUCCEEDED')
         throw conflict('PAYMENT_SUCCEEDED', 'Giao dịch đã thành công, không đánh dấu thất bại được');

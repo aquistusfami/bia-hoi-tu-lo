@@ -204,7 +204,7 @@ function setup() {
   const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never);
   const invoices = new InvoiceService(
     prisma as never, invoiceRepo as never, paymentRepo as never, calc, taxRates, audit as never, clock as never,
-    session, catalog, { hasPending: async () => db.pendingReturns },
+    session, catalog, { hasPending: async () => db.pendingReturns }, currentShift as never,
   );
   const makePayments = (shift: CurrentShift | undefined) =>
     new PaymentService(
@@ -513,6 +513,24 @@ describe('PaymentService.record – đồng thời và chống trùng (A6, A7, B
     await rejects(payments.record(cashier, 1, cash(0, 1_000_000)), ForbiddenException);
     expect(db.payments).toEqual([]);
     await rejects(makePayments(undefined).record(cashier, 1, cash(0, 1_000_000)), ServiceUnavailableException);
+  });
+
+  it('BR-F01: hết ca thì không lập, tách, gộp hóa đơn, không xác nhận hay đánh dấu thất bại chuyển khoản', async () => {
+    const { db, invoices, payments } = setup();
+    db.shiftOpen = false;
+    await rejects(invoices.openForSession(cashier, SESSION), ForbiddenException);
+    expect(db.invoices).toEqual([]);
+    db.shiftOpen = true;
+    const r = await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, transfer(r.invoices[0].version, 1_000_000));
+    db.shiftOpen = false;
+    const refs = r.invoices.map((i) => ({ id: i.id, version: i.version }));
+    await rejects(invoices.splitByItem(cashier, SESSION, { invoices: refs, parts: [[{ orderLineId: 1, quantity: 1 }]] } as never), ForbiddenException);
+    await rejects(invoices.mergeSplit(cashier, SESSION, refs), ForbiddenException);
+    await rejects(payments.confirmTransfer(cashier, 1, 1_000_000), ForbiddenException);
+    await rejects(payments.markFailed(cashier, 1), ForbiddenException);
+    expect(db.payments[0].status).toBe('PENDING');
+    expect(db.invoices[0].status).toBe('OPEN');
   });
 
   it('thẻ (A2): trùng mã tham chiếu POS thì 409; vượt còn phải trả thì 400', async () => {
