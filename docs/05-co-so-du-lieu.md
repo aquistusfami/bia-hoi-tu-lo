@@ -63,7 +63,7 @@ Hình vẽ bằng draw.io, không phải PlantUML như các biểu đồ khác, 
 | Đường đơn | Tham gia một phần: thực thể phía đó có thể không thuộc liên kết |
 | Đường đôi | Tham gia toàn phần: mỗi thực thể phía đó bắt buộc thuộc liên kết (vd. mỗi `OrderLine` thuộc một `Order`) |
 
-**Lược đồ quan hệ dạng hình** [`uml/luoc-do-quan-he.puml`](uml/luoc-do-quan-he.puml): 25 bảng với cột, `«PK»`, `«FK»`, `«UQ»`, `*` là NOT NULL; sinh từ migration nên luôn khớp CSDL. Khóa ngoại tới `account` ghi `«FK → account»` và không vẽ đường.
+**Lược đồ quan hệ dạng hình** [`uml/luoc-do-quan-he.puml`](uml/luoc-do-quan-he.puml): 26 bảng với cột, `«PK»`, `«FK»`, `«UQ»`, `*` là NOT NULL; sinh từ migration nên luôn khớp CSDL. Khóa ngoại tới `account` ghi `«FK → account»` và không vẽ đường.
 
 ## 3. Ánh xạ mô hình miền sang bảng
 

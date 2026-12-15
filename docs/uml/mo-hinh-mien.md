@@ -52,7 +52,7 @@ Module theo `kien-truc-goi.puml`. Tên lớp khớp bảng ánh xạ thuật ng�
 | Bàn | `Table` | Danh mục | Bàn vật lý, sức chứa, trạng thái hiện tại | BR-A10, BR-D09, BR-F10 |
 | Món | `MenuItem` | Danh mục | Món, nơi làm (bếp/quầy), cờ bia rượu, hết món, món ra nhanh (NV03), còn bán hay ngừng bán (UC-G03) | BR-B03, BR-B05, BR-H01 |
 | Đơn vị bán | `SaleUnit` | Danh mục | Cốc, ca, chai, két…; giá; giá hoàn mỗi chai cho két | BR-B02, BR-E04 |
-| Nhóm thuế | `TaxGroup` | Danh mục | Nhóm thuế của món | BR-H01 |
+| Nhóm thuế | `TaxGroup` | Danh mục | Nhóm thuế của món; cờ `forAlcohol` đánh dấu nhóm dành cho bia, rượu (món bia, rượu chỉ gán được nhóm này) | BR-H01 |
 | Lượt đặt bàn | `Reservation` | Đặt bàn | Lịch hẹn giữ một hoặc nhiều bàn; hạn giữ bàn khi gia hạn một lần (`extendedUntil`) | BR-A01–A07 |
 | Phiên phục vụ | `ServiceSession` | Phiên & order | Một lượt khách ngồi: nhiều bàn, nhiều order, nhiều hóa đơn; mã QR; lý do đóng phiên (`SessionCloseReason`: đã gộp, thất thu) và khoản thất thu (`writtenOffAmount`); phiên bản dòng món (`lineVersion`) để biết tạm tính, hóa đơn đã cũ | BR-A09–A11, BR-B12, BR-D05, BR-E05, BR-E14, BR-E16 |
 | Bàn của phiên | `SessionTable` | Phiên & order | Mỗi lần gắn/bỏ một bàn khỏi phiên; giữ lịch sử chuyển, ghép bàn | BR-D01, BR-D03, BR-D05, BR-D09 |

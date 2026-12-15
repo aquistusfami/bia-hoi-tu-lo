@@ -66,6 +66,7 @@ package "Danh mục (catalog)" as pkg_catalog {
     * id : SERIAL <<PK>>
     --
     * name : TEXT <<UQ>>
+    * for_alcohol : BOOL
   }
   entity "menu_item" as menu_item {
     * id : SERIAL <<PK>>
