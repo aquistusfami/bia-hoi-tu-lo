@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { SessionModule } from '../session/session.module.js';
@@ -17,7 +18,7 @@ import { ShiftService } from './shift.service.js';
 // Global chỉ để cung cấp CurrentShift (BR-F01): module khác inject CurrentShift từ common, không import ShiftModule.
 @Global()
 @Module({
-  imports: [AuditModule, AuthModule, SessionModule, PaymentModule],
+  imports: [AuditModule, AuthModule, CatalogModule, SessionModule, PaymentModule],
   controllers: [ShiftController, HandoverController],
   providers: [ShiftRepository, ShiftService, HandoverService, CashClosingService, ShiftPolicy, { provide: CurrentShift, useClass: CurrentShiftProvider }],
   exports: [CurrentShift],

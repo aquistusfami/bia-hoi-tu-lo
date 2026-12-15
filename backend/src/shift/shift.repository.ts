@@ -44,48 +44,34 @@ export class ShiftRepository {
     });
   }
 
-  // shortcut: đọc tên khu vực (catalog) và tên nhân viên (auth) qua quan hệ, chỉ đọc; chuyển sang CatalogService khi module catalog có.
-  async listAreas(areaIds?: number[], db: DbTx = this.prisma): Promise<AreaState[]> {
-    const areas = await db.area.findMany({
-      where: areaIds ? { id: { in: areaIds } } : undefined,
-      orderBy: { id: 'asc' },
+  // Ca đang giữ từng khu vực, đọc từ shift_area của module này. Tên khu vực lấy qua TableService (catalog).
+  // shortcut: tên nhân viên đọc qua quan hệ với account (auth), chỉ đọc; chuyển sang AccountService nếu cần tách hẳn.
+  async holdersByArea(areaIds?: number[], db: DbTx = this.prisma): Promise<Map<number, AreaHolder>> {
+    const rows = await db.shiftArea.findMany({
+      where: { ...(areaIds ? { areaId: { in: areaIds } } : {}), shift: holdingShift },
+      orderBy: { shiftId: 'asc' },
       select: {
-        id: true,
-        name: true,
-        shifts: {
-          where: { shift: holdingShift },
+        areaId: true,
+        shift: {
           select: {
-            shift: {
-              select: {
-                status: true,
-                staff: { select: { fullName: true } },
-                handoverFrom: { select: { id: true, intendedReceiverId: true } },
-              },
-            },
+            status: true,
+            staff: { select: { fullName: true } },
+            handoverFrom: { select: { id: true, intendedReceiverId: true } },
           },
         },
       },
     });
-    return areas.map(({ id, name, shifts: [held] }) => ({
-      id,
-      name,
-      holder: held
-        ? {
-            status: held.shift.status as AreaHolder['status'],
-            staffName: held.shift.staff.fullName,
-            handoverId: held.shift.handoverFrom?.id ?? null,
-            intendedReceiverId: held.shift.handoverFrom?.intendedReceiverId ?? null,
-          }
-        : null,
-    }));
-  }
-
-  // Khóa các khu vực theo id tăng dần để hai người không nhận cùng khu vực một lúc. Trả số khu vực tồn tại.
-  async lockAreas(areaIds: number[], tx: DbTx): Promise<number> {
-    if (!areaIds.length) return 0;
-    const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM area WHERE id IN (${Prisma.join(areaIds)}) ORDER BY id FOR UPDATE`;
-    return rows.length;
+    const holders = new Map<number, AreaHolder>();
+    for (const { areaId, shift } of rows) {
+      if (holders.has(areaId)) continue;
+      holders.set(areaId, {
+        status: shift.status as AreaHolder['status'],
+        staffName: shift.staff.fullName,
+        handoverId: shift.handoverFrom?.id ?? null,
+        intendedReceiverId: shift.handoverFrom?.intendedReceiverId ?? null,
+      });
+    }
+    return holders;
   }
 
   create(data: { staffId: number; supervisorId: number; startedAt: Date; areaIds: number[] }, tx: DbTx) {
