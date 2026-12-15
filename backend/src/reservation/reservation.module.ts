@@ -1,6 +1,16 @@
 import { Module } from '@nestjs/common';
+import { ReservationController } from './reservation.controller.js';
+import { ReservationRepository } from './reservation.repository.js';
+import { ReservationService } from './reservation.service.js';
+import { ReservationPolicy } from './reservation.policy.js';
 
-// Đặt bàn: lượt đặt, bàn giữ (UC-A01–A03). TV2.
-// Phụ thuộc giữa module theo docs/uml/kien-truc-goi.puml; gọi module khác qua service được export.
-@Module({})
+@Module({
+  controllers: [ReservationController],
+  providers: [
+    ReservationRepository,
+    ReservationService,
+    ReservationPolicy,
+  ],
+  exports: [ReservationService],
+})
 export class ReservationModule {}
