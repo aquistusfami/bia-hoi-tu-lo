@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import type { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import type { TableService } from '../catalog/table.service.js';
+import type { BilledLineGuard } from '../common/billed-line.guard.js';
 import type { ClockService } from '../common/clock.service.js';
 import type { CurrentShift } from '../common/current-shift.js';
 import type { PrismaService } from '../common/prisma.service.js';
@@ -27,6 +28,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const clock = { now: () => now };
   const shift = { require: vi.fn().mockResolvedValue({ id: 1, staffId: 7, supervisorId: 1 }) };
+  const billed = { hasPaymentActivity: vi.fn().mockResolvedValue(false) };
   const service = new SessionClosingService(
     prisma as unknown as PrismaService,
     sessions as unknown as SessionClosingRepository,
@@ -34,8 +36,9 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
     audit as unknown as AuditService,
     clock as unknown as ClockService,
     shift as unknown as CurrentShift,
+    billed as unknown as BilledLineGuard,
   );
-  return { service, sessions, tables, audit, shift };
+  return { service, sessions, tables, audit, shift, billed };
 }
 
 describe('SessionClosingService.close (UC-F04)', () => {
@@ -77,6 +80,16 @@ describe('SessionClosingService.close (UC-F04)', () => {
     await expect(service.close(5, true, user)).resolves.toEqual({ sessionId: 5, tableIds: [1, 2] });
     expect(sessions.close).toHaveBeenCalledWith(5, now, tx);
     expect(tables.release).toHaveBeenCalledWith([1, 2], tx);
+  });
+
+  it('khách trả hết món nhưng chuyển khoản còn Chờ xác nhận: không đóng (BR-E11, BR-E16)', async () => {
+    const { service, sessions, tables, billed } = setup({ id: 5, status: 'AWAITING_PAYMENT' });
+    sessions.hasChargeableLines.mockResolvedValue(false);
+    billed.hasPaymentActivity.mockResolvedValue(true);
+    await expect(service.close(5, true, user)).rejects.toThrow(ConflictException);
+    expect(billed.hasPaymentActivity).toHaveBeenCalledWith(5, tx);
+    expect(sessions.close).not.toHaveBeenCalled();
+    expect(tables.release).not.toHaveBeenCalled();
   });
 
   it('chưa nhận ca: từ chối, không khóa phiên (BR-F01)', async () => {

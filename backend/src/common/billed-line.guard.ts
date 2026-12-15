@@ -7,6 +7,8 @@ import type { DbTx } from './prisma.service.js';
 export abstract class BilledLineGuard {
   // Trong orderLineIds, trả các dòng đã thuộc hóa đơn Trả một phần hoặc Đã thanh toán. Truyền tx để đọc trong giao dịch đang mở.
   abstract lockedLineIds(orderLineIds: number[], tx?: DbTx): Promise<number[]>;
+  // BR-E11, BR-E16: phiên có hóa đơn đã nhận tiền hoặc còn chuyển khoản Chờ xác nhận.
+  abstract hasPaymentActivity(sessionId: number, tx?: DbTx): Promise<boolean>;
 }
 
 // Bản không khóa dòng nào, dùng trong unit test. Bản thật: payment/invoice-billed-line.guard.ts,
@@ -15,5 +17,8 @@ export abstract class BilledLineGuard {
 export class NoBilledLineGuard extends BilledLineGuard {
   lockedLineIds(_orderLineIds: number[], _tx?: DbTx): Promise<number[]> {
     return Promise.resolve([]);
+  }
+  hasPaymentActivity(_sessionId: number, _tx?: DbTx): Promise<boolean> {
+    return Promise.resolve(false);
   }
 }

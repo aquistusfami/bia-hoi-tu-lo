@@ -14,4 +14,8 @@ export class InvoiceBilledLineGuard extends BilledLineGuard {
   lockedLineIds(orderLineIds: number[], tx?: DbTx): Promise<number[]> {
     return this.invoices.findBilledLineIds(orderLineIds, tx);
   }
+
+  hasPaymentActivity(sessionId: number, tx?: DbTx): Promise<boolean> {
+    return this.invoices.hasPaymentActivity(sessionId, tx);
+  }
 }

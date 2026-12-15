@@ -20,6 +20,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
     {} as never,
     { now: () => now } as never,
     {} as never,
+    {} as never,
   );
   return { service, sessions, tables };
 }
