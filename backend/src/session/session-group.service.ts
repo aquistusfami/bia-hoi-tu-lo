@@ -7,6 +7,7 @@ import { CurrentShift } from '../common/current-shift.js';
 import { DomainEventBus } from '../common/domain-event.bus.js';
 import { isUniqueViolation, type DbTx, PrismaService } from '../common/prisma.service.js';
 import type { SessionStatus } from '../generated/prisma/client.js';
+import { ReservationService } from '../reservation/reservation.service.js';
 import { SessionGroupRepository } from './session-group.repository.js';
 import { TRANSFER_REASON_LABELS, type TransferReason } from './session-transfer.service.js';
 
@@ -43,6 +44,7 @@ export class SessionGroupService {
     private readonly clock: ClockService,
     private readonly events: DomainEventBus,
     private readonly currentShift: CurrentShift,
+    private readonly reservations: ReservationService,
   ) {}
 
   async attachTables(
@@ -54,8 +56,6 @@ export class SessionGroupService {
     if (input.reason === 'OTHER' && !input.note?.trim()) {
       throw new BadRequestException('Chọn "khác" thì phải nhập ghi chú');
     }
-    // shortcut: chưa có bảng giữ bàn của lượt đặt (BR-A04, module reservation mới là khung) nên chỉ kiểm bàn Trống;
-    // khi có giữ bàn thì chặn thêm ở đây trước khi occupy.
     const tableIds = [...new Set(input.tableIds)].sort((a, b) => a - b);
     const changedAt = this.clock.now(); // BR-G10: giờ máy chủ
     const label = TRANSFER_REASON_LABELS[input.reason];
@@ -69,6 +69,7 @@ export class SessionGroupService {
         // BR-D03: phiên Đã thanh toán nhưng khách chưa rời vẫn ghép thêm bàn được.
         if (session.status === 'CLOSED') throw new ConflictException('Phiên đã đóng, không ghép thêm bàn được');
         const codes = await this.tables.occupy(tableIds, tx); // BR-D03: bàn thêm phải Trống
+        await this.reservations.assertNotHeld(tableIds, tx); // BR-A04: kiểm sau khi khóa bàn
         await this.groups.attach(sessionId, tableIds, changedAt, tx);
         await this.audit.record(
           {

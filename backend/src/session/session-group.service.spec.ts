@@ -7,6 +7,7 @@ import type { CurrentShift } from '../common/current-shift.js';
 import type { DomainEventBus } from '../common/domain-event.bus.js';
 import type { PrismaService } from '../common/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { ReservationService } from '../reservation/reservation.service.js';
 import type { SessionGroupRepository } from './session-group.repository.js';
 import { SessionGroupService } from './session-group.service.js';
 
@@ -30,6 +31,7 @@ function setup(sessionStatus: string | null = 'SERVING') {
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const events = { publish: vi.fn() };
   const shift = { require: vi.fn().mockResolvedValue({ id: 1, staffId: 7, supervisorId: 1 }) };
+  const reservations = { assertNotHeld: vi.fn().mockResolvedValue(undefined) };
   const service = new SessionGroupService(
     prisma as unknown as PrismaService,
     groups as unknown as SessionGroupRepository,
@@ -38,8 +40,9 @@ function setup(sessionStatus: string | null = 'SERVING') {
     { now: () => now } as unknown as ClockService,
     events as unknown as DomainEventBus,
     shift as unknown as CurrentShift,
+    reservations as unknown as ReservationService,
   );
-  return { service, prisma, groups, tables, audit, events, shift };
+  return { service, prisma, groups, tables, audit, events, shift, reservations };
 }
 
 describe('SessionGroupService.attachTables (UC-D02, BR-D03)', () => {
@@ -80,6 +83,14 @@ describe('SessionGroupService.attachTables (UC-D02, BR-D03)', () => {
     tables.occupy.mockRejectedValue(new ConflictException('Bàn A03 đang Có khách'));
 
     await expect(service.attachTables(5, input, user)).rejects.toThrow(ConflictException);
+    expect(groups.attach).not.toHaveBeenCalled();
+    expect(events.publish).not.toHaveBeenCalled();
+  });
+
+  it('bàn thêm đang giữ cho khách đặt: từ chối, không gắn (BR-A04)', async () => {
+    const { service, groups, events, reservations } = setup();
+    reservations.assertNotHeld.mockRejectedValue(new ConflictException('Đã có khách đặt bàn A03 lúc 19:00'));
+    await expect(service.attachTables(5, input, user)).rejects.toThrow('Đã có khách đặt');
     expect(groups.attach).not.toHaveBeenCalled();
     expect(events.publish).not.toHaveBeenCalled();
   });

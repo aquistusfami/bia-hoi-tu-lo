@@ -67,6 +67,7 @@ function mockFloor(extra: (path: string, init?: RequestInit) => Promise<unknown>
     if (path === '/sessions/open') return sessions
     if (path === '/checkout/sessions') return busy
     if (path === '/ready-lines') return []
+    if (path === '/reservations/held-tables') return []
     const result = extra(path, init)
     if (result) return result
     throw new Error(`Unexpected API call: ${path}`)
