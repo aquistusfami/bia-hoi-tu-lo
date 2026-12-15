@@ -4,6 +4,7 @@ import type { TableService } from '../catalog/table.service.js';
 import type { CurrentShift } from '../common/current-shift.js';
 import type { PrismaService } from '../common/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { ReservationService } from '../reservation/reservation.service.js';
 import type { SessionLifecycleRepository } from './session-lifecycle.repository.js';
 import { SessionLifecycleService } from './session-lifecycle.service.js';
 
@@ -17,13 +18,19 @@ function setup() {
     create: vi.fn().mockResolvedValue({ id: 1, guestCount: 4, status: 'SERVING', openedAt: new Date(), qrToken: 'x', tableIds: [1, 2] }),
   };
   const shift = { require: vi.fn().mockResolvedValue({ id: 1, staffId: 7, supervisorId: 1 }) };
+  const reservations = {
+    assertNotHeld: vi.fn().mockResolvedValue(undefined),
+    lockBookedForCheckIn: vi.fn().mockResolvedValue({ id: 3, guestCount: 5, tableIds: [1, 2] }),
+    markCheckedIn: vi.fn().mockResolvedValue(undefined),
+  };
   const service = new SessionLifecycleService(
     prisma as unknown as PrismaService,
     sessions as unknown as SessionLifecycleRepository,
     tables as unknown as TableService,
     shift as unknown as CurrentShift,
+    reservations as unknown as ReservationService,
   );
-  return { service, tables, sessions, shift };
+  return { service, tables, sessions, shift, reservations };
 }
 
 describe('SessionLifecycleService.open (UC-A04)', () => {
@@ -76,5 +83,43 @@ describe('SessionLifecycleService.open (UC-A04)', () => {
       }),
     );
     await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).rejects.toThrow(ConflictException);
+  });
+
+  it('bàn đang giữ cho lượt đặt: từ chối, không chiếm bàn (BR-A04)', async () => {
+    const { service, tables, reservations } = setup();
+    reservations.assertNotHeld.mockRejectedValue(new ConflictException('Đã có khách đặt bàn A01 lúc 19:00'));
+    await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).rejects.toThrow('Đã có khách đặt');
+    expect(tables.occupy).not.toHaveBeenCalled();
+  });
+
+  it('kiểm bàn bị giữ trước khi chiếm bàn (BR-A04)', async () => {
+    const { service, tables, reservations } = setup();
+    await service.open({ guestCount: 2, tableIds: [1] }, user);
+    expect(reservations.assertNotHeld).toHaveBeenCalledWith([1], tx);
+    expect(reservations.assertNotHeld.mock.invocationCallOrder[0]).toBeLessThan(tables.occupy.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('SessionLifecycleService.openFromReservation (UC-A04, BR-A08, BR-A09)', () => {
+  it('nhận đủ bàn giữ, gắn lượt đặt với phiên và chuyển lượt sang Đã nhận khách', async () => {
+    const { service, tables, sessions, reservations } = setup();
+    await service.openFromReservation(3, user, 'tablet-01');
+    expect(reservations.lockBookedForCheckIn).toHaveBeenCalledWith(3, tx);
+    expect(tables.occupy).toHaveBeenCalledWith([1, 2], tx);
+    expect(sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({ guestCount: 5, assignedStaffId: 7, reservationId: 3 }),
+      [1, 2],
+      tx,
+    );
+    expect(reservations.markCheckedIn).toHaveBeenCalledWith(3, 1, user, 'tablet-01', tx);
+    expect(tables.occupy.mock.invocationCallOrder[0]).toBeLessThan(reservations.markCheckedIn.mock.invocationCallOrder[0]);
+  });
+
+  it('bàn giữ đang có khách: báo rõ, không tạo phiên và không đổi lượt đặt', async () => {
+    const { service, tables, sessions, reservations } = setup();
+    tables.occupy.mockRejectedValue(new ConflictException('Bàn S01 đang Có khách'));
+    await expect(service.openFromReservation(3, user)).rejects.toThrow('Không nhận khách đặt được');
+    expect(sessions.create).not.toHaveBeenCalled();
+    expect(reservations.markCheckedIn).not.toHaveBeenCalled();
   });
 });

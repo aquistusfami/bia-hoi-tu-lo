@@ -18,6 +18,7 @@ export interface FloorPlanArea {
 export interface LockedTable {
   id: number;
   code: string;
+  capacity: number;
   status: TableStatus;
 }
 
@@ -44,7 +45,7 @@ export class TableRepository {
   /** Khóa hàng các bàn (FOR UPDATE) theo thứ tự id để hai giao dịch không khóa chéo nhau (BR-D09). */
   lockByIds(ids: number[], tx: DbTx): Promise<LockedTable[]> {
     return tx.$queryRaw<LockedTable[]>`
-      SELECT id, code, status::text AS status
+      SELECT id, code, capacity, status::text AS status
       FROM dining_table
       WHERE id IN (${Prisma.join(ids)})
       ORDER BY id

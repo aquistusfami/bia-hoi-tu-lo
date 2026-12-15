@@ -24,6 +24,7 @@ services:
     environment:
       DATABASE_URL: postgresql://biahoi:${POSTGRES_PASSWORD:-biahoi}@db:5432/biahoi?schema=public
       JWT_SECRET: ${JWT_SECRET:-}
+      PHONE_KEY: ${PHONE_KEY:-}
       SEED_PASSWORD: ${SEED_PASSWORD:-}
       TZ: Asia/Ho_Chi_Minh
     depends_on:

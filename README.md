@@ -113,6 +113,7 @@ Muốn xem cập nhật trực tiếp, hãy mở mỗi vai trò ở một trình
 | Biến | Ý nghĩa |
 | --- | --- |
 | `JWT_SECRET` | Khóa ký phiên đăng nhập, ít nhất 32 byte. Bỏ trống thì mỗi lần khởi động lại phải đăng nhập lại |
+| `PHONE_KEY` | Khóa mã hóa số điện thoại khách đặt bàn (AES-256-GCM), dùng chung khi chạy nhiều lần. Bỏ trống thì dùng khóa ngẫu nhiên và SĐT đã lưu không giải mã được sau khi khởi động lại |
 | `POSTGRES_PASSWORD` | Mật khẩu PostgreSQL |
 | `SEED_PASSWORD` | Mật khẩu của các tài khoản mẫu |
 | `HTTP_PORT`, `HTTPS_PORT` | Cổng ra ngoài, mặc định 80 và 443 |
