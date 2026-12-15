@@ -11,6 +11,7 @@ keep=${BACKUP_KEEP_DAYS:-7}
 dump() {
   f=/backups/biahoi-$(date +%Y%m%d-%H%M).dump
   pg_dump -Fc -f "$f.tmp" && mv "$f.tmp" "$f" || { rm -f "$f.tmp"; echo "Sao lưu thất bại" >&2; return 1; }
+  chown "$(stat -c %u:%g /backups)" "$f" 2>/dev/null || true # file thuộc chủ thư mục backups/, không phải root
   echo "Đã sao lưu $f"
   find /backups -name 'biahoi-*.dump' -mtime +"$keep" -delete
 }
