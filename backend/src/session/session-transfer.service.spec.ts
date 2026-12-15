@@ -119,11 +119,10 @@ describe('SessionTransferService.transfer (UC-D01)', () => {
   });
 
   it('bàn đích đang bị giữ cho lượt đặt: từ chối, không chuyển (BR-A04, BR-D01)', async () => {
-    const { service, reservations, tables, links, events } = setup();
+    const { service, reservations, links, events } = setup();
     reservations.assertNotHeld.mockRejectedValue(new ConflictException('Đã có khách đặt bàn A02 lúc 19:00'));
     await expect(service.transfer(5, input, user)).rejects.toThrow('Đã có khách đặt');
     expect(reservations.assertNotHeld).toHaveBeenCalledWith([2], tx);
-    expect(tables.occupy).not.toHaveBeenCalled();
     expect(links.moveTable).not.toHaveBeenCalled();
     expect(events.publish).not.toHaveBeenCalled();
   });

@@ -85,18 +85,18 @@ describe('SessionLifecycleService.open (UC-A04)', () => {
     await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).rejects.toThrow(ConflictException);
   });
 
-  it('bàn đang giữ cho lượt đặt: từ chối, không chiếm bàn (BR-A04)', async () => {
-    const { service, tables, reservations } = setup();
+  it('bàn đang giữ cho lượt đặt: từ chối, không tạo phiên (BR-A04)', async () => {
+    const { service, sessions, reservations } = setup();
     reservations.assertNotHeld.mockRejectedValue(new ConflictException('Đã có khách đặt bàn A01 lúc 19:00'));
     await expect(service.open({ guestCount: 2, tableIds: [1] }, user)).rejects.toThrow('Đã có khách đặt');
-    expect(tables.occupy).not.toHaveBeenCalled();
+    expect(sessions.create).not.toHaveBeenCalled();
   });
 
-  it('kiểm bàn bị giữ trước khi chiếm bàn (BR-A04)', async () => {
+  it('kiểm bàn bị giữ sau khi khóa bàn, để lượt đặt tạo cùng lúc không lọt (BR-A04)', async () => {
     const { service, tables, reservations } = setup();
     await service.open({ guestCount: 2, tableIds: [1] }, user);
     expect(reservations.assertNotHeld).toHaveBeenCalledWith([1], tx);
-    expect(reservations.assertNotHeld.mock.invocationCallOrder[0]).toBeLessThan(tables.occupy.mock.invocationCallOrder[0]);
+    expect(tables.occupy.mock.invocationCallOrder[0]).toBeLessThan(reservations.assertNotHeld.mock.invocationCallOrder[0]);
   });
 });
 

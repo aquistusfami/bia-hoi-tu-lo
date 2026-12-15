@@ -29,8 +29,9 @@ export class SessionLifecycleService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.currentShift.require(user.id, tx); // BR-F01
-        await this.reservations.assertNotHeld(tableIds, tx); // BR-A04: bàn đang giữ cho lượt đặt không nhận khách vãng lai
         await this.tables.occupy(tableIds, tx); // BR-A10: khóa hàng, mọi bàn phải đang Trống
+        // BR-A04: kiểm sau khi khóa bàn, lượt đặt tạo cùng lúc cũng khóa bàn nên không lọt; bị giữ thì rollback.
+        await this.reservations.assertNotHeld(tableIds, tx);
         const qrToken = randomBytes(24).toString('base64url'); // BR-B12: mã ngẫu nhiên, không đoán được
         return this.sessions.create({ guestCount: input.guestCount, assignedStaffId: user.id, qrToken }, tableIds, tx);
       });

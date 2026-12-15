@@ -68,8 +68,8 @@ export class SessionTransferService {
         if (!(await this.links.hasOpenTable(sessionId, input.fromTableId, tx))) {
           throw new ConflictException('Bàn nguồn không thuộc phiên này');
         }
-        await this.reservations.assertNotHeld([input.toTableId], tx); // BR-A04, BR-D01: bàn đích không bị giữ cho lượt đặt
         const [toTableCode = ''] = await this.tables.occupy([input.toTableId], tx); // BR-D01, BR-D09: bàn đích phải Trống
+        await this.reservations.assertNotHeld([input.toTableId], tx); // BR-A04: kiểm sau khi khóa bàn đích
         const [fromTableCode = ''] = await this.tables.release([input.fromTableId], tx); // BR-D01: bàn cũ sang Chờ dọn
         await this.links.moveTable(sessionId, input.fromTableId, input.toTableId, changedAt, tx); // BR-D02
         await this.audit.record(
