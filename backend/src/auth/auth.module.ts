@@ -13,6 +13,6 @@ import { AccountPolicy } from './role.policy.js';
   imports: [AuditModule],
   controllers: [AuthController, AccountController],
   providers: [AccountRepository, CredentialsService, AccountService, JwtAuth, AccountPolicy],
-  exports: [CredentialsService], // UC-G04: module khác kiểm PIN quản ca
+  exports: [CredentialsService, AccountService], // UC-G04: kiểm PIN quản ca; UC-F02: người nhận bàn giao
 })
 export class AuthModule {}

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
-import type { Account, AccountStatus, Role } from '../generated/prisma/client.js';
+import type { Account, AccountStatus, Prisma, Role } from '../generated/prisma/client.js';
 import type { AuthUser } from './auth-user.js';
 
 const publicFields = { id: true, username: true, fullName: true, role: true } as const;
@@ -52,6 +52,18 @@ export class AccountRepository {
     });
   }
 
+  listReceivers(exceptId: number, db: DbTx = this.prisma) {
+    return db.account.findMany({
+      where: receiverWhere(exceptId),
+      orderBy: { fullName: 'asc' },
+      select: { id: true, fullName: true, role: true },
+    });
+  }
+
+  async isReceiver(id: number, exceptId: number, db: DbTx = this.prisma): Promise<boolean> {
+    return (await db.account.count({ where: { AND: [receiverWhere(exceptId), { id }] } })) > 0;
+  }
+
   create(data: { username: string; fullName: string; role: Role; passwordHash: string; pinHash: string | null }, tx: DbTx) {
     return tx.account.create({ data, select: publicFields });
   }
@@ -67,3 +79,7 @@ export class AccountRepository {
     return rows.map((r) => r.id);
   }
 }
+
+// Người nhận bàn giao được: tài khoản hoạt động, phục vụ hoặc quản ca, khác người gửi (UC-F01 A1).
+const receiverWhere = (exceptId: number): Prisma.AccountWhereInput =>
+  ({ status: 'ACTIVE', role: { in: ['PHUC_VU', 'QUAN_CA'] }, id: { not: exceptId } });
