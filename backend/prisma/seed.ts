@@ -3,7 +3,7 @@
 // - dữ liệu nghiệp vụ mẫu (ca, phiên, order, lượt đặt) chỉ tạo khi CSDL chưa có phiên nào.
 // Ai cần thêm tham số P hay dữ liệu mẫu thì thêm vào file này. Giá là đồng, đã gồm thuế (P14).
 import 'dotenv/config';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type PrepStation, type Role } from '../src/generated/prisma/client.js';
@@ -38,18 +38,27 @@ const params = [
   { code: 'P20', name: 'Tài khoản nhận chuyển khoản của quán', value: { bankBin: '970436', accountNo: '0123456789', accountName: 'BIA HOI TU LO DEMO', demo: true } },
 ];
 
-// ---- Tài khoản: mỗi vai trò một người, thêm phục vụ 02 để thử bàn giao ca (UC-F02) ----
+// ---- Tài khoản: nhân sự một quán bia hơi cỡ vừa (ca tối 4–5 phục vụ). Tên là tên giả. ----
+// Test e2e dùng username 01/02: giữ nguyên; phucvu02 không vào ca sẵn để thử nhận bàn giao (UC-F02).
 const accounts: { username: string; fullName: string; role: Role; pin?: boolean }[] = [
-  { username: 'phucvu01', fullName: 'Phục vụ 01', role: 'PHUC_VU' },
-  { username: 'phucvu02', fullName: 'Phục vụ 02', role: 'PHUC_VU' },
-  { username: 'bep01', fullName: 'Bếp 01', role: 'BEP' },
-  { username: 'quaybia01', fullName: 'Quầy bia 01', role: 'QUAY_BIA' },
-  { username: 'thungan01', fullName: 'Thu ngân 01', role: 'THU_NGAN' },
-  { username: 'quanca01', fullName: 'Quản ca 01', role: 'QUAN_CA', pin: true }, // PIN để thử UC-G04
+  { username: 'phucvu01', fullName: 'Nguyễn Văn Hùng', role: 'PHUC_VU' },
+  { username: 'phucvu02', fullName: 'Trần Thị Lan', role: 'PHUC_VU' },
+  { username: 'phucvu03', fullName: 'Lê Minh Tuấn', role: 'PHUC_VU' },
+  { username: 'phucvu04', fullName: 'Phạm Thu Hà', role: 'PHUC_VU' },
+  { username: 'phucvu05', fullName: 'Đỗ Quang Huy', role: 'PHUC_VU' },
+  { username: 'bep01', fullName: 'Vũ Văn Thắng', role: 'BEP' },
+  { username: 'bep02', fullName: 'Hoàng Thị Mai', role: 'BEP' },
+  { username: 'quaybia01', fullName: 'Bùi Đức Long', role: 'QUAY_BIA' },
+  { username: 'quaybia02', fullName: 'Ngô Văn Sơn', role: 'QUAY_BIA' },
+  { username: 'thungan01', fullName: 'Đặng Thị Hương', role: 'THU_NGAN' },
+  { username: 'thungan02', fullName: 'Lý Thanh Thảo', role: 'THU_NGAN' },
+  { username: 'quanca01', fullName: 'Trịnh Văn Bình', role: 'QUAN_CA', pin: true }, // PIN để thử UC-G04
+  { username: 'quanca02', fullName: 'Mai Thị Ngọc', role: 'QUAN_CA', pin: true },
 ];
 
 // ---- Danh mục: khu vực, bàn ----
-const areas = ['Tầng 1', 'Sân vườn', 'Tầng 2'];
+// Bia hơi Hà Nội: phần lớn khách ngồi tầng 1 và vỉa hè (bàn nhựa thấp), sân vườn cho nhóm, tầng 2 cho đặt tiệc.
+const areas = ['Tầng 1', 'Sân vườn', 'Tầng 2', 'Vỉa hè'];
 const tables: { code: string; capacity: number; area: string; outOfService?: boolean }[] = [
   ...['A01', 'A02', 'A03', 'A04', 'A05', 'A06'].map((code) => ({ code, capacity: 4, area: 'Tầng 1' })),
   ...['S01', 'S02', 'S03', 'S04'].map((code) => ({ code, capacity: 6, area: 'Sân vườn' })),
@@ -57,6 +66,12 @@ const tables: { code: string; capacity: number; area: string; outOfService?: boo
   { code: 'B02', capacity: 8, area: 'Tầng 2' },
   { code: 'B03', capacity: 10, area: 'Tầng 2' },
   { code: 'B04', capacity: 10, area: 'Tầng 2', outOfService: true },
+  // Thêm sau các bàn cũ để id bàn A01–B04 không đổi (kịch bản test chọn bàn theo id).
+  ...['A07', 'A08', 'A09', 'A10', 'A11', 'A12'].map((code) => ({ code, capacity: 4, area: 'Tầng 1' })),
+  ...['S05', 'S06', 'S07', 'S08'].map((code) => ({ code, capacity: 6, area: 'Sân vườn' })),
+  { code: 'B05', capacity: 12, area: 'Tầng 2' },
+  { code: 'B06', capacity: 12, area: 'Tầng 2' },
+  ...['V01', 'V02', 'V03', 'V04', 'V05', 'V06', 'V07', 'V08', 'V09', 'V10'].map((code) => ({ code, capacity: 4, area: 'Vỉa hè' })),
 ];
 
 // ---- Thuế (P13): đồ ăn, đồ uống không cồn 8% tới 31/12/2026, 10% từ 01/01/2027; bia rượu 10% ----
@@ -81,13 +96,45 @@ const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boo
   { name: 'Coca-Cola', station: 'BAR', units: [{ name: 'lon', price: 15000 }] },
   { name: 'Trà đá', station: 'BAR', quick: true, units: [{ name: 'cốc', price: 5000 }] },
   { name: 'Lạc rang', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 20000 }] },
-  { name: 'Đậu phụ rán', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 40000 }] },
+  { name: 'Đậu rán', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 35000 }] }, // chấm mắm tôm
   { name: 'Nem chua rán', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
   { name: 'Ngô chiên', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
   { name: 'Gà rang muối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 150000 }] },
   { name: 'Lẩu riêu cua', station: 'KITCHEN', units: [{ name: 'nồi', price: 250000 }] },
   { name: 'Cá trắm nướng', station: 'KITCHEN', soldOut: true, units: [{ name: 'đĩa', price: 180000 }] }, // thử BR-B03
   { name: 'Ốc luộc', station: 'KITCHEN', active: false, units: [{ name: 'đĩa', price: 70000 }] }, // ngừng bán
+  // Thêm theo thực đơn quán bia hơi Hà Nội (tham khảo menu quán Cầu Cót và bảng món của đại lý bia hơi Hà Nội, 12/2026);
+  // giá bán ước theo mặt bằng quán bình dân, đã gồm thuế.
+  { name: 'Bia Trúc Bạch chai', station: 'BAR', alcohol: true, units: [{ name: 'chai', price: 30000 }] },
+  { name: 'Bia Hà Nội lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 20000 }] },
+  { name: 'Bia Heineken lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 30000 }] },
+  { name: 'Rượu nếp cái hoa vàng', station: 'BAR', alcohol: true, units: [{ name: 'chai 500ml', price: 80000 }] },
+  { name: 'Nước suối', station: 'BAR', quick: true, units: [{ name: 'chai', price: 10000 }] },
+  { name: 'Nước chanh', station: 'BAR', units: [{ name: 'cốc', price: 20000 }] },
+  { name: 'Khăn lạnh', station: 'BAR', quick: true, units: [{ name: 'cái', price: 3000 }] }, // đồ tính tiền gọi như món (BR-C11)
+  { name: 'Lạc luộc', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 25000 }] },
+  { name: 'Bánh đa nướng', station: 'KITCHEN', quick: true, units: [{ name: 'cái', price: 10000 }] },
+  { name: 'Dưa chuột chẻ', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 25000 }] },
+  { name: 'Nem chua Thanh Hóa', station: 'KITCHEN', quick: true, units: [{ name: 'chục', price: 50000 }] },
+  { name: 'Nem Phùng trộn thính', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
+  { name: 'Đậu tẩm hành', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
+  { name: 'Khoai tây chiên', station: 'KITCHEN', units: [{ name: 'đĩa', price: 40000 }] },
+  { name: 'Dồi sụn rán', station: 'KITCHEN', units: [{ name: 'đĩa', price: 70000 }] },
+  { name: 'Nộm tai heo hoa chuối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 60000 }] },
+  { name: 'Nộm sứa', station: 'KITCHEN', units: [{ name: 'đĩa', price: 70000 }] },
+  { name: 'Chân gà nướng', station: 'KITCHEN', units: [{ name: 'đĩa', price: 80000 }] },
+  { name: 'Cá chỉ vàng nướng', station: 'KITCHEN', units: [{ name: 'đĩa', price: 50000 }] },
+  { name: 'Mực khô nướng', station: 'KITCHEN', units: [{ name: 'con', price: 150000 }] },
+  { name: 'Sụn gà rang muối', station: 'KITCHEN', units: [{ name: 'đĩa', price: 100000 }] },
+  { name: 'Cánh gà chiên mắm', station: 'KITCHEN', units: [{ name: 'đĩa', price: 90000 }] },
+  { name: 'Ếch chiên bơ tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 110000 }] },
+  { name: 'Lòng xào dưa', station: 'KITCHEN', units: [{ name: 'đĩa', price: 80000 }] },
+  { name: 'Bê xào lăn', station: 'KITCHEN', units: [{ name: 'đĩa', price: 130000 }] },
+  { name: 'Bò nhúng giấm', station: 'KITCHEN', units: [{ name: 'suất', price: 280000 }] },
+  { name: 'Rau muống xào tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 35000 }] },
+  { name: 'Lẩu Thái hải sản', station: 'KITCHEN', units: [{ name: 'nồi', price: 450000 }] },
+  // Tháp 3 lít thêm vào món Bia hơi ở cuối để id các đơn vị bán cũ không đổi (kịch bản kb18, kb23 ghi cứng id).
+  { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true, units: [{ name: 'tháp', price: 100000 }] },
 ];
 
 async function seedCatalog() {
@@ -243,8 +290,206 @@ async function seedOperations() {
         tables: { create: [{ tableId: table.S01 }, { tableId: table.S02 }] },
       },
     });
+
+    // Thêm các bàn khác đang có khách, tạo sau phiên A01 để test e2e vẫn lấy phiên A01 làm phiên đầu.
+    // Phục vụ 03 giữ Sân vườn, phục vụ 04 giữ Vỉa hè; không gán Tầng 1 để không lẫn với bàn giao ca của phục vụ 01.
+    for (const [u, a] of [['phucvu03', 'Sân vườn'], ['phucvu04', 'Vỉa hè']] as const) {
+      await tx.shift.create({
+        data: { staffId: acc[u], supervisorId: acc.quanca01, startedAt: minutesAgo(112), areas: { create: [{ areaId: area[a] }] } },
+      });
+    }
+    for (const u of ['bep02', 'quaybia02']) {
+      await tx.shift.create({ data: { staffId: acc[u], supervisorId: acc.quanca01, startedAt: minutesAgo(110) } });
+    }
+    type Live = { item: string; unit: string; qty: number; status: 'SENT' | 'IN_PROGRESS' | 'READY' | 'SERVED'; note?: string };
+    const openTable = async (code: string, staff: string, guests: number, openedMin: number, sentLines: Live[], draft: Live[] = []) => {
+      const s = await tx.serviceSession.create({
+        data: {
+          guestCount: guests,
+          openedAt: minutesAgo(openedMin),
+          qrToken: randomBytes(16).toString('base64url'),
+          assignedStaffId: acc[staff],
+          tables: { create: [{ tableId: table[code], attachedAt: minutesAgo(openedMin) }] },
+        },
+      });
+      await tx.table.update({ where: { id: table[code] }, data: { status: 'OCCUPIED' } });
+      if (sentLines.length) {
+        const at = minutesAgo(openedMin - 3);
+        const o = await tx.order.create({
+          data: { sessionId: s.id, createdById: acc[staff], createdAt: at, requestKey: randomUUID(), sentAt: at, sentById: acc[staff] },
+        });
+        const ticket: Partial<Record<PrepStation, number>> = {};
+        for (const l of sentLines) {
+          const u = await unit(l.item, l.unit);
+          const station = (await tx.menuItem.findUniqueOrThrow({ where: { id: u.menuItemId } })).station;
+          ticket[station] ??= (await tx.prepTicket.create({ data: { orderId: o.id, station, createdAt: at, printCount: 1 } })).id;
+          const done = l.status === 'READY' || l.status === 'SERVED';
+          await tx.orderLine.create({
+            data: {
+              orderId: o.id, prepTicketId: ticket[station], saleUnitId: u.id, unitPrice: u.price, status: l.status, note: l.note,
+              qtyOrdered: l.qty, qtySent: l.qty, qtyPrepared: done ? l.qty : 0, qtyServed: l.status === 'SERVED' ? l.qty : 0,
+              readyAt: done ? minutesAgo(openedMin - 10) : null,
+            },
+          });
+        }
+      }
+      if (draft.length) {
+        const lines = [];
+        for (const l of draft) {
+          const u = await unit(l.item, l.unit);
+          lines.push({ saleUnitId: u.id, unitPrice: u.price, qtyOrdered: l.qty });
+        }
+        await tx.order.create({ data: { sessionId: s.id, createdById: acc[staff], lines: { create: lines } } });
+      }
+    };
+    // Nhóm 6 người ở sân vườn: đồ uống ra rồi, món nướng đang làm.
+    await openTable('S05', 'phucvu03', 6, 25, [
+      { item: 'Bia hơi', unit: 'ca', qty: 2, status: 'SERVED' },
+      { item: 'Khăn lạnh', unit: 'cái', qty: 6, status: 'SERVED' },
+      { item: 'Lạc luộc', unit: 'đĩa', qty: 1, status: 'SERVED' },
+      { item: 'Chân gà nướng', unit: 'đĩa', qty: 2, status: 'IN_PROGRESS' },
+      { item: 'Mực khô nướng', unit: 'con', qty: 1, status: 'SENT', note: 'nướng kỹ' },
+    ]);
+    // Ba người ngồi vỉa hè đã lâu, đồ ra đủ: dùng để thử kiểm đồ, tạm tính, thanh toán.
+    await openTable('V02', 'phucvu04', 3, 95, [
+      { item: 'Bia hơi', unit: 'cốc', qty: 9, status: 'SERVED' },
+      { item: 'Khăn lạnh', unit: 'cái', qty: 3, status: 'SERVED' },
+      { item: 'Nem chua Thanh Hóa', unit: 'chục', qty: 1, status: 'SERVED' },
+      { item: 'Dưa chuột chẻ', unit: 'đĩa', qty: 1, status: 'SERVED' },
+      { item: 'Đậu tẩm hành', unit: 'đĩa', qty: 1, status: 'SERVED' },
+    ]);
+    // Khách vừa ngồi, phục vụ đang ghi order chưa gửi.
+    await openTable('V07', 'phucvu04', 2, 4, [], [
+      { item: 'Bia hơi', unit: 'cốc', qty: 2, status: 'SENT' },
+      { item: 'Lạc rang', unit: 'đĩa', qty: 1, status: 'SENT' },
+    ]);
+
+    // Thêm lượt đặt: tiệc công ty tầng 2 tối nay, bàn 4 người ngày mai.
+    const at = (daysAhead: number, h: number, m = 0) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() + daysAhead);
+      d.setHours(h, m, 0, 0);
+      if (daysAhead === 0 && d < now) d.setDate(d.getDate() + 1);
+      return d;
+    };
+    await tx.reservation.create({
+      data: { customerName: 'Chị Thu', phone: '0912345678', guestCount: 12, arrivalTime: at(0, 20), note: 'Liên hoan phòng kế toán',
+        tables: { create: [{ tableId: table.B05 }] } },
+    });
+    await tx.reservation.create({
+      data: { customerName: 'Anh Dũng', phone: '0987654321', guestCount: 4, arrivalTime: at(1, 18, 30), tables: { create: [{ tableId: table.A10 }] } },
+    });
   });
+  await seedHistory();
   return true;
+}
+
+// ---- Lịch sử 7 ngày trước: ca đã đóng, phiên đã thanh toán, chốt ca thu ngân ----
+// Để báo cáo doanh thu, thuế (nhóm H) và đối soát ca có số liệu. Số giả nhưng cố định (PRNG có hạt giống),
+// chạy lại seed trên CSDL mới ra cùng số. Không ghi nhật ký thao tác cho phần lịch sử.
+async function seedHistory() {
+  let seed = 20261208;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
+  const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
+
+  const acc = Object.fromEntries((await prisma.account.findMany()).map((a) => [a.username, a.id]));
+  const areaRows = await prisma.area.findMany({ orderBy: { id: 'asc' }, include: { tables: { where: { status: { not: 'OUT_OF_SERVICE' } } } } });
+  const units = await prisma.saleUnit.findMany({ include: { menuItem: true } });
+  const u = (item: string, name: string) => units.find((x) => x.menuItem.name === item && x.name === name)!;
+  const food = units.filter((x) => x.menuItem.station === 'KITCHEN' && x.menuItem.active && !x.menuItem.soldOut);
+  const otherDrinks = ['Bia Hà Nội chai/chai', 'Bia Trúc Bạch chai/chai', 'Bia Heineken lon/lon', 'Trà đá/cốc', 'Coca-Cola/lon', 'Nước chanh/cốc', 'Nước suối/chai']
+    .map((k) => u(...(k.split('/') as [string, string])));
+  const waiters = ['phucvu01', 'phucvu02', 'phucvu03', 'phucvu04', 'phucvu05'];
+
+  for (let daysAgo = 7; daysAgo >= 1; daysAgo--) {
+    const day = new Date();
+    day.setDate(day.getDate() - daysAgo);
+    day.setHours(16, 0, 0, 0);
+    const weekend = day.getDay() === 0 || day.getDay() === 5 || day.getDay() === 6;
+    const end = addMin(day, 450); // 23:30
+    const manager = acc[daysAgo % 2 ? 'quanca01' : 'quanca02'];
+    const shift = (staff: string, areas: number[] = []) =>
+      prisma.shift.create({
+        data: { staffId: acc[staff], supervisorId: manager, startedAt: day, endedAt: end, status: 'CLOSED',
+          areas: { create: areas.map((areaId) => ({ areaId, assignedAt: day })) } },
+      });
+    await shift(daysAgo % 2 ? 'quanca01' : 'quanca02');
+    for (const s of ['bep01', 'bep02', daysAgo % 2 ? 'quaybia01' : 'quaybia02']) await shift(s);
+    const cashierShift = await shift(daysAgo % 2 ? 'thungan01' : 'thungan02');
+    const off = waiters[daysAgo % waiters.length]; // mỗi ngày một người nghỉ
+    const onDuty = waiters.filter((w) => w !== off);
+    const waiterOf: Record<number, number> = {};
+    for (const [i, a] of areaRows.entries()) {
+      await shift(onDuty[i], [a.id]);
+      waiterOf[a.id] = acc[onDuty[i]];
+    }
+
+    let cash = 0;
+    for (const a of areaRows) {
+      for (const t of a.tables) {
+        // Mỗi bàn 1–3 lượt khách từ 16:30 đến 23:00; cuối tuần đông hơn.
+        let start = addMin(day, int(20, 120));
+        for (let turn = 0; turn < (weekend ? 3 : 2) && rnd() < (weekend ? 0.9 : 0.75); turn++) {
+          const stay = int(50, 150);
+          const close = addMin(start, stay);
+          if (close > addMin(end, -30)) break;
+          const guests = int(2, t.capacity);
+          const orders = [];
+          for (let k = 0, at = addMin(start, 3); at < addMin(close, -20) && k < 3; k++, at = addMin(at, int(30, 50))) {
+            const lines = [];
+            const beer = rnd() < 0.3 && guests >= 4 ? { su: u('Bia hơi', 'ca'), qty: Math.ceil(guests / 3) } : { su: u('Bia hơi', 'cốc'), qty: guests * int(1, 2) };
+            lines.push(beer);
+            if (rnd() < 0.35) lines.push({ su: pick(otherDrinks), qty: int(1, guests) });
+            if (k === 0) lines.push({ su: u('Khăn lạnh', 'cái'), qty: guests });
+            for (let f = 0, n = k === 0 ? int(1, 3) : int(0, 2); f < n; f++) lines.push({ su: pick(food), qty: 1 });
+            const byUnit = new Map<number, { su: (typeof units)[number]; qty: number }>();
+            for (const l of lines) byUnit.set(l.su.id, { su: l.su, qty: (byUnit.get(l.su.id)?.qty ?? 0) + l.qty });
+            orders.push({
+              createdById: waiterOf[a.id], createdAt: at, sentAt: at, sentById: waiterOf[a.id], requestKey: randomUUID(),
+              lines: { create: [...byUnit.values()].map(({ su, qty }) => ({
+                saleUnitId: su.id, unitPrice: su.price, status: 'SERVED' as const, createdAt: at, readyAt: addMin(at, int(3, 20)),
+                qtyOrdered: qty, qtySent: qty, qtyPrepared: qty, qtyServed: qty,
+              })) },
+            });
+          }
+          const session = await prisma.serviceSession.create({
+            data: {
+              guestCount: guests, openedAt: start, closedAt: close, status: 'CLOSED', qrToken: randomBytes(16).toString('base64url'),
+              assignedStaffId: waiterOf[a.id], tables: { create: [{ tableId: t.id, attachedAt: start, detachedAt: close }] },
+              orders: { create: orders },
+            },
+            include: { orders: { include: { lines: true } } },
+          });
+          const lines = session.orders.flatMap((o) => o.lines);
+          const total = lines.reduce((sum, l) => sum + l.unitPrice * l.qtyServed, 0);
+          const paidAt = addMin(close, -5);
+          const transfer = rnd() < 0.4;
+          const tendered = transfer ? null : Math.ceil(total / 50000) * 50000 + (rnd() < 0.3 ? 50000 : 0);
+          if (!transfer) cash += total;
+          await prisma.invoice.create({
+            data: {
+              code: `HD${session.id}N1`, sessionId: session.id, status: 'PAID', issuedAt: paidAt, createdAt: addMin(close, -10), basedOnLineVersion: 0,
+              lines: { create: lines.map((l) => ({ orderLineId: l.id, quantity: l.qtyServed })) },
+              payments: { create: [{
+                shiftId: cashierShift.id, method: transfer ? 'BANK_TRANSFER' : 'CASH', amount: total, allocatedAmount: total, status: 'SUCCEEDED',
+                tenderedAmount: tendered, changeAmount: tendered === null ? null : tendered - total, paidAt, requestKey: randomUUID(),
+                reference: transfer ? `FT${session.id}${int(100000, 999999)}` : null,
+              }] },
+            },
+          });
+          start = addMin(close, int(10, 40));
+        }
+      }
+    }
+    // Thu ngân đếm tiền cuối ca; hôm thì khớp, hôm lệch vài chục nghìn có giải trình (BR-F07).
+    const diff = daysAgo === 3 ? -20000 : daysAgo === 6 ? 10000 : 0;
+    await prisma.cashClosing.create({
+      data: { shiftId: cashierShift.id, countedCash: cash + diff, explanation: diff ? 'Thối nhầm cho khách bàn vỉa hè' : null,
+        confirmedById: manager, createdAt: end },
+    });
+  }
 }
 
 await seedCatalog();
@@ -252,6 +497,6 @@ const createdOps = await seedOperations();
 await prisma.$disconnect();
 console.log(
   `Seed xong: ${accounts.length} tài khoản (mật khẩu ${process.env.SEED_PASSWORD ? '(SEED_PASSWORD)' : password}, ` +
-    `PIN quản ca ${process.env.SEED_PIN ? '(SEED_PIN)' : supervisorPin}), ${params.length} tham số, ${tables.length} bàn, ${menu.length} món; ` +
+    `PIN quản ca ${process.env.SEED_PIN ? '(SEED_PIN)' : supervisorPin}), ${params.length} tham số, ${tables.length} bàn, ${new Set(menu.map((m) => m.name)).size} món; ` +
     (createdOps ? 'đã tạo dữ liệu nghiệp vụ mẫu.' : 'dữ liệu nghiệp vụ mẫu đã có, bỏ qua.'),
 );

@@ -33,7 +33,7 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       const receiver = await db.account.findUniqueOrThrow({ where: { username: 'phucvu02' } });
       const supervisor = await db.account.findUniqueOrThrow({ where: { username: 'quanca01' } });
       const cancel = async (status: 'SENT' | 'IN_PROGRESS') => {
-        const line = await db.orderLine.findFirstOrThrow({ where: { status } });
+        const line = await db.orderLine.findFirstOrThrow({ where: { status }, orderBy: { id: 'asc' } });
         const res = await a
           .post('order-lines/' + line.id + '/cancel-requests', { quantity: 1, version: line.version, reason: 'Hết món' })
           .expect(201);
@@ -41,7 +41,7 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       };
       const id = await cancel('SENT');
       await kitchen.post('cancel-requests/' + id + '/station-response', { stoppableQty: 1 }).expect(200);
-      const served = await db.orderLine.findFirstOrThrow({ where: { status: 'SERVED' } });
+      const served = await db.orderLine.findFirstOrThrow({ where: { status: 'SERVED' }, orderBy: { id: 'asc' } });
       await a
         .post('order-lines/' + served.id + '/waive', {
           quantity: 1,
@@ -52,7 +52,7 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
         })
         .expect(200);
       await cancel('IN_PROGRESS');
-      const session = await db.serviceSession.findFirstOrThrow();
+      const session = await db.serviceSession.findFirstOrThrow({ orderBy: { id: 'asc' } });
       const invoice = await db.invoice.create({
         data: { code: 'TV1', sessionId: session.id, basedOnLineVersion: session.lineVersion },
       });
@@ -72,9 +72,9 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       const area = await db.area.findUniqueOrThrow({ where: { name: 'Tầng 1' } });
       await b.post('shifts', { areaIds: [area.id] }).expect(200);
       expect((await manager.post(approve).expect(200)).body.status).toBe('CLOSED');
-      expect(await db.serviceSession.findFirst()).toMatchObject({ assignedStaffId: receiver.id, status: session.status });
+      expect(await db.serviceSession.findFirst({ orderBy: { id: 'asc' } })).toMatchObject({ assignedStaffId: receiver.id, status: session.status });
       expect(await orders()).toEqual(before);
-      expect(await db.invoice.findFirst()).toEqual(invoice);
+      expect(await db.invoice.findUnique({ where: { id: invoice.id } })).toEqual(invoice);
       await a.get('audit').expect(403);
       const audit = await manager.get('audit?action=ITEM_WAIVED').expect(200);
       expect(audit.body.items[0]).toMatchObject({ approverId: supervisor.id, reason: 'Lỗi chất lượng' });
