@@ -1,7 +1,7 @@
-
 import { Injectable } from '@nestjs/common';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import type { CreateReservationInput } from './reservation.schemas.js';
+import { encryptPhone } from './reservation-phone.js';
 
 @Injectable()
 export class ReservationRepository {
@@ -63,7 +63,7 @@ export class ReservationRepository {
     return tx.reservation.create({
       data: {
         customerName: input.customerName,
-        phone: input.phone,
+        phone: encryptPhone(input.phone),
         guestCount: input.guestCount,
         arrivalTime: new Date(input.arrivalTime),
         note: input.note,

@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../common/prisma.service.js';
 import { ReservationRepository } from './reservation.repository.js';
 import type { CreateReservationInput } from './reservation.schemas.js';
+import { decryptPhone } from './reservation-phone.js';
 
 @Injectable()
 export class ReservationService {
@@ -15,18 +16,28 @@ export class ReservationService {
     private readonly reservations: ReservationRepository,
   ) {}
 
-  findAll() {
-    return this.reservations.findAll();
+  async findAll() {
+    const reservations = await this.reservations.findAll();
+
+    return reservations.map((reservation) => ({
+      ...reservation,
+      phone: decryptPhone(reservation.phone),
+    }));
   }
 
   async findById(id: number) {
     const reservation = await this.reservations.findById(id);
 
     if (!reservation) {
-      throw new NotFoundException('Không tìm thấy lượt đặt bàn');
+      throw new NotFoundException(
+        'Không tìm thấy lượt đặt bàn',
+      );
     }
 
-    return reservation;
+    return {
+      ...reservation,
+      phone: decryptPhone(reservation.phone),
+    };
   }
 
   async create(input: CreateReservationInput) {
@@ -39,8 +50,12 @@ export class ReservationService {
     }
 
     const duration = 180 * 60 * 1000;
-    const from = new Date(arrivalTime.getTime() - duration);
-    const to = new Date(arrivalTime.getTime() + duration);
+    const from = new Date(
+      arrivalTime.getTime() - duration,
+    );
+    const to = new Date(
+      arrivalTime.getTime() + duration,
+    );
 
     return this.prisma.$transaction(async (tx) => {
       const tableIds = [...new Set(input.tableIds)].sort(
@@ -61,7 +76,9 @@ export class ReservationService {
       );
 
       if (tables.length !== tableIds.length) {
-        throw new NotFoundException('Có bàn không tồn tại');
+        throw new NotFoundException(
+          'Có bàn không tồn tại',
+        );
       }
 
       const capacity = tables.reduce(
@@ -89,10 +106,15 @@ export class ReservationService {
         );
       }
 
-      return this.reservations.create(
+      const reservation = await this.reservations.create(
         { ...input, tableIds },
         tx,
       );
+
+      return {
+        ...reservation,
+        phone: decryptPhone(reservation.phone),
+      };
     });
   }
 }

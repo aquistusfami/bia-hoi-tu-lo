@@ -3,6 +3,7 @@ import { api, getToken, roleName, setToken, type User } from './api'
 import { CashierCancel, StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
 import { FloorPlan } from './Floor'
+import { Reservation } from './Reservation'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
@@ -176,6 +177,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         ))}
       </nav>
       <div className="workspace">
+        {current === 'reservation' && <Reservation />}
         {current === 'floor' && (
           <FloorPlan
             onChange={() => setFloorRev((n) => n + 1)}
@@ -222,15 +224,16 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   )
 }
 
-type View = 'floor' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'params' | 'audit' | 'shift'
+type View = 'reservation' | 'floor' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'params' | 'audit' | 'shift'
 const viewsFor: Record<User['role'], View[]> = {
-  PHUC_VU: ['floor', 'order', 'serve', 'payment', 'shift'],
+  PHUC_VU: ['floor', 'reservation', 'order', 'serve', 'payment', 'shift'],
   BEP: ['station', 'shift'],
   QUAY_BIA: ['station', 'returns', 'shift'],
-  THU_NGAN: ['payment', 'floor', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
-  QUAN_CA: ['floor', 'serve', 'payment', 'returns', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
+  THU_NGAN: ['payment', 'floor', 'reservation', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
+  QUAN_CA: ['floor', 'reservation', 'serve', 'payment', 'returns', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
 }
 const viewInfo: Record<View, { label: string; icon: IconName }> = {
+  reservation: { label: 'Dat ban', icon: 'clock' },
   floor: { label: 'Sơ đồ bàn', icon: 'grid' },
   order: { label: 'Gọi món', icon: 'note' },
   serve: { label: 'Mang món', icon: 'bell' },

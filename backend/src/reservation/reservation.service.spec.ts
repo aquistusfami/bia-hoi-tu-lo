@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  beforeEach,
+  afterEach,
+  vi,
+} from 'vitest';
 import {
   BadRequestException,
   ConflictException,
@@ -7,6 +14,11 @@ import type { PrismaService } from '../common/prisma.service.js';
 import type { ReservationRepository } from './reservation.repository.js';
 import { ReservationService } from './reservation.service.js';
 import { createReservationSchema } from './reservation.schemas.js';
+import {
+  encryptPhone,
+  decryptPhone,
+  maskPhone,
+} from './reservation-phone.js';
 
 const input = {
   customerName: 'Nguyen Van A',
@@ -17,6 +29,17 @@ const input = {
   ).toISOString(),
   tableIds: [1],
 };
+
+beforeEach(() => {
+  vi.stubEnv(
+    'RESERVATION_PHONE_KEY',
+    'a'.repeat(64),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function setup(capacity = 6, overlapping = false) {
   const tx = {
@@ -31,9 +54,15 @@ function setup(capacity = 6, overlapping = false) {
 
   const repository = {
     findTables: async () => [{ id: 1, capacity }],
+
     findOverlapping: async () =>
       overlapping ? { id: 2 } : null,
-    create: async () => ({ id: 1, status: 'BOOKED' }),
+
+    create: async () => ({
+      id: 1,
+      status: 'BOOKED',
+      phone: encryptPhone(input.phone),
+    }),
   } as unknown as ReservationRepository;
 
   return new ReservationService(prisma, repository);
@@ -46,6 +75,7 @@ describe('ReservationService', () => {
     expect(result).toMatchObject({
       id: 1,
       status: 'BOOKED',
+      phone: input.phone,
     });
   });
 
@@ -86,5 +116,38 @@ describe('ReservationService', () => {
         tableIds: [1, 1],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('Reservation phone encryption', () => {
+  it('không lưu số điện thoại dạng văn bản gốc', () => {
+    expect(encryptPhone(input.phone))
+      .not.toBe(input.phone);
+  });
+
+  it('mỗi lần mã hóa tạo ciphertext khác nhau', () => {
+    expect(encryptPhone(input.phone))
+      .not.toBe(encryptPhone(input.phone));
+  });
+
+  it('giải mã đúng số điện thoại ban đầu', () => {
+    expect(decryptPhone(encryptPhone(input.phone)))
+      .toBe(input.phone);
+  });
+
+  it('che số điện thoại đúng định dạng', () => {
+    expect(maskPhone(input.phone))
+      .toBe('******4567');
+  });
+
+  it('từ chối giải mã bằng khóa không đúng', () => {
+    const encrypted = encryptPhone(input.phone);
+
+    vi.stubEnv(
+      'RESERVATION_PHONE_KEY',
+      'b'.repeat(64),
+    );
+
+    expect(() => decryptPhone(encrypted)).toThrow();
   });
 });
