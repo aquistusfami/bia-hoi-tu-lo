@@ -2,7 +2,7 @@
 
 Người phụ trách: TV2 · Việc 6 (issue #11 – Phân tích) và Việc 7 (issue #18 – Thiết kế) · Theo mục 2–5 của [`04-mau-use-case-dang-nhap.md`](../04-mau-use-case-dang-nhap.md).
 
-Mục 1 (đặc tả use case nhóm A, D, F) nằm tại [`nhom-adf.md`](nhom-adf.md). Hai use case chính ★ của nhóm A+D là UC-A04 và UC-D01 nên được phân tích. Tài liệu gồm: phân tích UC-A04 (mục 2.1–2.4), phân tích UC-D01 (mục 2.5), thiết kế (mục 3–5, issue #18), điểm cần chốt (mục 6) và kịch bản kiểm thử nhóm A+D (mục 7).
+Mục 1 (đặc tả use case nhóm A, D, F) nằm tại [`nhom-adf.md`](nhom-adf.md). Hai use case chính ★ của nhóm A+D là UC-A04 và UC-D01 nên được phân tích. Tài liệu gồm: phân tích UC-A04 (mục 2.1–2.4), phân tích UC-D01 (mục 2.5), thiết kế (mục 3–5, issue #18), phạm vi tích hợp (mục 6) và kịch bản kiểm thử nhóm A+D (mục 7).
 
 Danh mục biểu đồ PlantUML (tại `docs/uml/nhom-adf/`, dùng chung `!include ../mau-dang-nhap/style.iuml`):
 
@@ -18,7 +18,7 @@ Danh mục biểu đồ PlantUML (tại `docs/uml/nhom-adf/`, dùng chung `!incl
 | Thiết kế (issue #18) | Biểu đồ lớp thiết kế (session, catalog) | [`class_design_session.puml`](../uml/nhom-adf/class_design_session.puml) |
 | Thiết kế (issue #18) | Trạng thái Bàn | [`state_table.puml`](../uml/nhom-adf/state_table.puml) |
 | Thiết kế (issue #18) | Trạng thái Phiên phục vụ | [`state_session.puml`](../uml/nhom-adf/state_session.puml) |
-| Thiết kế (issue #18) | Trạng thái Đặt bàn (đặc tả, chưa cài) | [`state_reservation.puml`](../uml/nhom-adf/state_reservation.puml) |
+| Thiết kế (issue #18) | Trạng thái Đặt bàn (#139) | [`state_reservation.puml`](../uml/nhom-adf/state_reservation.puml) |
 
 ---
 
@@ -104,7 +104,7 @@ UC-D01 luồng chính: [`seq_analysis_d01.puml`](../uml/nhom-adf/seq_analysis_d0
 
 - **A1 – Không có bàn đích phù hợp** (bước 4): danh sách bàn đích rỗng, `TransferTableController` báo hết bàn, phiên ở lại bàn cũ.
 - **A2 – Chọn bàn đang có khách** (bước 12): `Table` báo không Trống, từ chối, không gộp tự động (BR-D04).
-- **A3 – Bàn đích đang giữ cho lượt đặt sắp tới** (bước 5, 12): `Reservation` cho biết bàn bị giữ, từ chối kèm giờ đặt (BR-A04, BR-D01).
+- **A3 – Bàn đích đang giữ trả 409 và giao dịch hoàn tác (BR-A04).
 - **A4 – Bàn đích vừa bị người khác dùng** (bước 12–13): `Table` hoặc `SessionTable` từ chối (BR-D09), quay lại bước 4.
 - **A5 – Phiên nhiều bàn** (bước 11): chỉ tháo bàn nguồn đã chọn, các bàn khác của phiên giữ nguyên.
 - **A6 – Phiên đã đóng hoặc bàn không thuộc phiên** (bước 10–11): từ chối, không đổi gì.
@@ -147,7 +147,7 @@ Code lấy theo nhánh `main`; mọi tên lớp, route, thông điệp ở mục
 | `ServiceSession`, `SessionTable` | `SessionLifecycleRepository`, `SessionTransferRepository`, `SessionClosingRepository` | session | `*.repository.ts` |
 | `AuditLog` | `AuditService.record(entry, tx)` | audit | `audit.service.ts` |
 | `RealtimeGateway` | `DomainEventBus` → `DispatchService.onTableChanged` → `RealtimeGateway.notifyStation` | common, dispatch | `domain-event.bus.ts`, `dispatch.service.ts` |
-| `Reservation` | `ReservationModule` (rỗng, chờ UC-A01, #33) | reservation | `reservation.module.ts` |
+| `Reservation` | `ReservationModule` (UC-A01–A03, #139) | reservation | `reservation.module.ts` |
 
 ### 3.2 Giao diện module
 
@@ -161,21 +161,24 @@ Code lấy theo nhánh `main`; mọi tên lớp, route, thông điệp ở mục
 | `POST /api/sessions/{sessionId}/close` | UC-F04 | `SessionLifecyclePolicy.close` | `SessionClosingController.close` |
 | `POST /api/tables/{tableId}/cleaned` | UC-F05 | `SessionLifecyclePolicy.clean` | `SessionClosingController` |
 
-Quản ca qua mọi quyền bằng `before()`. Đóng phiên thất thu (UC-F04 A3) nằm ở PR #106, chưa vào `main` nên chưa liệt kê.
+Quản ca qua mọi quyền bằng `before()`. Đóng phiên thất thu (UC-F04 A3) do module thanh toán gọi `closeWrittenOff` trong cùng giao dịch (#106, #110).
 
-**Chưa có code (dự kiến, ghi để nhóm biết, không phải giao diện đã cài):**
+**Các API bổ sung trên #139 và #140**. Phục vụ, thu ngân và quản ca có quyền thao tác.
 
-| Route dự kiến | Use case | Issue |
+| Route dưới /api | Use case | Module |
 | --- | --- | --- |
-| `GET`, `POST /api/reservations`, `PATCH`, hủy, không đến, gia hạn | UC-A01–A03 | #33 |
-| ghép thêm bàn vào phiên; gộp phiên | UC-D02 | #36 |
-
-Tên route của hai nhóm trên **chưa chốt**, chưa có code. Backend trên `main` không có route riêng "danh sách bàn đích" cho UC-D01: bước 4–6 của `seq_analysis_d01` ở mức thiết kế phải dựa vào `GET /api/floor-plan` (giao diện lọc bàn Trống); xác nhận lại khi PR #96 vào `main`.
+| GET, POST /reservations · GET /reservations/available · GET /reservations/held-tables | UC-A01, A04 | reservation |
+| PATCH /reservations/:id · POST /reservations/:id/cancel | UC-A02 | reservation |
+| POST /reservations/:id/extend · POST /reservations/:id/no-show | UC-A03 | reservation |
+| POST /sessions/from-reservation | UC-A04 | session |
+| POST /sessions/:sessionId/attach-tables | UC-D02 | session-merge |
+| GET /sessions/:sessionId/merge-preview · POST /sessions/:sessionId/merge | UC-D02 A1 | session-merge |
 
 **Service gọi sang module khác** (truyền `tx` để chung giao dịch):
 
 | Module | Phương thức | Mục đích | BR |
 | --- | --- | --- | --- |
+| reservation | `ReservationService.assertNotHeld(tableIds, tx)` | Chặn bàn giữ sau khi khóa bàn | BR-A04 |
 | catalog | `TableService.occupy(tableIds, tx)` | Khóa hàng, mọi bàn phải Trống, sang Có khách | BR-A10, BR-D01 |
 | catalog | `TableService.release(tableIds, tx)` | Có khách sang Chờ dọn | BR-D01, BR-E14 |
 | catalog | `TableService.markCleaned(tableIds, tx)` | Chờ dọn về Trống | BR-F10 |
@@ -216,7 +219,7 @@ Biểu đồ: [`seq_design_a04.puml`](../uml/nhom-adf/seq_design_a04.puml). Back
 | Có bàn không Trống | 409 | `TableService.transition`, không bàn nào bị đổi (BR-A10) | A4 |
 | Bàn vừa được người khác mở | 409 | "Bàn vừa được mở phiên bởi người khác, vui lòng chọn lại (BR-D09)" | A5 |
 
-Kiểm bàn giữ cho lượt đặt sắp tới (BR-A04) và mở phiên từ lượt đặt (A1, A2, BR-A09) **chưa cài**, chờ UC-A01 (#33). Hiện `open` chỉ kiểm trạng thái bàn.
+#139 kiểm tra bàn giữ trong giao dịch mở phiên. Khi nhận khách đặt, hệ thống khóa lượt BOOKED, chiếm đủ các bàn giữ, tạo phiên gắn reservationId và chuyển lượt sang CHECKED_IN (BR-A09).
 
 ### 4.2 UC-D01 luồng chính
 
@@ -247,7 +250,7 @@ Order và `qrToken` giữ nguyên (BR-D02, BR-B12). Phiên Đã thanh toán vẫ
 
 - Bàn: [`state_table.puml`](../uml/nhom-adf/state_table.puml). Tên trạng thái theo giao diện: Trống, Có khách, Chờ dọn, Ngừng sử dụng.
 - Phiên phục vụ: [`state_session.puml`](../uml/nhom-adf/state_session.puml). Có chuyển `Đã thanh toán → Đang phục vụ` khi khách gọi thêm (BR-B01, BR-E14; `order.service.ts`, biến `returnToServing`).
-- Đặt bàn: [`state_reservation.puml`](../uml/nhom-adf/state_reservation.puml), theo đặc tả, chưa có code.
+- Đặt bàn: [`state_reservation.puml`](../uml/nhom-adf/state_reservation.puml), theo ReservationService (#139).
 
 ### 5.3 Ánh xạ CSDL
 
@@ -262,15 +265,12 @@ Order và `qrToken` giữ nguyên (BR-D02, BR-B12). Phiên Đã thanh toán vẫ
 
 ---
 
-## 6. Điểm cần chốt
+## 6. Phạm vi tích hợp ngày 16/12/2026
 
-1. **Cập nhật sơ đồ bàn theo thời gian thực** (yêu cầu của UC-A04). Trên `main`, backend chỉ phát `ticket.table_changed` tới bếp/quầy khi chuyển bàn; chưa thấy sự kiện báo các thiết bị phục vụ khác khi mở phiên, đóng phiên, dọn bàn. Kiểm sau khi #96, #97 vào `main`: sơ đồ bàn trên hai trình duyệt có tự cập nhật không; nếu không, hoặc để giao diện tải lại định kỳ, hoặc nhờ TV3 thêm sự kiện.
-2. **Bàn giữ cho lượt đặt (BR-A04)** chưa chặn được ở UC-A04 và UC-D01 vì chưa có UC-A01. Nếu không làm #33 thì ghi rõ trong báo cáo là phạm vi cắt.
-3. **Mức hoàn thiện đặt bàn cơ bản (#33) và ghép bàn (#36):** chọn một trong hai: (a) không làm, ghi `Chưa làm` ở kịch bản 3, 4, 5, 15, 16; (b) chỉ làm phần nhỏ nhất (thêm bàn Trống vào phiên đang mở, UC-D02 luồng chính). Quyết định ở buổi họp, ghi vào đây.
-4. **Gộp phiên cần PIN quản ca hay chỉ xác nhận hai nhóm?** BR-D04 chỉ nói "xác nhận của nhân viên và đại diện hai nhóm". Chốt trước khi cài #36.
-5. **Bàn Chờ dọn:** BR-A10 chỉ cho mở phiên trên bàn Trống, nên khách vãng lai phải chờ dọn xong.
-
----
+- Sơ đồ bàn và danh sách đặt bàn tải lại mỗi 15 giây. Sơ đồ loại bàn giữ khỏi danh sách mở, chuyển và ghép. Backend kiểm tra lại trong giao dịch.
+- #139 xử lý đặt, sửa, hủy và nhận khách. Sau P01, nhân viên có thể gia hạn một lần hoặc xác nhận không đến. Số điện thoại được mã hóa khi lưu. Cần cấu hình PHONE_KEY cố định khi triển khai.
+- #140 phân biệt thêm bàn trống với gộp phiên. SessionMergeService khóa hai phiên, kiểm tra xác nhận và hóa đơn, chuyển order, bàn và hóa đơn trong cùng giao dịch. Ngoài thanh toán dở, phiên có hóa đơn OPEN hoặc chuyển khoản chờ xác nhận cũng bị chặn. Phiên nguồn đóng với lý do MERGED.
+- UC-D03 chỉ đặc tả. Kết quả trên main và bản tích hợp được ghi riêng trong [bảng kiểm thử](../06-kiem-thu.md).
 
 ## 7. Kiểm thử nhóm A+D (Issue #37)
 
@@ -282,12 +282,32 @@ Gọi API: đăng nhập `POST /api/auth/login`, nhận ca `POST /api/shifts`, r
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Khách đến trực tiếp khi còn bàn | `phucvu01` nhận ca → Đón khách → 4 khách → chọn một bàn Trống → xác nhận; thử số khách 0 | Phiên Đang phục vụ, 4 khách, người phụ trách là `phucvu01`, bàn sang Có khách; số khách 0 → 400 | BR-A10 | Bắt buộc | `session-lifecycle.service.spec.ts` |
 | 2 | Khách đến khi hết bàn | Để mọi bàn phù hợp ở Có khách → Đón khách; gọi API với bàn có khách | Không chọn được bàn nào; API trả 409, không có phiên mới, trạng thái bàn không đổi | BR-A10, BR-D09 | Bắt buộc | `session-lifecycle.service.spec.ts`, `table.service.spec.ts` |
-| 3 | Đoàn 30 người đặt nhiều bàn | Đặt bàn 30 khách, giữ nhiều bàn; đặt lượt trùng khung giờ; đoàn đến | Lượt trùng bị từ chối; phiên nhận đủ bàn giữ | BR-A01–A03, BR-A09 | Nên có | Chưa có (cần #33) |
-| 4 | Đặt bàn đến muộn hoặc không đến | Đặt giờ đã qua P01 | Hệ thống báo; gia hạn một lần; Không đến thì bàn hết giữ | BR-A07 | Nên có | Chưa có (cần #33) |
-| 5 | Khách thay đổi số người | (a) sửa lượt đặt vượt sức chứa; (b) khách đến đông hơn; (c) đang ngồi, thêm bàn | (b) một phần làm được: mở phiên **nhiều bàn Trống** cùng lúc; (a), (c) cần #33, #36 | BR-A05, BR-A11, BR-D03 | Nên có | Chưa có (cần #33, #36) |
+| 3 | Đoàn 30 người đặt nhiều bàn | Đặt bàn 30 khách, giữ nhiều bàn; đặt lượt trùng khung giờ; đoàn đến | Lượt trùng bị từ chối; phiên nhận đủ bàn giữ | BR-A01–A03, BR-A09 | Nên có | `reservation.service.spec.ts` |
+| 4 | Đặt bàn đến muộn hoặc không đến | Tạo lượt tương lai rồi mô phỏng thời điểm quá P01 | Hệ thống báo; gia hạn một lần; Không đến thì bàn hết giữ | BR-A07 | Nên có | `reservation.service.spec.ts` |
+| 5 | Khách thay đổi số người | (a) sửa lượt đặt vượt sức chứa; (b) khách đến đông hơn; (c) đang ngồi, thêm bàn | Từ chối nếu thiếu chỗ hoặc trùng lịch. Có thể ghép thêm bàn trống vào phiên | BR-A05, BR-A11, BR-D03 | Nên có | `reservation.service.spec.ts`, `session-group.service.spec.ts` |
 | 14 | Chuyển bàn khi món đang chế biến | Mở phiên, gọi món gửi bếp, một món đang làm → Chuyển bàn tới bàn Trống; thử bàn có khách | Order giữ nguyên; bếp/quầy nhận `ticket.table_changed` với bàn mới; bàn cũ Chờ dọn; nhật ký có `SESSION_TABLE_TRANSFERRED`; bàn có khách → 409 | BR-D01, BR-D02 | Bắt buộc | `session-transfer.service.spec.ts` |
-| 15 | Ghép nhiều bàn cho một đoàn | Phiên đang mở → thêm bàn Trống | Cần #36 | BR-D03, BR-D09 | Nên có | Chưa có (cần #36) |
-| 16 | Hai nhóm đang ăn muốn gộp | Gộp hai phiên | Cần #36 | BR-D04–D06 | Nên có | Chưa có (cần #36) |
+| 15 | Ghép nhiều bàn cho một đoàn | Phiên đang mở → thêm bàn Trống | Bàn thêm thuộc cùng phiên, không mở trùng | BR-D03, BR-D09 | Nên có | `session-group.service.spec.ts` |
+| 16 | Hai nhóm đang ăn muốn gộp | Gộp hai phiên | Cần xác nhận, chặn thanh toán dở, giữ order và khoản thu | BR-D04–D06 | Nên có | `session-merge.service.spec.ts` |
 | 17 | Một nhóm tách thành hai nhóm | Đối chiếu `nhom-adf.md` UC-D03, BR-D07, BR-D08 | Ghi `Chỉ đặc tả` | BR-D07, BR-D08 | Mở rộng | – |
 
 Kịch bản 23 (đóng phiên thất thu) do TV4 chạy, TV2 hỗ trợ phần `closeWrittenOff` (PR #106). Kịch bản tầng Nên có mà code chưa vào `main` thì ghi `Chưa làm`, không ghi `Đạt`.
+
+### 7.1 Kết quả nhóm A+D ngày 16/12/2026
+
+Trên `main` tại `edf0320`, TV2 kiểm tra qua HTTP với PostgreSQL 17 và dữ liệu mẫu. Mở phiên 4 khách thành công, 0 khách trả 400. Khi hết bàn, mở trùng bàn có khách trả 409. Chuyển bàn A01 giữ nguyên order và dòng món đang chế biến, bàn cũ sang Chờ dọn. Các bước này chưa kiểm tra bàn giữ. Giữ kết luận KB1 **Không đạt** của TV5 tại #134 vì main thiếu BR-A04. KB17 chỉ đối chiếu UC-D03, BR-D07–08.
+
+**Bản tích hợp** gồm #139 (`d2af6db`), #140 (`f3332ff`) và bản sửa TV2 trong nhánh này. Một bài E2E chạy liên tiếp cả tám kịch bản trên CSDL mới. Ngoài các bước đã kiểm tra trên main, mở phiên, chuyển và ghép vào bàn giữ đều trả 409. Kiểm thử React xác nhận khi bàn trống cuối cùng đang giữ, giao diện báo hết bàn phù hợp và khóa thao tác chọn bàn đó.
+
+| Kịch bản | Kết quả trên bản tích hợp |
+| --- | --- |
+| 3 | Đặt 30 khách trên 8 bàn, trùng lịch trả 409. Nhận đủ bàn, trạng thái CHECKED_IN, không nhận lại. |
+| 4 | Quá P01 có cảnh báo, chỉ gia hạn một lần. Hết hạn mới xác nhận NO_SHOW và mở lại bàn được. |
+| 5 | PATCH từ chối vượt sức chứa (400) và trùng bàn (409), đổi 2 thành 3 khách thành công. Kiểm tra thêm bàn ở KB15. |
+| 15 | Ghép 2 bàn cùng phiên, giữ order. Nếu một bàn đang giữ thì cả thao tác bị hủy. Không mở trùng bàn đã ghép. |
+| 16 | Thiếu xác nhận trả 400, thanh toán dở trả 409. Khi gộp, chuyển bàn, order và hóa đơn, giữ giao dịch 50.000 đồng, đóng phiên nguồn với lý do MERGED. |
+
+Chạy lại từ `backend` sau khi cài phụ thuộc và tạo Prisma Client. Dùng PostgreSQL 17 **riêng, trống** vì bài kiểm thử lấp đầy các bàn còn lại. Đặt `DATABASE_URL` trỏ tới CSDL tạm, đặt `SEED_PASSWORD` và `SEED_PIN`, chạy `npx prisma migrate deploy`, `npx prisma db seed`, rồi bật `TV2_ISOLATED=1` cho `npm run test:e2e -- tv2`. Mã nguồn ở [tv2.e2e-spec.ts](../../backend/test/tv2.e2e-spec.ts).
+
+**Giới hạn kiểm thử**
+
+KB14 kiểm tra lệnh gửi qua RealtimeGateway, chưa quan sát hai thiết bị thật. KB5 chưa xác nhận gợi ý bàn liền kề trên giao diện. KB16 dùng hóa đơn và khoản thu dựng sẵn để kiểm tra chuyển dữ liệu. Sau khi nhóm gộp PR, chạy lại trên main để cập nhật mục 3.

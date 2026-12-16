@@ -1,11 +1,12 @@
 @startuml seq_design_a04
-' UC-A04 luồng chính (khách vãng lai), mức thiết kế. Phân tích: seq_analysis_a04.puml. Đối chiếu code trên main.
+' UC-A04 luồng chính (khách vãng lai), mức thiết kế. Phân tích: seq_analysis_a04.puml. Bản tích hợp #139, #140.
 !include ../mau-dang-nhap/style.iuml
 actor ":Phục vụ" as NV
 boundary ":FloorPlanPage" as F
 control ":TableController" as TC
 control ":SessionLifecycleController" as C
 control ":SessionLifecycleService" as S
+participant ":ReservationService" as RS <<reservation>>
 participant ":TableService" as TS <<catalog>>
 participant ":CurrentShift" as SH <<common>>
 participant ":SessionLifecycleRepository" as R
@@ -28,6 +29,8 @@ group tx = prisma.$transaction
   note right of SH : chưa nhận ca → 403 (BR-F01)
   S -> TS : 10: occupy(tableIds, tx)
   note right of TS : khóa hàng, mọi bàn phải đang Trống,\nsang Có khách; không thì 409 (BR-A10)
+  S -> RS : 10a: assertNotHeld(tableIds, tx)
+  note right of RS : bàn đang giữ → 409, hoàn tác (BR-A04)
   S -> R : 11: create({guestCount, assignedStaffId, qrToken}, tableIds, tx)
   note right of R : qrToken = randomBytes(24) base64url (BR-B12);\nphiên SERVING + SessionTable cho từng bàn;\nchỉ mục duy nhất từng phần chặn trùng (BR-D09)
 end
@@ -35,5 +38,4 @@ note over S : bắt lỗi chỉ mục duy nhất → 409\n"Bàn vừa được m
 S --> C : 12: OpenedSession
 C --> F : 13: 201 phiên mới
 F --> NV : 14: mở màn hình bàn để gọi món
-note over S, R : Chưa cài trên main: kiểm bàn giữ cho lượt đặt (BR-A04),\nmở từ lượt đặt (A1, BR-A09). Chờ UC-A01 (#33).
 @enduml
