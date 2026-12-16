@@ -42,6 +42,19 @@ export class TableRepository {
     });
   }
 
+  /** Khu vực theo id, mọi khu vực khi không truyền id (module Ca dùng khi nhận khu vực, UC-F01). */
+  listAreas(ids?: number[], tx: DbTx = this.prisma): Promise<{ id: number; name: string }[]> {
+    return tx.area.findMany({ where: ids ? { id: { in: ids } } : undefined, orderBy: { id: 'asc' }, select: { id: true, name: true } });
+  }
+
+  /** Khóa khu vực theo id tăng dần để hai người không nhận cùng khu vực một lúc. Trả số khu vực tồn tại. */
+  async lockAreas(ids: number[], tx: DbTx): Promise<number> {
+    if (!ids.length) return 0;
+    const rows = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM area WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+    return rows.length;
+  }
+
   /** Khóa hàng các bàn (FOR UPDATE) theo thứ tự id để hai giao dịch không khóa chéo nhau (BR-D09). */
   lockByIds(ids: number[], tx: DbTx): Promise<LockedTable[]> {
     return tx.$queryRaw<LockedTable[]>`

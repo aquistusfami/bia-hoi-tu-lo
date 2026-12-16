@@ -9,6 +9,7 @@ describe('ShiftService.receive (UC-F01)', () => {
   const manager: AuthUser = { id: 1, username: 'quanca01', fullName: 'Quản ca 01', role: 'QUAN_CA' };
   let areas: AreaState[];
   let repo: Record<string, ReturnType<typeof vi.fn>>;
+  let tables: Record<string, ReturnType<typeof vi.fn>>;
   let sessions: { transferAssignedStaff: ReturnType<typeof vi.fn> };
   let audit: { record: ReturnType<typeof vi.fn> };
   let service: ShiftService;
@@ -22,15 +23,18 @@ describe('ShiftService.receive (UC-F01)', () => {
     repo = {
       findOpenByStaff: vi.fn(async () => null),
       findOpenSupervisorShift: vi.fn(async () => ({ id: 10, staffId: manager.id })),
-      lockAreas: vi.fn(async (ids: number[]) => areas.filter((a) => ids.includes(a.id)).length),
-      listAreas: vi.fn(async (ids?: number[]) => (ids ? areas.filter((a) => ids.includes(a.id)) : areas)),
+      holdersByArea: vi.fn(async () => new Map(areas.filter((a) => a.holder).map((a) => [a.id, a.holder!]))),
       create: vi.fn(async (d: { staffId: number; supervisorId: number }) => ({ id: 11, ...d })),
       confirmHandovers: vi.fn(async (ids: number[]) => ids.length),
+    };
+    tables = {
+      lockAreas: vi.fn(async (ids: number[]) => areas.filter((a) => ids.includes(a.id)).length),
+      areas: vi.fn(async (ids?: number[]) => (ids ? areas.filter((a) => ids.includes(a.id)) : areas).map(({ id, name }) => ({ id, name }))),
     };
     sessions = { transferAssignedStaff: vi.fn(async () => 3) };
     audit = { record: vi.fn() };
     const prisma = { $transaction: (fn: (tx: object) => unknown) => fn({}) };
-    service = new ShiftService(prisma as never, repo as never, sessions as never, { now: () => now } as never, audit as never);
+    service = new ShiftService(prisma as never, repo as never, sessions as never, { now: () => now } as never, audit as never, tables as never);
   });
 
   it('luồng chính: tạo ca Mở, nhận biên bản chờ, chuyển phụ trách phiên, ghi nhật ký (BR-F01, F02, F05)', async () => {
