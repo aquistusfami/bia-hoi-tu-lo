@@ -52,21 +52,28 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const load = useCallback(async () => {
     try {
       // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
-      const [plan, mine] = await Promise.all([api<Area[]>('/floor-plan'), api<MySession[]>('/sessions/open').catch(() => [])])
+      // BR-A04: cập nhật sơ đồ và danh sách giữ bàn cùng lúc.
+      const [plan, mine, heldTables] = await Promise.all([
+        api<Area[]>('/floor-plan'),
+        api<MySession[]>('/sessions/open').catch(() => []),
+        api<HeldTable[]>('/reservations/held-tables'),
+      ])
       setAreas(plan)
       setSessions(mine)
+      setHeld(heldTables)
+      const heldIds = new Set(heldTables.map((h) => h.tableId))
+      const free = new Set(plan.flatMap((a) => a.tables)
+        .filter((t) => t.status === 'AVAILABLE' && !heldIds.has(t.id)).map((t) => t.id))
+      setPicked((p) => p.filter((id) => free.has(id)))
+      setMoving((m) => m?.to && !free.has(Number(m.to)) ? { ...m, to: '' } : m)
+      setAttaching((a) => a && { ...a, tableIds: a.tableIds.filter((id) => free.has(id)) })
       // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.
-      const [info, lines, heldTables] = await Promise.allSettled([
+      const [info, lines] = await Promise.allSettled([
         api<BusyInfo[]>('/checkout/sessions'),
         api<ReadyLine[]>('/ready-lines'),
-        api<HeldTable[]>('/reservations/held-tables'),
       ])
       setBusyInfo(info.status === 'fulfilled' ? info.value : [])
       setReady(lines.status === 'fulfilled' ? lines.value : [])
-      setHeld(heldTables.status === 'fulfilled' ? heldTables.value : [])
-      // Bàn vừa được thiết bị khác mở thì bỏ khỏi danh sách chọn, để nút mở phiên không gửi bàn đã có khách.
-      const free = new Set(plan.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE').map((t) => t.id))
-      setPicked((p) => p.filter((id) => free.has(id)))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -148,7 +155,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const heldAt = (code: string) => held.find((h) => h.code === code)
   const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
 
-  const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE')
+  const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE' && !heldAt(t.code))
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   // Mỗi phiên chỉ hiện một bàn đại diện khi chọn phiên để gộp.
   const mergeChoices = (() => {
@@ -172,6 +179,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
           <span key={st}><i className={`swatch ${st}`} />{statusText[st]}</span>
         ))}
       </div>
+      {areas.length > 0 && free.length === 0 && <p role="status">Không còn bàn phù hợp. Vui lòng báo khách chờ hoặc từ chối nhận khách.</p>}
       {areas.map((area) => (
         <div key={area.id} className="area">
           <h3>{area.name}</h3>
@@ -188,7 +196,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
                 <button
                   key={t.id}
                   className={`table-tile ${t.status}${st && sessionText[st] ? ' pay' : ''}`}
-                  disabled={busy || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || (!!onOpenSession && !!sid))}
+                  disabled={busy || !!booked || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || (!!onOpenSession && !!sid))}
                   aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
                   onClick={() => {
                     if (t.status === 'AVAILABLE') { setCleaning(null); toggle(t.id) }

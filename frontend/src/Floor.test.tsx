@@ -61,13 +61,13 @@ function clickTable(code: string) {
   act(() => { tile.click() })
 }
 
-function mockFloor(extra: (path: string, init?: RequestInit) => Promise<unknown> | undefined) {
+function mockFloor(extra: (path: string, init?: RequestInit) => Promise<unknown> | undefined, held: unknown[] = []) {
   apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === '/floor-plan') return plan
     if (path === '/sessions/open') return sessions
     if (path === '/checkout/sessions') return busy
     if (path === '/ready-lines') return []
-    if (path === '/reservations/held-tables') return []
+    if (path === '/reservations/held-tables') return held
     const result = extra(path, init)
     if (result) return result
     throw new Error(`Unexpected API call: ${path}`)
@@ -87,6 +87,16 @@ afterEach(() => {
 })
 
 describe('FloorPlan UC-D02', () => {
+  it('BR-A04, BR-A11: bàn cuối đang giữ không được chọn để mở phiên hoặc ghép', async () => {
+    mockFloor(() => undefined, [{ tableId: 3, code: 'A3', arrivalTime: openedAt }])
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    expect(button('A3').disabled).toBe(true)
+    expect(host.textContent).toContain('Không còn bàn phù hợp')
+    clickTable('A1')
+    expect(button('Ghép bàn').disabled).toBe(true)
+  })
+
   it('ghép bàn trống vào phiên đang mở kèm lý do', async () => {
     const calls: Array<{ path: string; body: Record<string, unknown> }> = []
     mockFloor(async (path, init) => {
