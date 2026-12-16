@@ -379,7 +379,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             Hai nhóm khách đã đồng ý gộp bàn
           </label>
           <div className="row">
-            <button disabled={busy || !merging.otherSessionId || !merging.confirmed} onClick={() => void merge()}>Gộp phiên</button>
+            <button disabled={busy || !merging.preview || !merging.confirmed} onClick={() => void merge()}>Gộp phiên</button>
             <button className="secondary" onClick={() => setMerging(null)}>Hủy</button>
           </div>
         </div>

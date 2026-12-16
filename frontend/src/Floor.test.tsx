@@ -141,4 +141,26 @@ describe('FloorPlan UC-D02', () => {
 
     expect(calls).toEqual([{ path: '/sessions/5/merge', body: { mergeSessionId: 9, customersConfirmed: true } }])
   })
+
+  it('không cho gộp khi chưa xem được tóm tắt phiên bị gộp', async () => {
+    mockFloor(async (path) => {
+      if (path === '/sessions/9/merge-preview') throw new Error('Mất kết nối')
+      return undefined
+    })
+
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    clickTable('A1')
+    clickButton('Gộp với phiên khác')
+    const select = host.querySelector<HTMLSelectElement>('select')!
+    act(() => {
+      select.value = '2'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await flush()
+    act(() => { host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click() })
+
+    expect(host.textContent).toContain('Mất kết nối')
+    expect(button('Gộp phiên').disabled).toBe(true)
+  })
 })
