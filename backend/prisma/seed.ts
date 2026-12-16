@@ -9,7 +9,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type PrepStation, type Role } from '../src/generated/prisma/client.js';
 import { encryptPhone, resolvePhoneKey } from '../src/reservation/phone-cipher.js';
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }) });
 const hasher = new PasswordHasher();
 const password = process.env.SEED_PASSWORD || 'Bia@2026';
 const supervisorPin = process.env.SEED_PIN || '2468';
