@@ -12,6 +12,11 @@ Kịch bản và kết quả mong đợi: [`01-tong-quan-nghiep-vu.md`](01-tong-
 - **Ghi kết quả:** `Đạt`, `Không đạt` (mở issue, ghi số issue vào cột Ghi chú), `Chưa làm` (tầng Nên có chưa cài đặt), `Chỉ đặc tả` (tầng Mở rộng). Ghi ngày chạy và mã commit của `main` lúc chạy.
 - **Chạy lại:** lỗi đã sửa thì chạy lại kịch bản đó, ghi kết quả mới, giữ số issue cũ trong ghi chú.
 
+### TV2 chạy lại ngày 16/12/2026
+
+- **KB23 (#102)** — Trên `main` tại `29abb49`, `backend/test/kich-ban/kb23.mjs` đạt 19/19 bước. Bổ sung kiểm tra API VietQR thì đạt 20/20. Với hóa đơn 130.000đ đã thu 50.000đ, mã DEMO theo P20 ghi đúng 80.000đ và mã hóa đơn. Khi chuyển khoản còn chờ, hệ thống chặn đóng thất thu. Sau khi giao dịch thất bại, quản ca duyệt thất thu 80.000đ, giữ nguyên tiền mặt đã thu và bàn trở về Trống sau khi dọn. Chưa quét bằng ứng dụng ngân hàng.
+- **KB1–5, 14–16 (#33, #36)** — Trước khi merge, chạy `backend/test/tv2.e2e-spec.ts` trên bản tích hợp `29abb49` + `192f8c3` (#140 gồm cả #139) với PostgreSQL 17.12 vừa seed. Cả tám kịch bản đạt. Kết quả này tách riêng khỏi bảng nghiệm thu trên `main`.
+
 ## 2. Phân công
 
 | Người | Kịch bản |
