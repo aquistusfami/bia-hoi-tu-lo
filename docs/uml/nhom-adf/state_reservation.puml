@@ -1,5 +1,5 @@
 @startuml state_reservation
-' Biểu đồ trạng thái Đặt bàn (Reservation, ReservationStatus). Nguồn: nhom-adf.md mục 1-4, BR-A05..A09. Chưa có code (UC-A01..A03, #33).
+' Biểu đồ trạng thái Đặt bàn (Reservation, ReservationStatus). Nguồn: nhom-adf.md mục 1-4, BR-A05..A09. UC-A01..A03 (#139).
 !include ../mau-dang-nhap/style.iuml
 state "Đã đặt (BOOKED)" as DaDat
 state "Đã nhận khách (CHECKED_IN)" as DaNhan
@@ -8,10 +8,10 @@ state "Không đến (NO_SHOW)" as KhongDen
 
 [*] --> DaDat : tiếp nhận đặt bàn [đủ thông tin, đủ sức chứa,\nkhông chồng khung giờ] (BR-A01..A03)
 DaDat --> DaDat : sửa giờ, số khách, bàn giữ [kiểm lại BR-A02, BR-A03] (BR-A05)
-DaDat --> DaDat : gia hạn [chưa gia hạn lần nào] (BR-A07)
+DaDat --> DaDat : gia hạn [quá hạn và chưa gia hạn lần nào] (BR-A07)
 DaDat --> DaNhan : đón khách đã đặt / phiên nhận đủ bàn giữ (BR-A09)
 DaDat --> DaHuy : hủy đặt / giải phóng bàn ngay (BR-A06)
-DaDat --> KhongDen : quá giờ đến + P01 [nhân viên xác nhận] (BR-A07)
+DaDat --> KhongDen : quá hạn giữ hiện tại [nhân viên xác nhận] (BR-A07)
 DaNhan --> [*]
 DaHuy --> [*]
 KhongDen --> [*]

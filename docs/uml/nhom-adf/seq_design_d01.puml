@@ -1,5 +1,5 @@
 @startuml seq_design_d01
-' UC-D01 luồng chính, mức thiết kế. Phân tích: seq_analysis_d01.puml. Đối chiếu code trên main.
+' UC-D01 luồng chính, mức thiết kế. Phân tích: seq_analysis_d01.puml. Bản tích hợp #139, #140.
 !include ../mau-dang-nhap/style.iuml
 actor ":Phục vụ" as NV
 boundary ":TransferTableDialog" as F
@@ -8,6 +8,7 @@ control ":SessionTransferService" as S
 participant ":CurrentShift" as SH <<common>>
 participant ":SessionClosingRepository" as SC
 participant ":SessionTransferRepository" as ST
+participant ":ReservationService" as RS <<reservation>>
 participant ":TableService" as TS <<catalog>>
 participant ":AuditService" as AU <<audit>>
 participant ":DomainEventBus" as EB <<common>>
@@ -18,7 +19,7 @@ NV -> F : 1: chọn bàn Có khách → "Chuyển bàn"; chọn bàn đích, lý
 F -> C : 2: POST /api/sessions/{id}/transfer-table\n{fromTableId, toTableId, reason, note?}
 note right of C : @Can(SessionLifecyclePolicy, 'transfer'): phục vụ, thu ngân
 C -> S : 3: transfer(sessionId, input, user, device)
-note right of S : trước giao dịch: bàn đích ≠ bàn nguồn → 400;\nlý do OTHER mà không có ghi chú → 400 (BR-G05)
+note right of S : trước giao dịch: bàn đích = bàn nguồn → 400;\nlý do OTHER mà không có ghi chú → 400 (BR-G05)
 group tx = prisma.$transaction
   S -> SH : 4: require(user.id, tx)
   S -> SC : 5: lockById(sessionId, tx)
@@ -26,7 +27,9 @@ group tx = prisma.$transaction
   S -> ST : 6: hasOpenTable(sessionId, fromTableId, tx)
   note right of ST : bàn nguồn không thuộc phiên → 409 (A6)
   S -> TS : 7: occupy([toTableId], tx)
-  note right of TS : bàn đích không Trống → 409 (A2, A3 khi có đặt bàn); sang Có khách
+  note right of TS : bàn đích không Trống → 409 (A2); sang Có khách
+  S -> RS : 7a: assertNotHeld([toTableId], tx)
+  note right of RS : bàn đang giữ → 409, hoàn tác (A3)
   S -> TS : 8: release([fromTableId], tx)
   note right of TS : bàn nguồn sang Chờ dọn (BR-D01)
   S -> ST : 9: moveTable(sessionId, from, to, changedAt, tx)
