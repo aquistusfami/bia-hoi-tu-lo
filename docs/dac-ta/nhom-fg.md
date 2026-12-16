@@ -247,7 +247,7 @@ UC-G03 trên biểu đồ tổng thể là "Quản lý danh mục và tham số"
 | --- | --- |
 | Tên | Quản lý tham số P |
 | Tác nhân chính | Quản ca (quản lý) |
-| Mục đích | Xem và sửa các tham số chính sách P01–P19 lưu trong bảng cấu hình |
+| Mục đích | Xem và sửa các tham số chính sách P01–P20 lưu trong bảng cấu hình |
 | Tiền điều kiện | Quản ca đã đăng nhập |
 | Hậu điều kiện (thành công) | Giá trị mới có hiệu lực cho thao tác sau đó, không áp ngược (BR-G09); nhật ký ghi trước/sau (BR-G05) |
 | Hậu điều kiện (thất bại) | Tham số không đổi |

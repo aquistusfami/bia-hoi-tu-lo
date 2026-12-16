@@ -27,6 +27,14 @@ export class SessionClosingRepository {
     return rows.map((r) => r.tableId);
   }
 
+  /** Phiên còn dòng món đã gửi bếp/quầy hoặc đã phục vụ (dòng nháp, đã hủy, đã trả không tính). */
+  async hasChargeableLines(sessionId: number, tx: DbTx): Promise<boolean> {
+    const n = await tx.orderLine.count({
+      where: { order: { sessionId }, status: { in: ['SENT', 'IN_PROGRESS', 'READY', 'SERVED'] } },
+    });
+    return n > 0;
+  }
+
   /** Đóng phiên và tháo mọi bàn khỏi phiên, nhả chỉ mục BR-D09 để bàn xếp được cho phiên mới. */
   async close(sessionId: number, closedAt: Date, tx: DbTx): Promise<void> {
     await tx.sessionTable.updateMany({ where: { sessionId, detachedAt: null }, data: { detachedAt: closedAt } });

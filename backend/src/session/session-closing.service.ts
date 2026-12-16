@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { TableService } from '../catalog/table.service.js';
+import { BilledLineGuard } from '../common/billed-line.guard.js';
 import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
@@ -18,6 +19,7 @@ export class SessionClosingService {
     private readonly audit: AuditService,
     private readonly clock: ClockService,
     private readonly currentShift: CurrentShift,
+    private readonly billed: BilledLineGuard,
   ) {}
 
   /** UC-F04 luồng chính: phiên đã thanh toán đủ và khách đã rời thì đóng phiên, bàn sang Chờ dọn (BR-E14). */
@@ -30,7 +32,12 @@ export class SessionClosingService {
       if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
       if (session.status === 'CLOSED') throw new ConflictException('Phiên đã đóng');
       // Bước 2, A1: còn số phải trả hoặc hóa đơn chưa thanh toán thì không đóng (BR-E14, BR-E16).
-      if (session.status !== 'PAID') {
+      // BR-E16: phiên mở nhầm, không có dòng món tính tiền (số phải trả = 0) thì đóng bình thường, không cần duyệt.
+      // Đã nhận tiền hoặc còn chuyển khoản Chờ xác nhận (BR-E11) thì vẫn phải xử lý ở thanh toán trước.
+      if (
+        session.status !== 'PAID' &&
+        ((await this.sessions.hasChargeableLines(sessionId, tx)) || (await this.billed.hasPaymentActivity(sessionId, tx)))
+      ) {
         throw new ConflictException('Phiên còn số phải trả hoặc hóa đơn chưa thanh toán, hãy thanh toán trước (BR-E14, BR-E16)');
       }
       const tableIds = await this.sessions.openTableIds(sessionId, tx);

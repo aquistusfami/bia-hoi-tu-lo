@@ -71,7 +71,7 @@ Module theo `kien-truc-goi.puml`. Tên lớp khớp bảng ánh xạ thuật ng�
 | Chốt ca thu ngân | `CashClosing` | Ca & đối soát | Tiền thực đếm, số theo sổ, chênh lệch | BR-F06–F09 |
 | Tài khoản | `Account` | Tài khoản & phân quyền | Tài khoản, mật khẩu và PIN dạng băm, một vai trò, khóa tạm khi sai nhiều lần (schema) | BR-G01–G03 |
 | Nhật ký thao tác | `AuditLog` | Nhật ký & báo cáo | Nhật ký chỉ ghi thêm, ghi riêng người thực hiện và người duyệt (schema) | BR-G04, BR-G05, BR-G10 |
-| Tham số P | `Param` | Dùng chung (common) | Tham số P01–P19 (schema) | BR-G09 |
+| Tham số P | `Param` | Dùng chung (common) | Tham số P01–P20 (schema) | BR-G09 |
 
 ## Ghi chú nghiệp vụ
 

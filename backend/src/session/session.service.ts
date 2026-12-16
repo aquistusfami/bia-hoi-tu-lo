@@ -96,13 +96,15 @@ export class SessionService implements OnModuleInit {
     }));
   }
 
-  // BR-F04, BR-F05: phiên chưa đóng do nhân viên phụ trách trong các khu vực của ca (không có khu vực thì mọi phiên do người đó phụ trách).
+  // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca, ai mở cũng tính, khớp transferAssignedStaff lúc xác nhận (BR-F02).
+  // Ca không có khu vực thì lấy mọi phiên do người đó phụ trách.
   async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {
     const sessions = await tx.serviceSession.findMany({
       where: {
-        assignedStaffId: staffId,
         status: { not: 'CLOSED' },
-        ...(areaIds.length ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } } : {}),
+        ...(areaIds.length
+          ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
+          : { assignedStaffId: staffId }),
       },
       orderBy: { id: 'asc' },
       select: {
