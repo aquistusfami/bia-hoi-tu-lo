@@ -74,6 +74,13 @@ check('Khách trả tiền mặt 50.000đ: hóa đơn Trả một phần (BR-E08
 
 r = await must(tn, 'POST', `/invoices/${inv.id}/payments`, { method: 'BANK_TRANSFER', invoiceVersion: inv.version, requestKey: key() });
 const transferId = r.payment.id;
+const qr = await must(tn, 'GET', `/payments/${transferId}/transfer-qr`);
+check('VietQR đúng khoản còn thiếu và mã hóa đơn (BR-E11, P20)',
+  qr.paymentId === transferId && qr.amount === 80_000 && qr.content === inv.code &&
+  qr.amount === r.qr?.amount && qr.content === r.qr?.content && qr.payload.includes('540580000') &&
+  qr.payload.includes(inv.code) && qr.payload.includes(qr.bankBin) &&
+  qr.payload.includes(qr.accountNo) && /6304[0-9A-F]{4}$/.test(qr.payload),
+  `${qr.demo ? 'DEMO' : 'P20'} ${qr.amount}đ ${qr.content}`);
 check('Chuyển khoản 80.000đ Chờ xác nhận, chưa tính vào đã thu (BR-E11)', r.payment.status === 'PENDING' && r.invoice.paid === 50_000, `nội dung ${r.qr?.content}`);
 
 const wo = (amount, pin = PIN) => ({ supervisorId, pin, reason: 'Kịch bản 23: khách bỏ về, chuyển khoản không về', expectedAmount: amount });

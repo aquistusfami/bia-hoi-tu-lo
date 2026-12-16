@@ -12,6 +12,11 @@ Kịch bản và kết quả mong đợi: [`01-tong-quan-nghiep-vu.md`](01-tong-
 - **Ghi kết quả:** `Đạt`, `Không đạt` (mở issue, ghi số issue vào cột Ghi chú), `Chưa làm` (tầng Nên có chưa cài đặt), `Chỉ đặc tả` (tầng Mở rộng). Ghi ngày chạy và mã commit của `main` lúc chạy.
 - **Chạy lại:** lỗi đã sửa thì chạy lại kịch bản đó, ghi kết quả mới, giữ số issue cũ trong ghi chú.
 
+### TV2 chạy lại ngày 16/12/2026
+
+- **KB23 (#102)** — Trên `main` tại `29abb49`, `backend/test/kich-ban/kb23.mjs` đạt 19/19 bước. Bổ sung kiểm tra API VietQR thì đạt 20/20. Với hóa đơn 130.000đ đã thu 50.000đ, mã DEMO theo P20 ghi đúng 80.000đ và mã hóa đơn. Khi chuyển khoản còn chờ, hệ thống chặn đóng thất thu. Sau khi giao dịch thất bại, quản ca duyệt thất thu 80.000đ, giữ nguyên tiền mặt đã thu và bàn trở về Trống sau khi dọn. Chưa quét bằng ứng dụng ngân hàng.
+- **KB1–5, 14–16 (#33, #36)** — Sau khi #139 và #140 vào `main` tại `a5dd229`, cả tám kịch bản đạt trên PostgreSQL 17.12 vừa seed. Để chạy lại, dùng CSDL riêng vì bài kiểm thử thay đổi dữ liệu. Từ `backend`, đặt `SEED_PASSWORD` theo lần seed và `TV2_ISOLATED=1`, rồi chạy `npm run test:e2e -- tv2`.
+
 ## 2. Phân công
 
 | Người | Kịch bản |
@@ -28,11 +33,11 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 
 | # | Kịch bản | Tầng | Người | Cách kiểm | Ngày | Commit | Kết quả | Ghi chú, issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Khách đến trực tiếp khi còn bàn | Bắt buộc | TV2 | API | 15/12/2026 | db2d468 | Không đạt | CSDL seed mới: mở phiên bàn Trống → 201, bàn sang Có khách; số khách 0 → 400. Lỗi: bàn S01 có lượt đặt sau 30 phút (P04 = 60) vẫn mở phiên được (201), trái BR-A04, BR-A10. Nguyên nhân: module Đặt bàn chưa cài (#33), mã nguồn không đọc `reservation` |
-| 2 | Khách đến khi hết bàn | Bắt buộc | TV2 | API | 15/12/2026 | db2d468 | Đạt | Mọi bàn đã có khách: mở phiên trên bàn đó → 409 (BR-A04). Điều kiện "đang được giữ" cùng lỗi với kịch bản 1 (chờ #33) |
-| 3 | Đoàn 30 người đặt nhiều bàn | Nên có | TV2 | – | 15/12/2026 | db2d468 | Chưa làm | Đặt bàn cơ bản chưa cài: không có route `/reservations` (404), `ReservationModule` rỗng (#33) |
-| 4 | Khách đặt bàn đến muộn hoặc không đến | Nên có | TV2 | – | 15/12/2026 | db2d468 | Chưa làm | Cùng lý do kịch bản 3 (#33): chưa có đặt bàn nên chưa có giữ bàn, gia hạn hay hủy do không đến |
-| 5 | Khách thay đổi số người | Nên có | TV2 | – | 15/12/2026 | db2d468 | Chưa làm | Cùng lý do kịch bản 3 (#33) |
+| 1 | Khách đến trực tiếp khi còn bàn | Bắt buộc | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Mở bàn trống trả 201, phiên SERVING và bàn OCCUPIED. Bàn đã đặt trước 10 phút từ chối khách vãng lai (409), khắc phục lỗi BR-A04 ở #33. |
+| 2 | Khách đến khi hết bàn | Bắt buộc | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Lấp đầy bàn trống, mở lại bàn đang phục vụ trả 409 và số phiên không tăng. |
+| 3 | Đoàn 30 người đặt nhiều bàn | Nên có | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Đặt 8 bàn cho 30 khách, giữ đúng giờ hẹn và mã hóa SĐT. Đặt trùng hoặc nhận khách lần hai trả 409 (#33). |
+| 4 | Khách đặt bàn đến muộn hoặc không đến | Nên có | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Mô phỏng quá hạn P01, gia hạn một lần, chặn gia hạn lần hai. Khi hết hạn mới, đánh dấu NO_SHOW và mở lại bàn (#33). |
+| 5 | Khách thay đổi số người | Nên có | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Từ chối số khách vượt sức chứa (400) và đổi sang bàn đã đặt (409), giữ dữ liệu cũ. Đổi từ 2 lên 3 khách thành công (#33). |
 | 6 | Hai nhân viên cùng gọi món cho một bàn | Bắt buộc | TV3 | API | 15/12/2026 | db2d468 | Đạt | `phucvu01` và `phucvu02` gửi order cho cùng phiên: hai order khác nhau, không order nào ghi đè (BR-B07) |
 | 7 | Một món chỉ phục vụ được một phần | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Đạt | Ngô chiên 3: làm 1, phục vụ 1; `POST /order-lines/{id}/cancel-requests` 2 phần "Hết món" → bếp `POST /cancel-requests/{id}/station-response` dừng 2 → Đã phục vụ 1, đã hủy 2; tạm tính chỉ tính 1 phần (BR-C01, BR-C03, BR-E03) |
 | 8 | Khách gọi thêm bia nhiều lần | Bắt buộc | TV3 | API | 15/12/2026 | db2d468 | Đạt | Gọi bia 4 lần trong một phiên: mỗi lần một order mới, đủ 5 phiếu ở quầy bia (BR-B04, BR-B05). Chưa đo "≤ 2 chạm" trên giao diện |
@@ -41,16 +46,16 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 11 | Nhân viên mang nhầm món | Bắt buộc | TV5 | API | 13/12/2026 | 17f4297 | Đạt | Chưa dùng: hủy "Phục vụ nhầm" (quản ca duyệt), gọi lại và liên kết. Đã dùng, đồng ý trả: `POST /order-lines/{id}/misserved-transfer` → bàn đúng miễn 1, bàn nhầm thêm dòng Đã phục vụ cùng giá, liên kết dòng gốc. Không đồng ý: `POST /order-lines/{id}/waive` bằng PIN (BR-C05, BR-C09, BR-C10). Lần 12/12 Không đạt (#100) |
 | 12 | Khách trả lại bia chưa mở | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `return-request.service.spec.ts`, `billing-calculator.spec.ts` V4, V5 (BR-C08, BR-E03, BR-E04) |
 | 13 | Khách quét QR xem món; QR phiên đã đóng | Nên có | TV3 | API | 15/12/2026 | db2d468 | Đạt | `GET /api/qr/{token}` không cần đăng nhập, 200, không có tên khách hay nhân viên. Phiên đã thu tiền và đóng (`/close`) → 404 "phiên đã kết thúc" (BR-B12) |
-| 14 | Khách chuyển bàn khi món đang chế biến | Bắt buộc | TV2 | API | 15/12/2026 | db2d468 | Đạt | Quầy bia đang làm món (START), `POST /sessions/{id}/transfer-table` sang bàn Trống: bàn mới Có khách, bàn cũ Chờ dọn, order và trạng thái món giữ nguyên, phiếu quầy hiện bàn mới. Chuyển sang bàn Chờ dọn → 409 (BR-D01, BR-D02) |
-| 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 | – | 15/12/2026 | db2d468 | Chưa làm | Ghép bàn chưa cài: không có route (#36) |
-| 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 | – | 15/12/2026 | db2d468 | Chưa làm | Gộp phiên chưa cài (cùng nhóm ghép bàn, #36) |
+| 14 | Khách chuyển bàn khi món đang chế biến | Bắt buộc | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Chuyển bàn khi đang chế biến, giữ order, kiểm tra thông báo đổi bàn cho bếp và quầy bia cùng nhật ký chuyển bàn. |
+| 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Ghép hai bàn trống giữ nguyên order. Nếu một bàn đang được giữ, trả 409 và không ghép dở dang (#36). |
+| 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Chặn gộp khi chưa xác nhận hoặc có hóa đơn trả một phần. Gộp thành công chuyển bàn, đóng phiên nguồn và bảo toàn lịch sử thu (#36). |
 | 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả | 15/12/2026 | db2d468 | Chỉ đặc tả | Thuộc phạm vi tầng Mở rộng, chỉ nêu trong báo cáo |
 | 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Bắt buộc | TV4 | Unit, API | 13/12/2026 | 62cfbce | Đạt | API trên CSDL thật 17/17 bước đạt (`backend/test/kich-ban/kb18.mjs`): yêu cầu thanh toán → Chờ thanh toán, trả dòng chưa phục vụ; tạm tính bị chặn khi còn món chưa phục vụ (409 `UNSERVED_LINES`) cho tới khi hủy món, và khi đồ trả chờ quầy bia (409 `RETURN_PENDING`); kiểm đồ chỉ có chai/lon/két, két nhập theo chai, trả quá số phục vụ → 400; phục vụ không xác nhận thay quầy (403); tạm tính theo số quầy xác nhận (380.000đ), lập lại không đổi gì; gọi thêm → phiên về Đang phục vụ, phiên bản dòng món tăng, tạm tính mới 390.000đ = hóa đơn (BR-E01–E05). Màn thanh toán gắn kiểm đồ từ #94 |
 | 19 | Một khách thanh toán trước rồi rời bàn | Nên có | TV4 | Unit | 15/12/2026 | db2d468 | Đạt | `payment.services.spec.ts` A3: thu một phần, phiên không đóng (BR-E08); tách hóa đơn theo món chờ #95. Chạy lại 15/12 (`db2d468`): `vitest` payment, shift, order.service 146/146. |
 | 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 | Unit | 13/12/2026 | 62cfbce | Chưa làm | Tách theo món đã đạt (#95): `invoice-math.spec.ts`, `payment.services.spec.ts` (BR-E07, BR-H06). Chia đều chưa làm (#34) |
 | 21 | Thanh toán kết hợp tiền mặt và chuyển khoản | Nên có | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts` V7, `billing-calculator.spec.ts` (BR-E09, BR-E11) |
 | 22 | Khách gọi thêm sau khi nhận phiếu tạm tính | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `order.service.spec.ts` (BR-B01, BR-E05) |
-| 23 | Chuyển khoản chưa thành công; khách bỏ về | Bắt buộc | TV4 | Unit, API | 16/12/2026 | 29abb49 | Đạt | Chạy lại trên main sau #110 và #116, CSDL seed mới. Đóng phiên thất thu: `backend/test/kich-ban/kb23.mjs` 19/19 bước đạt (chuyển khoản Chờ xác nhận chưa tính vào đã thu, chặn thất thu khi còn chuyển khoản chờ, Thất bại, quản ca duyệt PIN, hóa đơn Thất thu giữ 50.000đ đã thu, bàn Chờ dọn rồi Trống; UC-F04 A3, BR-E16). Mã QR: thu ngân lấy được mã VietQR có số tiền và nội dung là mã hóa đơn (tài khoản thử theo P20), phục vụ bị chặn 403, giao dịch đã xác nhận thì không cấp mã nữa (409) |
+| 23 | Chuyển khoản chưa thành công; khách bỏ về | Bắt buộc | TV4 | Unit, API | 16/12/2026 | 29abb49 | Đạt | Chạy lại trên main sau #110 và #116, CSDL seed mới. Đóng phiên thất thu: `backend/test/kich-ban/kb23.mjs` 19/19 bước đạt, 20/20 sau khi TV2 bổ sung kiểm tra VietQR (#102) (chuyển khoản Chờ xác nhận chưa tính vào đã thu, chặn thất thu khi còn chuyển khoản chờ, Thất bại, quản ca duyệt PIN, hóa đơn Thất thu giữ 50.000đ đã thu, bàn Chờ dọn rồi Trống; UC-F04 A3, BR-E16). Mã QR: thu ngân lấy được mã VietQR có số tiền và nội dung là mã hóa đơn (tài khoản thử theo P20), phục vụ bị chặn 403, giao dịch đã xác nhận thì không cấp mã nữa (409) |
 | 24 | Hai thu ngân thao tác trên cùng hóa đơn | Bắt buộc | TV4 | Unit | 15/12/2026 | db2d468 | Đạt | `payment.services.spec.ts`: 409 `INVOICE_CHANGED`, chống trùng (BR-E12). Chạy lại 15/12 (`db2d468`): `vitest` payment, shift, order.service 146/146. |
 | 25 | Thanh toán xong chưa rời bàn, gọi thêm | Bắt buộc | TV4 | Unit | 15/12/2026 | db2d468 | Đạt | `payment.services.spec.ts`, `order.service.spec.ts` (BR-B01, BR-E14, BR-E15). Chạy lại 15/12 (`db2d468`): `vitest` payment, shift, order.service 146/146. |
 | 26 | Phát hiện sai hóa đơn sau khi thanh toán | Mở rộng | TV4 | Đặc tả | 12/12/2026 | 06d4af3 | Chỉ đặc tả | `docs/dac-ta/nhom-eh.md` UC-E05 |
@@ -74,16 +79,16 @@ Theo BR-F08, các khoản thu lấy theo mã ca thu ngân. Mục hủy và miễ
 
 ## 4. Tổng hợp
 
-Cập nhật 16/12/2026 (TV5): kịch bản 23 chạy lại trên `29abb49`, các dòng khác trên `db2d468`.
+Ngày 16/12/2026, TV2 cập nhật KB1–5 và 14–16 trên `a5dd229`, KB23 trên `29abb49`. Các dòng khác giữ kết quả của nhóm trong #134.
 
 | Tầng | Số kịch bản | Đạt | Không đạt | Chưa làm | Chỉ đặc tả |
 | --- | --- | --- | --- | --- | --- |
-| Bắt buộc | 20 | 19 | 1 | 0 | – |
-| Nên có | 9 | 3 | 0 | 6 | – |
+| Bắt buộc | 20 | 20 | 0 | 0 | – |
+| Nên có | 9 | 8 | 0 | 1 | – |
 | Mở rộng | 2 | – | – | – | 2 |
 
 Kịch bản 31 tính vào Bắt buộc (phần nhật ký); phần chốt ca ghi trong cột Ghi chú.
 
-Một kịch bản Bắt buộc không đạt: 1 (bàn có lượt đặt sắp tới vẫn mở phiên được, chờ #33). Sáu kịch bản Nên có chưa làm: 3, 4, 5 (đặt bàn, #33), 15, 16 (ghép bàn, #36), 20 (chia đều, #34).
+Còn KB20 (chia đều, #34) chưa làm. KB29 đạt ở mức API, phần giao diện ghi riêng tại bảng kết quả.
 
-Kịch bản 1–6, 8, 13–16, 29, 30 do TV5 chạy bù ngày 15/12 vì dòng của TV2, TV3 còn trống; hai bạn chạy lại bằng giao diện nếu muốn thay kết quả.
+TV5 chạy bù ngày 15/12. Kết quả E2E sau khi merge thay thế các dòng TV2 của lần chạy đó.
