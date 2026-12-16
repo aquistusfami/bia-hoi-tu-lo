@@ -321,12 +321,22 @@ export default function App() {
   return <AuthenticatedApp />
 }
 
+const LOCKED = 'locked'
+function readLocked() {
+  try { return sessionStorage.getItem(LOCKED) === '1' } catch { return false }
+}
+function writeLocked(v: boolean) {
+  try { v ? sessionStorage.setItem(LOCKED, '1') : sessionStorage.removeItem(LOCKED) } catch { /* bỏ qua */ }
+}
+
 function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(!getToken())
   const [idleMinutes, setIdleMinutes] = useState(0)
-  const [locked, setLocked] = useState(false)
-  const lock = useCallback(() => setLocked(true), [])
+  // BR-G03: giữ trạng thái khóa qua F5, nếu không tải lại trang là vào thẳng tài khoản cũ mà không cần PIN.
+  const [locked, setLockedState] = useState(() => readLocked())
+  const setLocked = useCallback((v: boolean) => { writeLocked(v); setLockedState(v) }, [])
+  const lock = useCallback(() => setLocked(true), [setLocked])
   useIdleLock(!!user && !locked, idleMinutes, lock)
 
   useEffect(() => {
