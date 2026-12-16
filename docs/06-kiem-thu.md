@@ -1,6 +1,6 @@
 # Kiểm thử theo 31 kịch bản nghiệm thu
 
-Người điều phối: TV5 · Việc 13 (issue #37) · Hạn 12/12/2026 · Cập nhật: 16/12/2026
+Người điều phối: TV5 · Việc 13 (issue #37) · Hạn 12/12/2026 · Cập nhật: 13/12/2026
 
 Kịch bản và kết quả mong đợi: [`01-tong-quan-nghiep-vu.md`](01-tong-quan-nghiep-vu.md) mục 10 (đó là điều kiện đạt, file này không chép lại). Mỗi người chạy các kịch bản thuộc nhóm nghiệp vụ của mình và điền vào bảng ở mục 3.
 
@@ -28,11 +28,11 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 
 | # | Kịch bản | Tầng | Người | Cách kiểm | Ngày | Commit | Kết quả | Ghi chú, issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Khách đến trực tiếp khi còn bàn | Bắt buộc | TV2 | E2E | 16/12/2026 | edf0320 | Đạt | POST /api/sessions mở phiên 4 khách đúng người phụ trách, bàn Có khách. Số khách 0 trả 400. |
-| 2 | Khách đến khi hết bàn | Bắt buộc | TV2 | E2E | 16/12/2026 | edf0320 | Đạt | Lấp các bàn trống rồi mở lại bàn có khách, API trả 409 và số phiên không đổi. |
-| 3 | Đoàn 30 người đặt nhiều bàn | Nên có | TV2 | Đối chiếu main | 16/12/2026 | edf0320 | Chưa làm | Chưa có trên main. Xem kết quả tích hợp bên dưới. |
-| 4 | Khách đặt bàn đến muộn hoặc không đến | Nên có | TV2 | Đối chiếu main | 16/12/2026 | edf0320 | Chưa làm | Chưa có trên main. Xem kết quả tích hợp bên dưới. |
-| 5 | Khách thay đổi số người | Nên có | TV2 | Đối chiếu main | 16/12/2026 | edf0320 | Chưa làm | Chưa có trên main. Xem kết quả tích hợp bên dưới. |
+| 1 | Khách đến trực tiếp khi còn bàn | Bắt buộc | TV2 |  |  |  |  |  |
+| 2 | Khách đến khi hết bàn | Bắt buộc | TV2 |  |  |  |  |  |
+| 3 | Đoàn 30 người đặt nhiều bàn | Nên có | TV2 |  |  |  |  |  |
+| 4 | Khách đặt bàn đến muộn hoặc không đến | Nên có | TV2 |  |  |  |  |  |
+| 5 | Khách thay đổi số người | Nên có | TV2 |  |  |  |  |  |
 | 6 | Hai nhân viên cùng gọi món cho một bàn | Bắt buộc | TV3 |  |  |  |  |  |
 | 7 | Một món chỉ phục vụ được một phần | Bắt buộc | TV5 | API | 12/12/2026 | 4ba145d | Đạt | Ngô chiên 3: làm 1, phục vụ 1; `POST /order-lines/{id}/cancel-requests` 2 phần "Hết món" → bếp `POST /cancel-requests/{id}/station-response` dừng 2 → Đã phục vụ 1, đã hủy 2; tạm tính chỉ tính 1 phần (BR-C01, BR-C03, BR-E03) |
 | 8 | Khách gọi thêm bia nhiều lần | Bắt buộc | TV3 |  |  |  |  |  |
@@ -41,10 +41,10 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 11 | Nhân viên mang nhầm món | Bắt buộc | TV5 | API | 13/12/2026 | 17f4297 | Đạt | Chưa dùng: hủy "Phục vụ nhầm" (quản ca duyệt), gọi lại và liên kết. Đã dùng, đồng ý trả: `POST /order-lines/{id}/misserved-transfer` → bàn đúng miễn 1, bàn nhầm thêm dòng Đã phục vụ cùng giá, liên kết dòng gốc. Không đồng ý: `POST /order-lines/{id}/waive` bằng PIN (BR-C05, BR-C09, BR-C10). Lần 12/12 Không đạt (#100) |
 | 12 | Khách trả lại bia chưa mở | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `return-request.service.spec.ts`, `billing-calculator.spec.ts` V4, V5 (BR-C08, BR-E03, BR-E04) |
 | 13 | Khách quét QR xem món; QR phiên đã đóng | Nên có | TV3 |  |  |  |  |  |
-| 14 | Khách chuyển bàn khi món đang chế biến | Bắt buộc | TV2 | E2E | 16/12/2026 | edf0320 | Đạt | A01 có món IN_PROGRESS. Chuyển sang bàn có khách trả 409. Chuyển thành công giữ nguyên order, dòng món, bàn cũ Chờ dọn, có nhật ký và thông báo tới gateway bếp, quầy. |
-| 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 | Đối chiếu main | 16/12/2026 | edf0320 | Chưa làm | Chưa có trên main. Xem kết quả tích hợp bên dưới. |
-| 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 | Đối chiếu main | 16/12/2026 | edf0320 | Chưa làm | Chưa có trên main. Xem kết quả tích hợp bên dưới. |
-| 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả | 16/12/2026 | edf0320 | Chỉ đặc tả | Đối chiếu UC-D03, BR-D07–08. Mỗi phiên còn ít nhất một bàn, bảo toàn số lượng và phân bổ khoản đã thu theo đặc tả. |
+| 14 | Khách chuyển bàn khi món đang chế biến | Bắt buộc | TV2 |  |  |  |  |  |
+| 15 | Ghép nhiều bàn cho một đoàn | Nên có | TV2 |  |  |  |  |  |
+| 16 | Hai nhóm đang ăn muốn gộp chung | Nên có | TV2 |  |  |  |  |  |
+| 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả |  |  |  |  |
 | 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Bắt buộc | TV4 | Unit, API | 13/12/2026 | 62cfbce | Đạt | API trên CSDL thật 17/17 bước đạt (`backend/test/kich-ban/kb18.mjs`): yêu cầu thanh toán → Chờ thanh toán, trả dòng chưa phục vụ; tạm tính bị chặn khi còn món chưa phục vụ (409 `UNSERVED_LINES`) cho tới khi hủy món, và khi đồ trả chờ quầy bia (409 `RETURN_PENDING`); kiểm đồ chỉ có chai/lon/két, két nhập theo chai, trả quá số phục vụ → 400; phục vụ không xác nhận thay quầy (403); tạm tính theo số quầy xác nhận (380.000đ), lập lại không đổi gì; gọi thêm → phiên về Đang phục vụ, phiên bản dòng món tăng, tạm tính mới 390.000đ = hóa đơn (BR-E01–E05). Màn thanh toán gắn kiểm đồ từ #94 |
 | 19 | Một khách thanh toán trước rồi rời bàn | Nên có | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts` A3: thu một phần, phiên không đóng (BR-E08); tách hóa đơn theo món chờ #95 |
 | 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 | Unit | 13/12/2026 | 62cfbce | Chưa làm | Tách theo món đã đạt (#95): `invoice-math.spec.ts`, `payment.services.spec.ts` (BR-E07, BR-H06). Chia đều chưa làm (#34) |
@@ -72,34 +72,16 @@ Các dòng 27, 28 và 31 ở trên lưu lần kiểm tra API trước. Lần ch�
 
 Theo BR-F08, các khoản thu lấy theo mã ca thu ngân. Mục hủy và miễn tiền lấy theo thời gian tại quán từ lúc nhận đến trước lúc gửi chốt, do nhật ký dòng món không lưu mã ca thu ngân. Nếu hai thu ngân có ca trùng giờ, cùng một thao tác có thể xuất hiện ở cả hai danh sách. Các mục này chỉ dùng đối chiếu, không cộng trừ lần nữa vào tiền thu.
 
-### Nhóm A+D ngày 16/12/2026
-
-Bảng trên ghi kết quả của `main` tại `edf0320`. TV2 chạy riêng các bước 1, 2 và 14 qua HTTP trên PostgreSQL 17 với dữ liệu mẫu. Phần kiểm tra bàn giữ cần #139. Các dòng “Chưa làm” phản ánh phạm vi của commit này.
-
-**Bản tích hợp** gồm #139 (`d2af6db`), #140 (`f3332ff`) và bản sửa TV2 trong nhánh này. Một bài E2E chạy liên tiếp cả tám kịch bản trên CSDL mới. Ngoài các bước đã ghi ở bảng trên, mở phiên, chuyển và ghép vào bàn giữ đều trả 409. Kiểm thử React xác nhận khi bàn trống cuối cùng đang giữ, giao diện báo hết bàn phù hợp và khóa thao tác chọn bàn đó.
-
-| Kịch bản | Kết quả trên bản tích hợp |
-| --- | --- |
-| 3 | Đặt 30 khách trên 8 bàn, trùng lịch trả 409. Nhận đủ bàn, trạng thái CHECKED_IN, không nhận lại. |
-| 4 | Quá P01 có cảnh báo, chỉ gia hạn một lần. Hết hạn mới xác nhận NO_SHOW và mở lại bàn được. |
-| 5 | PATCH từ chối vượt sức chứa (400) và trùng bàn (409), đổi 2 thành 3 khách thành công. Kiểm tra thêm bàn ở KB15. |
-| 15 | Ghép 2 bàn cùng phiên, giữ order. Nếu một bàn đang giữ thì cả thao tác bị hủy. Không mở trùng bàn đã ghép. |
-| 16 | Thiếu xác nhận trả 400, thanh toán dở trả 409. Khi gộp, chuyển bàn, order và hóa đơn, giữ giao dịch 50.000 đồng, đóng phiên nguồn với lý do MERGED. |
-
-Chạy lại từ `backend` sau khi cài phụ thuộc và tạo Prisma Client. Dùng PostgreSQL 17 **riêng, trống** vì bài kiểm thử lấp đầy các bàn còn lại. Đặt `DATABASE_URL` trỏ tới CSDL tạm, đặt `SEED_PASSWORD` và `SEED_PIN`, chạy `npx prisma migrate deploy`, `npx prisma db seed`, rồi bật `TV2_ISOLATED=1` cho `npm run test:e2e -- tv2`. Mã nguồn ở [tv2.e2e-spec.ts](../backend/test/tv2.e2e-spec.ts).
-
-Giới hạn kiểm thử. KB14 kiểm tra lệnh gửi qua RealtimeGateway, chưa quan sát hai thiết bị thật. KB5 chưa xác nhận gợi ý bàn liền kề trên giao diện. KB16 dùng hóa đơn và khoản thu dựng sẵn để kiểm tra chuyển dữ liệu. Sau khi nhóm gộp PR, chạy lại trên main để cập nhật mục 3.
-
 ## 4. Tổng hợp
 
 Điền sau khi chạy xong (TV5).
 
 | Tầng | Số kịch bản | Đạt | Không đạt | Chưa làm | Chỉ đặc tả |
 | --- | --- | --- | --- | --- | --- |
-| Bắt buộc | 20 | 15 | 1 | 0 | – |
-| Nên có | 9 | 2 | 0 | 6 | – |
-| Mở rộng | 2 | – | – | – | 2 |
+| Bắt buộc | 20 | 12 | 1 | 0 | – |
+| Nên có | 9 | 2 | 0 | 1 | – |
+| Mở rộng | 2 | – | – | – | 1 |
 
 Kịch bản 31 tính vào Bắt buộc (phần nhật ký); phần chốt ca ghi trong cột Ghi chú.
 
-Chưa có kết quả (tính đến 16/12): 6, 8, 13, 29, 30 (TV3).
+Chưa có kết quả (tính đến 13/12): 1–5, 14–17 (TV2); 6, 8, 13, 29, 30 (TV3).

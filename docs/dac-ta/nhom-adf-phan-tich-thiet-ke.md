@@ -291,3 +291,23 @@ Gọi API: đăng nhập `POST /api/auth/login`, nhận ca `POST /api/shifts`, r
 | 17 | Một nhóm tách thành hai nhóm | Đối chiếu `nhom-adf.md` UC-D03, BR-D07, BR-D08 | Ghi `Chỉ đặc tả` | BR-D07, BR-D08 | Mở rộng | – |
 
 Kịch bản 23 (đóng phiên thất thu) do TV4 chạy, TV2 hỗ trợ phần `closeWrittenOff` (PR #106). Kịch bản tầng Nên có mà code chưa vào `main` thì ghi `Chưa làm`, không ghi `Đạt`.
+
+### 7.1 Kết quả nhóm A+D ngày 16/12/2026
+
+Trên `main` tại `edf0320`, TV2 kiểm tra qua HTTP với PostgreSQL 17 và dữ liệu mẫu. Mở phiên 4 khách thành công, 0 khách trả 400. Khi hết bàn, mở trùng bàn có khách trả 409. Chuyển bàn A01 giữ nguyên order và dòng món đang chế biến, bàn cũ sang Chờ dọn. Các bước này chưa kiểm tra bàn giữ. Giữ kết luận KB1 **Không đạt** của TV5 tại #134 vì main thiếu BR-A04. KB17 chỉ đối chiếu UC-D03, BR-D07–08.
+
+**Bản tích hợp** gồm #139 (`d2af6db`), #140 (`f3332ff`) và bản sửa TV2 trong nhánh này. Một bài E2E chạy liên tiếp cả tám kịch bản trên CSDL mới. Ngoài các bước đã kiểm tra trên main, mở phiên, chuyển và ghép vào bàn giữ đều trả 409. Kiểm thử React xác nhận khi bàn trống cuối cùng đang giữ, giao diện báo hết bàn phù hợp và khóa thao tác chọn bàn đó.
+
+| Kịch bản | Kết quả trên bản tích hợp |
+| --- | --- |
+| 3 | Đặt 30 khách trên 8 bàn, trùng lịch trả 409. Nhận đủ bàn, trạng thái CHECKED_IN, không nhận lại. |
+| 4 | Quá P01 có cảnh báo, chỉ gia hạn một lần. Hết hạn mới xác nhận NO_SHOW và mở lại bàn được. |
+| 5 | PATCH từ chối vượt sức chứa (400) và trùng bàn (409), đổi 2 thành 3 khách thành công. Kiểm tra thêm bàn ở KB15. |
+| 15 | Ghép 2 bàn cùng phiên, giữ order. Nếu một bàn đang giữ thì cả thao tác bị hủy. Không mở trùng bàn đã ghép. |
+| 16 | Thiếu xác nhận trả 400, thanh toán dở trả 409. Khi gộp, chuyển bàn, order và hóa đơn, giữ giao dịch 50.000 đồng, đóng phiên nguồn với lý do MERGED. |
+
+Chạy lại từ `backend` sau khi cài phụ thuộc và tạo Prisma Client. Dùng PostgreSQL 17 **riêng, trống** vì bài kiểm thử lấp đầy các bàn còn lại. Đặt `DATABASE_URL` trỏ tới CSDL tạm, đặt `SEED_PASSWORD` và `SEED_PIN`, chạy `npx prisma migrate deploy`, `npx prisma db seed`, rồi bật `TV2_ISOLATED=1` cho `npm run test:e2e -- tv2`. Mã nguồn ở [tv2.e2e-spec.ts](../../backend/test/tv2.e2e-spec.ts).
+
+**Giới hạn kiểm thử**
+
+KB14 kiểm tra lệnh gửi qua RealtimeGateway, chưa quan sát hai thiết bị thật. KB5 chưa xác nhận gợi ý bàn liền kề trên giao diện. KB16 dùng hóa đơn và khoản thu dựng sẵn để kiểm tra chuyển dữ liệu. Sau khi nhóm gộp PR, chạy lại trên main để cập nhật mục 3.
