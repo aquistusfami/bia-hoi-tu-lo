@@ -26,12 +26,16 @@ interface SessionOrder {
   lines: DraftLine[]
 }
 
+// So khớp không dấu: gõ "lac rang" vẫn ra "Lạc rang". NFD không tách được đ nên đổi riêng.
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
 export function WaiterOrder({ userId, initialSessionId }: { userId: number; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
   const [sessionId, setSessionId] = useState(initialSessionId ? String(initialSessionId) : '')
   const [group, setGroup] = useState<'ALL' | 'BAR' | 'KITCHEN'>('ALL')
   const [menu, setMenu] = useState<MenuItem[]>([])
+  const [query, setQuery] = useState('')
   const [orders, setOrders] = useState<SessionOrder[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -184,7 +188,9 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   }))
   const qtyInCart = (unitId: number) => cart.find((c) => c.unit.id === unitId)?.qty ?? 0
   const groups = { ALL: 'Tất cả', BAR: 'Bia, đồ uống', KITCHEN: 'Món bếp' } as const
-  const shown = menu.filter((m) => m.active && !m.soldOut && (group === 'ALL' || m.station === group))
+  const q = fold(query.trim())
+  // Đang tìm thì tìm trong mọi nhóm, khỏi phải đổi nhóm trước.
+  const shown = menu.filter((m) => m.active && !m.soldOut && (q ? fold(m.name).includes(q) : group === 'ALL' || m.station === group))
 
   return (
     <section className="order">
@@ -211,6 +217,15 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           <button key={g} type="button" className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{groups[g]}</button>
         ))}
       </div>
+      <input
+        type="search"
+        className="menu-search"
+        placeholder="Tìm món, gõ không dấu cũng được"
+        aria-label="Tìm món"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {q && shown.length === 0 && <p className="muted">Không có món nào khớp “{query.trim()}”, hoặc món đó đang hết.</p>}
       {sessions.length > 0 && !sessionId && <p className="hint">Chọn bàn ở trên để gọi món.</p>}
       <div className="menu-grid">
         {shown.flatMap((item) => item.saleUnits.map((unit) => (
