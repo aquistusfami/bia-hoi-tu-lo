@@ -84,7 +84,12 @@ export function Reservations() {
     }
   }, [date, q])
 
-  useEffect(() => { void load() }, [load])
+  // BR-A07: tải lại mỗi 15 giây để lượt đặt vừa quá giờ hẹn hiện cảnh báo mà không phải tải lại trang.
+  useEffect(() => {
+    void load()
+    const timer = setInterval(() => void load(), 15_000)
+    return () => clearInterval(timer)
+  }, [load])
 
   async function loadAvailable(arrival: string, excludeId: number | null) {
     try {
