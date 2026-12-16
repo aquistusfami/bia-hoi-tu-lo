@@ -6,6 +6,7 @@ import { FloorPlan } from './Floor'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { Reservations } from './Reservations'
 import { ReturnConfirmPanel } from './Returns'
 import { ServeScreen } from './Serve'
 import { TableAdmin } from './TableAdmin'
@@ -182,6 +183,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
             onOpenSession={(id) => { setOrderSession(id); setView(views.includes('order') ? 'order' : 'payment') }}
           />
         )}
+        {current === 'reservations' && <Reservations />}
         {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
         {current === 'serve' && (
           <>
@@ -222,16 +224,17 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   )
 }
 
-type View = 'floor' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'params' | 'audit' | 'shift'
+type View = 'floor' | 'reservations' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'params' | 'audit' | 'shift'
 const viewsFor: Record<User['role'], View[]> = {
-  PHUC_VU: ['floor', 'order', 'serve', 'payment', 'shift'],
+  PHUC_VU: ['floor', 'reservations', 'order', 'serve', 'payment', 'shift'],
   BEP: ['station', 'shift'],
   QUAY_BIA: ['station', 'returns', 'shift'],
-  THU_NGAN: ['payment', 'floor', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
-  QUAN_CA: ['floor', 'serve', 'payment', 'returns', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
+  THU_NGAN: ['payment', 'floor', 'reservations', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
+  QUAN_CA: ['floor', 'reservations', 'serve', 'payment', 'returns', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
 }
 const viewInfo: Record<View, { label: string; icon: IconName }> = {
   floor: { label: 'Sơ đồ bàn', icon: 'grid' },
+  reservations: { label: 'Đặt bàn', icon: 'calendar' },
   order: { label: 'Gọi món', icon: 'note' },
   serve: { label: 'Mang món', icon: 'bell' },
   station: { label: 'Phiếu', icon: 'fire' },
@@ -246,9 +249,10 @@ const viewInfo: Record<View, { label: string; icon: IconName }> = {
 }
 
 // Bộ biểu tượng nét 2px, vẽ tay cho đủ các mục điều hướng.
-type IconName = 'grid' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'table' | 'users' | 'sliders' | 'clock' | 'user'
+type IconName = 'grid' | 'calendar' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'table' | 'users' | 'sliders' | 'clock' | 'user'
 const iconPaths: Record<IconName, string> = {
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v6M16 3v6',
   note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
   fire: 'M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 2s-.5-4 1-7z',

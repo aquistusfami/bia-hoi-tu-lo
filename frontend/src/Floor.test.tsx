@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+// UC-D02: ghép thêm bàn và gộp phiên từ sơ đồ bàn.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FloorPlan } from './Floor'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }))
+
+vi.mock('./api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./api')>()
+  return { ...actual, api: apiMock }
+})
+
+vi.mock('./realtime', () => ({ useRealtimeEvent: vi.fn() }))
+
+const openedAt = new Date().toISOString()
+const plan = [
+  {
+    id: 1,
+    name: 'Tầng 1',
+    tables: [
+      { id: 1, code: 'A1', capacity: 4, status: 'OCCUPIED' },
+      { id: 2, code: 'A2', capacity: 4, status: 'OCCUPIED' },
+      { id: 3, code: 'A3', capacity: 2, status: 'AVAILABLE' },
+    ],
+  },
+]
+const sessions = [{ id: 5, status: 'SERVING', tables: [{ id: 1, code: 'A1' }] }]
+const busy = [
+  { id: 5, status: 'SERVING', guestCount: 4, openedAt, tables: ['A1'] },
+  { id: 9, status: 'SERVING', guestCount: 2, openedAt, tables: ['A2'] },
+]
+
+let host: HTMLDivElement
+let root: Root
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve()
+  })
+}
+
+function button(label: string) {
+  const btn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(label))
+  if (!btn) throw new Error(`Button not found: ${label}`)
+  return btn
+}
+
+function clickButton(label: string) {
+  const btn = button(label)
+  act(() => { btn.click() })
+  return btn
+}
+
+function clickTable(code: string) {
+  const tile = [...host.querySelectorAll<HTMLButtonElement>('.table-tile')].find((b) => b.textContent?.includes(code))
+  if (!tile) throw new Error(`Table not found: ${code}`)
+  act(() => { tile.click() })
+}
+
+function mockFloor(extra: (path: string, init?: RequestInit) => Promise<unknown> | undefined, held: unknown[] = []) {
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/floor-plan') return plan
+    if (path === '/sessions/open') return sessions
+    if (path === '/checkout/sessions') return busy
+    if (path === '/ready-lines') return []
+    if (path === '/reservations/held-tables') return held
+    const result = extra(path, init)
+    if (result) return result
+    throw new Error(`Unexpected API call: ${path}`)
+  })
+}
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  apiMock.mockReset()
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+describe('FloorPlan UC-D02', () => {
+  it('BR-A04, BR-A11: bàn cuối đang giữ không được chọn để mở phiên hoặc ghép', async () => {
+    mockFloor(() => undefined, [{ tableId: 3, code: 'A3', arrivalTime: openedAt }])
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    expect(button('A3').disabled).toBe(true)
+    expect(host.textContent).toContain('Không còn bàn phù hợp')
+    clickTable('A1')
+    expect(button('Ghép bàn').disabled).toBe(true)
+  })
+
+  it('ghép bàn trống vào phiên đang mở kèm lý do', async () => {
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = []
+    mockFloor(async (path, init) => {
+      if (path !== '/sessions/5/attach-tables') return undefined
+      calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) })
+      return { sessionId: 5, tableIds: [3], tableCodes: ['A3'] }
+    })
+
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    clickTable('A1')
+    clickButton('Ghép bàn')
+    const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    act(() => { checkbox.click() })
+    clickButton('Ghép bàn')
+    await flush()
+
+    expect(calls).toEqual([{ path: '/sessions/5/attach-tables', body: { tableIds: [3], reason: 'PARTY_GREW' } }])
+  })
+
+  it('gộp phiên khác sau khi xem tóm tắt và xác nhận hai nhóm khách đồng ý', async () => {
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = []
+    mockFloor(async (path, init) => {
+      if (path === '/sessions/9/merge-preview') return { sessionId: 9, status: 'SERVING', orderCount: 2, paidAmount: 150_000 }
+      if (path === '/sessions/5/merge') {
+        calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) })
+        return { sessionId: 5, mergedSessionId: 9, status: 'SERVING', orderCount: 2, invoiceCount: 1, invoiceCodes: ['HD9N1'], paidAmount: 150_000, tableCodes: ['A1', 'A2'] }
+      }
+      return undefined
+    })
+
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    clickTable('A1')
+    clickButton('Gộp với phiên khác')
+
+    const select = host.querySelector<HTMLSelectElement>('select')!
+    act(() => {
+      select.value = '2'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await flush()
+    expect(host.textContent).toContain('2 order')
+    expect(host.textContent).toContain('150.000đ')
+
+    const confirm = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(button('Gộp phiên').disabled).toBe(true)
+    act(() => { confirm.click() })
+    expect(button('Gộp phiên').disabled).toBe(false)
+    clickButton('Gộp phiên')
+    await flush()
+
+    expect(calls).toEqual([{ path: '/sessions/5/merge', body: { mergeSessionId: 9, customersConfirmed: true } }])
+  })
+
+  it('không cho gộp khi chưa xem được tóm tắt phiên bị gộp', async () => {
+    mockFloor(async (path) => {
+      if (path === '/sessions/9/merge-preview') throw new Error('Mất kết nối')
+      return undefined
+    })
+
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    clickTable('A1')
+    clickButton('Gộp với phiên khác')
+    const select = host.querySelector<HTMLSelectElement>('select')!
+    act(() => {
+      select.value = '2'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await flush()
+    act(() => { host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click() })
+
+    expect(host.textContent).toContain('Mất kết nối')
+    expect(button('Gộp phiên').disabled).toBe(true)
+  })
+})

@@ -3,6 +3,7 @@ import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { DispatchPolicy } from '../dispatch/dispatch.policy.js';
+import { ReservationModule } from '../reservation/reservation.module.js';
 import { CancelRequestController } from './cancel-request.controller.js';
 import { CancelRequestRepository } from './cancel-request.repository.js';
 import { CancelRequestService } from './cancel-request.service.js';
@@ -26,6 +27,8 @@ import { SessionLifecycleController } from './session-lifecycle.controller.js';
 import { SessionLifecyclePolicy } from './session-lifecycle.policy.js';
 import { SessionLifecycleRepository } from './session-lifecycle.repository.js';
 import { SessionLifecycleService } from './session-lifecycle.service.js';
+import { SessionGroupRepository } from './session-group.repository.js';
+import { SessionGroupService } from './session-group.service.js';
 import { SessionTransferController } from './session-transfer.controller.js';
 import { SessionTransferRepository } from './session-transfer.repository.js';
 import { SessionTransferService } from './session-transfer.service.js';
@@ -40,7 +43,7 @@ import { SessionService } from './session.service.js';
 // CurrentShift (BR-F01) inject thẳng từ ShiftModule toàn cục (#64), không import ShiftModule.
 // BilledLineGuard (BR-E08) inject từ BilledLineModule toàn cục của payment, không import PaymentModule (tránh vòng payment → session).
 @Module({
-  imports: [AuditModule, AuthModule, CatalogModule],
+  imports: [AuditModule, AuthModule, CatalogModule, ReservationModule],
   controllers: [
     CancelRequestController,
     LineReplacementController,
@@ -68,6 +71,8 @@ import { SessionService } from './session.service.js';
     SessionLifecyclePolicy,
     SessionLifecycleRepository,
     SessionLifecycleService,
+    SessionGroupRepository,
+    SessionGroupService,
     SessionTransferRepository,
     SessionTransferService,
     SessionPolicy,
@@ -86,6 +91,7 @@ import { SessionService } from './session.service.js';
     SessionService,
     SessionLifecycleService,
     SessionClosingService,
+    SessionGroupService,
     SessionTransferService,
   ],
 })

@@ -7,11 +7,14 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type PrepStation, type Role } from '../src/generated/prisma/client.js';
+import { encryptPhone, resolvePhoneKey } from '../src/reservation/phone-cipher.js';
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }) });
 const hasher = new PasswordHasher();
 const password = process.env.SEED_PASSWORD || 'Bia@2026';
 const supervisorPin = process.env.SEED_PIN || '2468';
+// BR-G06: SĐT của lượt đặt mẫu cũng lưu mã hóa như dữ liệu thật.
+const phoneKey = resolvePhoneKey();
 
 // ---- Tham số P01–P20 (docs/02-quy-tac-nghiep-vu.md) ----
 const params = [
@@ -283,7 +286,7 @@ async function seedOperations() {
     await tx.reservation.create({
       data: {
         customerName: 'Anh Minh',
-        phone: '0900000000',
+        phone: encryptPhone('0900000000', phoneKey),
         guestCount: 10,
         arrivalTime: tonight,
         note: 'Sinh nhật',
@@ -373,11 +376,11 @@ async function seedOperations() {
       return d;
     };
     await tx.reservation.create({
-      data: { customerName: 'Chị Thu', phone: '0912345678', guestCount: 12, arrivalTime: at(0, 20), note: 'Liên hoan phòng kế toán',
+      data: { customerName: 'Chị Thu', phone: encryptPhone('0912345678', phoneKey), guestCount: 12, arrivalTime: at(0, 20), note: 'Liên hoan phòng kế toán',
         tables: { create: [{ tableId: table.B05 }] } },
     });
     await tx.reservation.create({
-      data: { customerName: 'Anh Dũng', phone: '0987654321', guestCount: 4, arrivalTime: at(1, 18, 30), tables: { create: [{ tableId: table.A10 }] } },
+      data: { customerName: 'Anh Dũng', phone: encryptPhone('0987654321', phoneKey), guestCount: 4, arrivalTime: at(1, 18, 30), tables: { create: [{ tableId: table.A10 }] } },
     });
   });
   await seedHistory();

@@ -31,6 +31,27 @@ export class InvoiceRepository {
     });
   }
 
+  /** BR-D06: phiên còn hóa đơn Mở hoặc Trả một phần (đang thanh toán dở) thì không gộp. */
+  findBlockingMerge(
+    sessionIds: number[],
+    tx: DbTx,
+  ): Promise<{ code: string; status: InvoiceStatus } | null> {
+    return tx.invoice.findFirst({
+      where: { sessionId: { in: sessionIds }, status: { in: ['OPEN', 'PARTIALLY_PAID'] } },
+      select: { code: true, status: true },
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  /** BR-D05: chuyển mọi hóa đơn (kèm dòng hóa đơn và giao dịch) sang phiên còn lại. */
+  async moveSession(fromSessionId: number, intoSessionId: number, tx: DbTx): Promise<number> {
+    const { count } = await tx.invoice.updateMany({
+      where: { sessionId: fromSessionId },
+      data: { sessionId: intoSessionId },
+    });
+    return count;
+  }
+
   /** BR-F05: hóa đơn chưa trả xong và giao dịch có phần chuyển khoản dư Chờ hoàn (BR-E09) của các phiên. */
   findUnsettledBySessions(sessionIds: number[], tx: DbTx = this.prisma) {
     return tx.invoice.findMany({

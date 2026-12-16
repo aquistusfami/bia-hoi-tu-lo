@@ -10,7 +10,7 @@ export type DbTx = Prisma.TransactionClient;
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor() {
-    super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }) });
   }
 
   // Dùng tx nếu đang ở trong giao dịch, ngược lại dùng kết nối mặc định.

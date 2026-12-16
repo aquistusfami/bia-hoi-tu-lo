@@ -7,6 +7,7 @@ import type { CurrentShift } from '../common/current-shift.js';
 import type { DomainEventBus } from '../common/domain-event.bus.js';
 import type { PrismaService } from '../common/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { ReservationService } from '../reservation/reservation.service.js';
 import type { SessionClosingRepository } from './session-closing.repository.js';
 import type { SessionTransferRepository } from './session-transfer.repository.js';
 import { SessionTransferService } from './session-transfer.service.js';
@@ -30,6 +31,7 @@ function setup(sessionStatus: string | null = 'SERVING') {
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const events = { publish: vi.fn() };
   const shift = { require: vi.fn().mockResolvedValue({ id: 1, staffId: 7, supervisorId: 1 }) };
+  const reservations = { assertNotHeld: vi.fn().mockResolvedValue(undefined) };
   const service = new SessionTransferService(
     prisma as unknown as PrismaService,
     locks as unknown as SessionClosingRepository,
@@ -39,8 +41,9 @@ function setup(sessionStatus: string | null = 'SERVING') {
     { now: () => now } as unknown as ClockService,
     events as unknown as DomainEventBus,
     shift as unknown as CurrentShift,
+    reservations as unknown as ReservationService,
   );
-  return { service, prisma, links, tables, audit, events, shift };
+  return { service, prisma, links, tables, audit, events, shift, reservations };
 }
 
 describe('SessionTransferService.transfer (UC-D01)', () => {
@@ -113,6 +116,15 @@ describe('SessionTransferService.transfer (UC-D01)', () => {
     const { service, prisma } = setup();
     await expect(service.transfer(5, { ...input, reason: 'OTHER' }, user)).rejects.toThrow(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('bàn đích đang bị giữ cho lượt đặt: từ chối, không chuyển (BR-A04, BR-D01)', async () => {
+    const { service, reservations, links, events } = setup();
+    reservations.assertNotHeld.mockRejectedValue(new ConflictException('Đã có khách đặt bàn A02 lúc 19:00'));
+    await expect(service.transfer(5, input, user)).rejects.toThrow('Đã có khách đặt');
+    expect(reservations.assertNotHeld).toHaveBeenCalledWith([2], tx);
+    expect(links.moveTable).not.toHaveBeenCalled();
+    expect(events.publish).not.toHaveBeenCalled();
   });
 
   it('bàn đích trùng bàn nguồn: từ chối', async () => {
