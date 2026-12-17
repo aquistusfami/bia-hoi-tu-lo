@@ -193,7 +193,7 @@ Quy ước chung cho cả nhóm:
 - **A3 – Số giảm không hợp lệ** (bước 2): số tiền giảm ≤ 0, hoặc lớn hơn số phải trả trước giảm trừ số đã thu (giảm thêm sẽ phải hoàn tiền, UC-E05 thuộc tầng Mở rộng), thì hệ thống báo lỗi, quay lại bước 1.
 - **A4 – Bỏ giảm giá**: thu ngân xóa giảm giá trên hóa đơn Mở hoặc Trả một phần; hệ thống tính lại số phải trả, còn phải trả và ghi nhật ký.
 - **A5 – Hóa đơn đang có chuyển khoản chờ xác nhận**: hệ thống không cho giảm hay bỏ giảm giá, vì số tiền khách đang chuyển phải khớp số phải trả (BR-E11). Thu ngân xác nhận hoặc hủy giao dịch đó trước.
-- **A6 – Giảm hết phần còn phải trả** (bước 4, hóa đơn Trả một phần): số giảm bằng số phải trả trước giảm trừ số đã thu thì còn phải trả về 0; hệ thống chuyển hóa đơn sang Đã thanh toán như khi nhận giao dịch thành công cuối (chốt thuế suất theo thời điểm này, BR-H02) và kiểm đóng phiên (BR-E14).
+- **A6 – Giảm hết phần còn phải trả** (bước 4): số giảm bằng số phải trả trước giảm trừ số đã thu thì còn phải trả về 0. Áp dụng cho cả hóa đơn Trả một phần lẫn hóa đơn Mở chưa thu đồng nào (giảm 100%, số phải trả về 0đ). Hệ thống chuyển hóa đơn sang Đã thanh toán như khi nhận giao dịch thành công cuối (chốt thuế suất theo thời điểm này, BR-H02) và kiểm đóng phiên (BR-E14).
 
 #### Yêu cầu đặc biệt
 
