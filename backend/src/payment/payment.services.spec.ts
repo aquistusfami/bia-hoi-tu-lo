@@ -67,6 +67,7 @@ function setup() {
     unserved: [] as UnservedLine[],
     pendingReturns: false,
     shiftOpen: true,
+    units: structuredClone(units), // danh mục hiện tại; test sửa được (BR-G09)
     notified: [] as { role: Role; event: RealtimeEvent }[],
     closedWrittenOff: null as { sessionId: number; amount: number } | null,
     // P20 theo prisma/seed.ts (tài khoản thử, #102)
@@ -119,6 +120,9 @@ function setup() {
     },
     bumpVersion: async (id: number) => {
       inv(id).version++;
+    },
+    freezeLines: async (id: number, lines: { orderLineId: number; amount: number; taxGroupId: number; name: string | null }[]) => {
+      for (const l of lines) Object.assign(inv(id).lines.find((x) => x.orderLineId === l.orderLineId)!, l);
     },
     setStatus: async (id: number, status: InvoiceWithLines['status'], issuedAt: Date | null) =>
       void Object.assign(inv(id), { status }, issuedAt ? { issuedAt } : {}),
@@ -183,7 +187,7 @@ function setup() {
     getUnservedLines: async () => clone(db.unserved),
     listForCheckout: async () => [],
   };
-  const catalog = { getSaleUnits: async (ids: number[]) => units.filter((u) => ids.includes(u.id)) };
+  const catalog = { getSaleUnits: async (ids: number[]) => clone(db.units.filter((u) => ids.includes(u.id))) };
   const notifier = { notifyRole: (role: Role, event: RealtimeEvent) => void db.notified.push({ role, event }) };
   const currentShift = {
     async findOpen(staffId: number) {
@@ -709,6 +713,34 @@ describe('RevenueReportService (UC-H01 A4, BR-H14)', () => {
     const onlyNewYear = await reports.revenueByTaxGroup('2027-01-01', '2027-01-01');
     expect(onlyNewYear.total).toMatchObject({ invoiceCount: 1, grossAmount: 110_000 });
     expect(localDate(db.invoices[1].issuedAt!)).toBe('2027-01-01');
+  });
+
+  it('BR-E15, BR-G09: sửa giá hoàn vỏ, nhóm thuế, tên đơn vị bán sau khi thu không đổi hóa đơn đã thu và báo cáo thuế (#120)', async () => {
+    const { db, invoices, payments, reports } = setup();
+    db.units.push({ id: 30, name: 'Két bia (20 chai)', taxGroupId: BEER, bottlesPerUnit: 20, refundPerBottle: 5_000 });
+    // đồ ăn 300.000; két 200.000 trả 1 chai, hoàn 5.000 → 195.000
+    db.session.lines = [line(1, 10, 300_000, 1), line(2, 30, 200_000, 1, { bottlesReturned: 1 })];
+    await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 1, cash(0, 495_000));
+    // gọi thêm sau khi trả (BR-B01): hóa đơn 2 chưa trả, vẫn theo danh mục hiện tại
+    db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [...db.session.lines, line(3, 30, 200_000, 1, { bottlesReturned: 1 })] };
+    await invoices.openForSession(cashier, SESSION);
+    const day = localDate(db.now);
+    const before = { view: await invoices.view(1), report: await reports.revenueByTaxGroup(day, day) };
+    expect(before.view).toMatchObject({ status: 'PAID', amountDue: 495_000 });
+    expect(db.invoices[0].lines).toMatchObject([
+      { orderLineId: 1, amount: 300_000, taxGroupId: FOOD, name: 'Lẩu (nồi)' },
+      { orderLineId: 2, amount: 195_000, taxGroupId: BEER, name: 'Két bia (20 chai)' },
+    ]);
+
+    // quản ca sửa danh mục sau khi thu
+    Object.assign(db.units.find((u) => u.id === 30)!, { refundPerBottle: 8_000, taxGroupId: FOOD, name: 'Két bia mới' });
+    db.units.find((u) => u.id === 10)!.name = 'Lẩu thái';
+
+    expect(await invoices.view(1)).toEqual(before.view);
+    expect(await reports.revenueByTaxGroup(day, day)).toEqual(before.report);
+    // hóa đơn chưa trả thì tính theo danh mục mới
+    expect((await invoices.view(2)).lines).toMatchObject([{ orderLineId: 3, amount: 192_000, name: 'Két bia mới' }]);
   });
 
   it('khoảng ngày sai thì 400', async () => {

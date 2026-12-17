@@ -361,6 +361,7 @@ export class PaymentService {
   ): Promise<InvoiceStatus> {
     const status = this.calc.statusFor(allocatedTotal, amountDue);
     if (status === 'PAID') {
+      await this.invoiceService.freezeLines(inv, snap, priced, tx); // BR-E15, BR-G09 (#120)
       await this.invoices.setStatus(inv.id, 'PAID', now, tx);
       if (await this.sessionSettled(inv.sessionId, snap, priced, tx))
         await this.session.markPaid(inv.sessionId, tx);

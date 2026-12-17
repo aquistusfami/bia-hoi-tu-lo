@@ -6,11 +6,29 @@ import {
 
 // Dòng hóa đơn ↔ dòng món (BR-E07, BR-B01). Hàm thuần như BillingCalculator: không đọc CSDL.
 // Hóa đơn chỉ lưu phần số lượng (invoice_line.quantity); thành tiền tính lại từ ảnh chụp phiên
-// (/amountDue không lưu, docs/05 mục 2).
+// (/amountDue không lưu, docs/05 mục 2). Riêng hóa đơn Đã thanh toán: thành tiền, nhóm thuế, tên dòng được chốt
+// lúc sang Đã thanh toán (BR-E15, BR-G09, #120), đọc lại bằng frozenBilled.
 
 export interface InvoiceLineQty {
   orderLineId: number;
   quantity: number;
+  amount?: number | null; // chốt khi Đã thanh toán
+  taxGroupId?: number | null;
+  name?: string | null;
+}
+
+/**
+ * BR-E15, BR-G09: dòng đã chốt của hóa đơn Đã thanh toán; null nếu chưa chốt đủ (hóa đơn chưa trả xong,
+ * hoặc trả trước khi có cột chốt) để tính lại từ danh mục như cũ.
+ */
+export function frozenBilled(invoiceLines: InvoiceLineQty[]): BilledLine[] | null {
+  if (!invoiceLines.length || invoiceLines.some((l) => l.amount == null || l.taxGroupId == null)) return null;
+  return invoiceLines.map((l) => ({
+    orderLineId: l.orderLineId,
+    quantity: l.quantity,
+    amount: l.amount!,
+    taxGroupId: l.taxGroupId!,
+  }));
 }
 
 /**
