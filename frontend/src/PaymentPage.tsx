@@ -159,6 +159,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [checked, setChecked] = useState(false)
   const [bill, setBill] = useState<PreBill | null>(null)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
+  const [selectedId, setSelectedId] = useState<number>()
   const [splitting, setSplitting] = useState(false) // UC-E03
   const [limit, setLimit] = useState<DiscountLimit | null>(null) // P05
   const [seller, setSeller] = useState<Seller | null>(null)
@@ -278,7 +279,10 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       throw err
     }
   })
-  const replace = (inv: Invoice) => setInvoices((list) => list?.map((i) => (i.id === inv.id ? { ...i, ...inv } : i)) ?? null)
+  function replace(inv: Invoice) {
+    setSelectedId((current) => current ?? inv.id)
+    setInvoices((list) => list?.map((i) => (i.id === inv.id ? { ...i, ...inv } : i)) ?? null)
+  }
   // UC-E03: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới tách, gộp được (A3).
   const canSplit = invoices ? splittable(invoices) : []
   const merge = () => run(async () => setInvoices(await mergeInvoices(session.id, canSplit)))
@@ -286,6 +290,9 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const owed = invoices
     ? invoices.filter((i) => i.status === 'OPEN' || i.status === 'PARTIALLY_PAID').reduce((s, i) => s + i.remaining, 0)
     : bill?.remaining ?? 0
+
+  const active = invoices?.find((i) => i.id === selectedId) ?? invoices?.find((i) => i.remaining > 0) ?? invoices?.[0]
+  const pending = invoices?.flatMap((i) => i.payments).reduce((sum, p) => sum + (p.status === 'PENDING' ? p.amount : 0), 0) ?? 0
 
   return (
     <section className="pay">
@@ -333,12 +340,6 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
         </>
       )}
 
-      {canCollect && canSplit.length > 0 && !splitting && (
-        <div className="row">
-          <button className="secondary" disabled={busy} onClick={() => setSplitting(true)}>Tách hóa đơn</button>
-          {canSplit.length > 1 && <button className="secondary" disabled={busy} onClick={merge}>Gộp lại một hóa đơn</button>}
-        </div>
-      )}
       {splitting && (
         <SplitEditor
           sessionId={session.id}
@@ -348,28 +349,65 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
         />
       )}
 
-      {!splitting && invoices?.map((inv) => (
-        <InvoicePanel
-          key={inv.id}
-          invoice={inv}
-          session={session}
-          seller={seller}
-          isSupervisor={isSupervisor}
-          limit={limit}
-          onChange={replace}
-          onReopen={openInvoices}
-        />
-      ))}
-      {invoices && invoices.length > 0 && invoices.every((i) => i.status === 'PAID') && (
-        <div className="row">
-          <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi xác nhận khách đã rời.</p>
-          {/* UC-F04: thu ngân cũng được đóng phiên (BR-E14) */}
-          {canCollect && <button disabled={busy} onClick={() => void closeSession()}>Khách đã rời, đóng phiên</button>}
+      {!splitting && invoices && active && (
+        <div className="checkout-grid">
+          <aside className="checkout-summary" aria-label="Thanh toán cả bàn">
+            <dl aria-live="polite">
+              <div><dt>Tổng cả bàn</dt><dd>{vnd(invoices.reduce((sum, i) => sum + i.amountDue, 0))}</dd></div>
+              <div><dt>Đã thu</dt><dd>{vnd(invoices.reduce((sum, i) => sum + i.paid, 0))}</dd></div>
+              <div><dt>Còn lại</dt><dd>{vnd(owed)}</dd></div>
+            </dl>
+            {pending > 0 && <strong className="pending-total">Chờ xác nhận {vnd(pending)}</strong>}
+            {invoices.length > 1 && (
+              <div className="invoice-list" role="group" aria-label="Chọn hóa đơn">
+                {invoices.map((i) => (
+                  <button key={i.id} className="secondary" aria-pressed={active.id === i.id}
+                    onClick={() => setSelectedId(i.id)}>
+                    {i.code}
+                    <span>{i.payments.some((p) => p.status === 'PENDING') ? 'Chờ xác nhận' : invoiceStatus[i.status]} · {i.status === 'PAID' ? vnd(i.paid) : `Còn ${vnd(i.remaining)}`}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {canCollect && canSplit.length > 0 && (
+              <div className="row">
+                <button className="secondary" disabled={busy} onClick={() => setSplitting(true)}>Tách hóa đơn</button>
+                {canSplit.length > 1 && <button className="secondary" disabled={busy} onClick={merge}>Gộp lại một hóa đơn</button>}
+              </div>
+            )}
+            {invoices.every((i) => i.status === 'PAID') && (
+              <div className="row">
+                <p role="status">Đã thanh toán đủ. Bàn vẫn có khách cho tới khi xác nhận khách đã rời.</p>
+                {/* UC-F04: thu ngân cũng được đóng phiên (BR-E14) */}
+                {canCollect && <button disabled={busy} onClick={() => void closeSession()}>Khách đã rời, đóng phiên</button>}
+              </div>
+            )}
+          </aside>
+          <div className="invoice-detail">
+            {invoices.map((inv) => (
+              <div key={inv.id} hidden={inv.id !== active.id}>
+                <InvoicePanel
+                  invoice={inv}
+                  session={session}
+                  seller={seller}
+                  isSupervisor={isSupervisor}
+                  limit={limit}
+                  onChange={replace}
+                  onReopen={openInvoices}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {invoices?.length === 0 && <p>Bàn không còn món nào cần thu tiền.</p>}
 
-      {!splitting && owed > 0 && <WriteOffForm sessionId={session.id} amount={owed} onDone={onClosed} />}
+      {!splitting && owed > 0 && (
+        <details className="disclosure exceptions">
+          <summary>Xử lý thất thu</summary>
+          <WriteOffForm sessionId={session.id} amount={owed} onDone={onClosed} />
+        </details>
+      )}
     </section>
   )
 }

@@ -165,7 +165,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .opener button.secondary { background: transparent; color: #fff; border-color: #6b7280; }
 .opener button.secondary:hover { background: #1f2937; }
 .session-row { padding: 8px 0; border-top: 1px solid var(--line); }
-.transfer, .invoice { border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: grid; gap: 10px; }
+.transfer { border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: grid; gap: 10px; }
 @media (min-width: 700px) { .opener { bottom: 16px; } .opener-title { flex-basis: auto; align-self: center; margin-right: auto; } }
 @media (min-width: 1100px) { .table-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .table-tile { min-height: 112px; padding: 12px 14px; } }
 
@@ -305,4 +305,62 @@ button.pick { text-align: left; }
   .ticket-line .acts form { flex-wrap: wrap; }
   .table-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .table-tile { padding: 10px 8px; }
+}
+
+/* Thu ngân */
+.pay { max-width: 1160px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.pay > button { justify-self: start; }
+.checkout-grid { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.checkout-summary, .invoice { min-width: 0; display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; }
+.checkout-summary dl { display: grid; gap: 8px; margin: 0; }
+.checkout-summary dl div { display: flex; justify-content: space-between; gap: 6px; }
+.checkout-summary dd { margin: 0; font-weight: 700; }
+.checkout-summary dl div:last-child { color: var(--accent-strong); font-size: 1.2rem; font-weight: 700; }
+.pending-total { color: var(--warn); }
+.invoice-list { display: flex; gap: 8px; overflow: auto; }
+.invoice-list button { text-align: left; flex: none; }
+.invoice-list span { display: block; font-size: .875rem; font-weight: 500; }
+.invoice-list button[aria-pressed=true] { color: var(--accent-strong); border-color: var(--accent); background: #eff6ff; }
+.invoice, .invoice .card-inner { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.invoice :is(label, input, select) { min-width: 0; max-width: 100%; }
+.exceptions { color: var(--warn); }
+@media (min-width: 960px) {
+  .checkout-grid { grid-template-columns: minmax(320px, 34%) minmax(0, 1fr); }
+  .checkout-summary { position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow: auto; }
+  .invoice-list { flex-direction: column; max-height: 38dvh; }
+}
+@media (width < 700px) {
+  .checkout-summary, .invoice { padding: 10px; }
+  .invoice-list { flex-direction: column; max-height: 156px; }
+  .pay .due { font-size: 1.1rem; }
+  .pay :is(td, th) { font-size: .875rem; padding: 8px 3px; white-space: normal; }
+  .pay .num { white-space: nowrap; }
+  .pay .session-table td button { min-width: 0; padding-inline: 6px; }
+}
+
+/* Quản ca */
+.param-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+.param { display: grid; align-content: start; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.param :is(label, input, select), .admin-list :is(label, input, select) { min-width: 0; max-width: 100%; }
+.admin-list { grid-template-columns: minmax(0, 1fr); }
+.admin-list > input { max-width: 420px; }
+.admin-list .disclosure { width: fit-content; }
+.admin-list .disclosure .row { max-width: 350px; }
+.admin-list .audit-action { color: var(--accent-strong); background: transparent; padding: 4px 0; text-align: left; }
+.admin-list pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.decisions { gap: 20px; }
+.decisions button { min-width: 112px; }
+.mobile-label { display: none; }
+@media (width < 860px) {
+  .admin-list :is(table, tbody) { display: block; }
+  .admin-list thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .admin-list tr { display: grid; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .admin-list td { padding: 0; border: 0; overflow-wrap: anywhere; min-width: 0; }
+  .admin-list td:empty { display: none; }
+  .mobile-label, .audit td:first-child { display: inline; color: var(--muted); font-size: .875rem; }
+  .accounts tr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .accounts td:last-child { grid-column: 1 / -1; }
+  .accounts select { width: 100%; }
+  .admin-list .row > label { width: 100%; }
+  .admin-list input[type=datetime-local] { flex: 1; }
 }

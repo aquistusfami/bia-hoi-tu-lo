@@ -196,8 +196,10 @@ export function ApproveShifts() {
           </p>
           {s.cashClosing && <CashClosingDetail shiftId={s.id} counted={s.cashClosing.countedCash} explanation={s.cashClosing.explanation} />}
           {s.handoverFrom?.addenda.map((a, i) => <p key={i}>Bổ sung ({a.author.fullName}): {a.content}</p>)}
-          <button onClick={() => act(s.id, 'approve')}>Duyệt</button>
-          <button className="secondary" onClick={() => act(s.id, 'reject')}>Từ chối</button>
+          <div className="row decisions">
+            <button onClick={() => act(s.id, 'approve')}>Duyệt</button>
+            <button className="secondary" onClick={() => act(s.id, 'reject')}>Từ chối</button>
+          </div>
         </div>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
@@ -304,8 +306,10 @@ function PinApproval({ shiftId, onDecision }: { shiftId: number; onDecision: () 
         {supervisors.map((s) => <option key={s.id} value={s.id}>{s.fullName}</option>)}
       </select>
       <input required type="password" inputMode="numeric" autoComplete="off" pattern="\d{4,6}" placeholder="PIN" aria-label="PIN quản ca" value={pin} onChange={(e) => setPin(e.target.value)} />
-      <button disabled={busy}>Duyệt</button>
-      <button type="button" className="secondary" disabled={busy || !supervisorId || !pin} onClick={() => act('reject')}>Từ chối</button>
+      <div className="row decisions">
+        <button disabled={busy}>Duyệt</button>
+        <button type="button" className="secondary" disabled={busy || !supervisorId || !pin} onClick={() => act('reject')}>Từ chối</button>
+      </div>
       {msg && <p role="status">{msg}</p>}
     </form>
   )

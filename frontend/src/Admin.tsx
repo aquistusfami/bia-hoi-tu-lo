@@ -1,4 +1,6 @@
 import { type FormEvent, Fragment, useCallback, useEffect, useState } from 'react'
+import { actionName, fields, paramGroups, targetName } from './admin-labels'
+import { fold } from './search'
 import { api, type Role, roleName } from './api'
 
 // Màn hình quản ca: UC-G02 tài khoản, UC-G03 tham số P, UC-G05 nhật ký. Backend kiểm quyền (BR-G01).
@@ -16,6 +18,8 @@ interface Account { id: number; username: string; fullName: string; role: Role; 
 
 export function Accounts() {
   const { data, error, setError, load } = useList<Account[]>('/accounts')
+  const [query, setQuery] = useState('')
+  const accounts = data?.filter((a) => fold(`${a.username} ${a.fullName} ${roleName[a.role]}`).includes(fold(query.trim())))
   const [form, setForm] = useState({ username: '', fullName: '', role: 'PHUC_VU' as Role, password: '', pin: '' })
 
   async function run(p: Promise<unknown>) {
@@ -36,14 +40,16 @@ export function Accounts() {
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
 
   return (
-    <section>
+    <section className="admin-list">
       <h2>Tài khoản</h2>
-      <table>
+      <input type="search" aria-label="Tìm tài khoản" placeholder="Tìm theo tên, tài khoản hoặc vai trò" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {accounts?.length === 0 && <p role="status">Không có tài khoản phù hợp.</p>}
+      <table className="accounts">
         <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>
-          {data?.map((a) => (
+          {accounts?.map((a) => (
             <tr key={a.id}>
-              <td>{a.username}</td>
+              <td><strong>{a.username}</strong></td>
               <td>{a.fullName}</td>
               <td>
                 <select aria-label={`Vai trò của ${a.username}`} value={a.role} onChange={(e) => patch(a.id, { role: e.target.value })}>
@@ -54,13 +60,18 @@ export function Accounts() {
                 {a.status === 'ACTIVE' ? 'Hoạt động' : 'Ngừng'}
                 {a.lockedUntil && new Date(a.lockedUntil) > new Date() && ', đang khóa tạm'}
               </td>
-              <td className="actions">
-                <button className="secondary" onClick={() => patch(a.id, { status: a.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })}>
-                  {a.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}
-                </button>
-                {a.lockedUntil && <button className="secondary" onClick={() => reset(a.id, { unlock: true })}>Mở khóa</button>}
-                <button className="secondary" onClick={() => askReset(a, 'password')}>Đặt lại mật khẩu</button>
-                <button className="secondary" onClick={() => askReset(a, 'pin')}>{a.hasPin ? 'Đặt lại PIN' : 'Đặt PIN'}</button>
+              <td>
+                <details className="disclosure">
+                  <summary aria-label={`Thao tác với ${a.username}`}>Thao tác</summary>
+                  <div className="row">
+                    <button className="secondary" onClick={() => patch(a.id, { status: a.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })}>
+                      {a.status === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                    </button>
+                    {a.lockedUntil && <button className="secondary" onClick={() => reset(a.id, { unlock: true })}>Mở khóa</button>}
+                    <button className="secondary" onClick={() => askReset(a, 'password')}>Đặt lại mật khẩu</button>
+                    <button className="secondary" onClick={() => askReset(a, 'pin')}>{a.hasPin ? 'Đặt lại PIN' : 'Đặt PIN'}</button>
+                  </div>
+                </details>
               </td>
             </tr>
           ))}
@@ -95,31 +106,37 @@ function ParamRow({ p, onSaved }: { p: Param; onSaved: () => void }) {
       setMsg('Đã lưu')
       onSaved()
     } catch (err) {
-      setMsg((err as Error).message)
+      setMsg((err as Error).message.replace(/\b[a-zA-Z]+\b/g, (key) => fields[key] ?? key))
     }
   }
 
   return (
-    <form className="row" onSubmit={save}>
-      <strong>{p.code}</strong> <span>{p.name}</span>
-      {Object.entries(value).map(([k, v]) => (
-        <label key={k} className="inline">
-          {k}
+    <form className="param" onSubmit={save} onChange={() => setMsg('')}>
+      <strong>{p.name}</strong>
+      {p.code === 'P13' && p.readOnly ? <p className="muted">Thuế suất được quản lý riêng theo từng nhóm và thời hạn.</p> : Object.entries(value).map(([k, v]) => (
+        <label key={k} className={typeof v === 'boolean' ? 'inline' : undefined}>
+          {fields[k] ?? k}
           {typeof v === 'boolean' ? (
             <input type="checkbox" disabled={!!p.readOnly} checked={v} onChange={(e) => setValue({ ...value, [k]: e.target.checked })} />
+          ) : k === 'method' ? (
+            <select disabled={!!p.readOnly} value={String(v)} onChange={(e) => setValue({ ...value, [k]: e.target.value })}>
+              <option value="KHAU_TRU">Khấu trừ</option>
+              <option value="TRUC_TIEP">Trực tiếp</option>
+              {!['KHAU_TRU', 'TRUC_TIEP'].includes(String(v)) && <option>{v}</option>}
+            </select>
           ) : (
             <input
               disabled={!!p.readOnly}
-              type={typeof v === 'number' ? 'number' : 'text'}
+              type={typeof v === 'number' ? 'number' : k === 'reductionUntil' ? 'date' : 'text'}
               value={String(v)}
               onChange={(e) => setValue({ ...value, [k]: typeof v === 'number' ? Number(e.target.value) : e.target.value })}
             />
           )}
         </label>
       ))}
-      {p.readOnly ? <em>{p.readOnly}</em> : dirty && (
+      {p.readOnly ? p.code !== 'P13' && <em>{p.readOnly}</em> : dirty && (
         <>
-          <input required placeholder="Lý do" aria-label={`Lý do đổi ${p.code}`} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <input required placeholder="Lý do" aria-label={`Lý do đổi ${p.name}`} value={reason} onChange={(e) => setReason(e.target.value)} />
           <button>Lưu</button>
         </>
       )}
@@ -130,10 +147,21 @@ function ParamRow({ p, onSaved }: { p: Param; onSaved: () => void }) {
 
 export function Params() {
   const { data, error, load } = useList<Param[]>('/params')
+  const groups = { ...paramGroups, 'Khác': data?.filter((p) => !Object.values(paramGroups).flat().includes(p.code)).map((p) => p.code) ?? [] }
   return (
     <section>
       <h2>Tham số</h2>
-      {data?.map((p) => <ParamRow key={p.code} p={p} onSaved={load} />)}
+      {Object.entries(groups).map(([title, codes]) => {
+        const rows = data?.filter((p) => codes.includes(p.code))
+        return rows?.length ? (
+          <details key={title} className="disclosure" open={title === 'Đặt bàn'}>
+            <summary>{title} ({rows.length})</summary>
+            <div className="param-grid">
+              {rows.map((p) => <ParamRow key={p.code} p={p} onSaved={load} />)}
+            </div>
+          </details>
+        ) : null
+      })}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
@@ -159,14 +187,16 @@ export function AuditLog({ shiftStart }: { shiftStart: string }) {
     if (filter.to) q.set('to', new Date(filter.to).toISOString())
     for (const k of ['staffId', 'action', 'target'] as const) if (filter[k]) q.set(k, filter[k])
     q.set('page', String(filter.page))
-    api<typeof result>(`/audit?${q}`).then(setResult).catch((e) => setError(e.message))
+    let stale = false
+    api<typeof result>(`/audit?${q}`).then((r) => { if (!stale) { setResult(r); setError('') } }).catch((e) => { if (!stale) { setResult(null); setError(e.message) } })
+    return () => { stale = true }
   }, [filter])
 
   const set = (k: 'from' | 'to' | 'staffId' | 'action' | 'target') => (e: { target: { value: string } }) => setFilter({ ...filter, [k]: e.target.value, page: 1 })
   const pages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1
 
   return (
-    <section>
+    <section className="admin-list">
       <h2>Nhật ký thao tác</h2>
       <div className="row">
         <label className="inline">Từ<input type="datetime-local" value={filter.from} onChange={set('from')} /></label>
@@ -177,28 +207,28 @@ export function AuditLog({ shiftStart }: { shiftStart: string }) {
         </select>
         <select aria-label="Loại thao tác" value={filter.action} onChange={set('action')}>
           <option value="">Mọi thao tác</option>
-          {actions?.map((a) => <option key={a}>{a}</option>)}
+          {actions?.map((a) => <option key={a} value={a}>{actionName(a)}</option>)}
         </select>
-        <input placeholder="Đối tượng, ví dụ session:12" aria-label="Đối tượng" value={filter.target} onChange={set('target')} />
+        <input placeholder="Mã đối tượng, ví dụ session:12" aria-label="Đối tượng" value={filter.target} onChange={set('target')} />
       </div>
       {result && !result.items.length && <p>Không có thao tác phù hợp.</p>}
       {!!result?.items.length && (
-        <table>
+        <table className="audit">
           <thead><tr><th>Lúc</th><th>Thao tác</th><th>Người thực hiện</th><th>Người duyệt</th><th>Đối tượng</th></tr></thead>
           <tbody>
             {result.items.map((r) => (
               <Fragment key={r.id}>
                 <tr className="clickable" onClick={() => setOpen(open === r.id ? null : r.id)}>
                   <td>{new Date(r.at).toLocaleString('vi-VN')}</td>
-                  <td>{r.action}</td>
-                  <td>{name(r.actorId)}</td>
-                  <td>{name(r.approverId)}</td>
-                  <td>{r.target}</td>
+                  <td><button className="audit-action" aria-expanded={open === r.id}>{actionName(r.action)}</button></td>
+                  <td><span className="mobile-label">Thực hiện </span>{name(r.actorId) || '—'}</td>
+                  <td>{r.approverId && <><span className="mobile-label">Người duyệt </span>{name(r.approverId)}</>}</td>
+                  <td>{targetName(r.target)}</td>
                 </tr>
                 {open === r.id && (
                   <tr>
                     <td colSpan={5}>
-                      <pre>{JSON.stringify({ trước: r.before, sau: r.after, lý_do: r.reason, thiết_bị: r.device }, null, 2)}</pre>
+                      <pre>{JSON.stringify({ đối_tượng: r.target, trước: r.before, sau: r.after, lý_do: r.reason, thiết_bị: r.device }, null, 2)}</pre>
                     </td>
                   </tr>
                 )}

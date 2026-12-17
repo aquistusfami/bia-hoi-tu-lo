@@ -309,8 +309,8 @@ export function CashierCancel({ sessions, onRefresh }: { sessions: CheckoutSessi
   useRealtimeRooms(selected ? [`session:${selected}`] : [])
 
   return (
-    <section aria-label="Hủy món tại quầy thu ngân">
-      <h2>Hủy món, miễn tiền</h2>
+    <details className="disclosure incidents" aria-label="Hủy món tại quầy thu ngân">
+      <summary>Hủy món, miễn tiền</summary>
       <div className="row">
         <select aria-label="Chọn bàn để hủy món" value={selected ?? ''} onFocus={onRefresh}
           onChange={(e) => setSelected(e.target.value ? Number(e.target.value) : null)}>
@@ -319,7 +319,7 @@ export function CashierCancel({ sessions, onRefresh }: { sessions: CheckoutSessi
         </select>
       </div>
       {selected !== null && <CancelPanel key={selected} sessionId={selected} />}
-    </section>
+    </details>
   )
 }
 
