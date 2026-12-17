@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PaymentPage } from './PaymentPage'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+const api = vi.hoisted(() => vi.fn())
+vi.mock('./api', () => ({ api, ApiError: Error }))
+vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn() }))
+
+let host: HTMLDivElement
+let root: Root
+const bill = { lines: [], subtotal: 100000, discountAmount: 0, amountDue: 100000, paid: 0, remaining: 100000 }
+const invoice = { ...bill, id: 1, code: 'HD1', status: 'OPEN', splitMode: 'EQUAL', payments: [] }
+const supervisorPath = '/accounts/supervisors?onDuty=true'
+let responses: Record<string, unknown>
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  responses = {
+    '/checkout/sessions': [{ id: 1, tables: ['A01'], status: 'SERVING', guestCount: 2, openedAt: new Date().toISOString() }],
+    '/checkout/seller': null,
+    '/discount-limit': { maxPercent: 5, maxAmount: 50000 },
+    '/sessions/1/request-payment': { unserved: [] },
+    '/sessions/1/returnable-lines': [],
+    '/sessions/1/prebill': { ...bill, at: new Date().toISOString() },
+    '/sessions/1/invoice': { invoices: [invoice] },
+    [supervisorPath]: [{ id: 2, fullName: 'Bình' }],
+  }
+  api.mockReset().mockImplementation(async (path: string) => responses[path])
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+async function click(label: string) {
+  const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.startsWith(label))
+  await act(async () => button!.click())
+}
+
+async function requestPayment() {
+  await act(async () => root.render(<PaymentPage canCollect isSupervisor={false} initialSessionId={1} />))
+  await click('Yêu cầu thanh toán')
+}
+
+it('BR-E01: yêu cầu đã ghi nhận, món chưa phục vụ chỉ chặn tạm tính', async () => {
+  responses['/sessions/1/request-payment'] = { unserved: [{ orderLineId: 3, qty: 2, item: 'Nem', status: 'SENT' }] }
+  await requestPayment()
+  expect(host.textContent).toContain('Bàn đang chờ thanh toán')
+  expect(host.textContent).toContain('2 × Nem')
+  expect(api.mock.calls.flat()).not.toContain('/sessions/1/prebill')
+})
+
+it.each(['EQUAL', 'BY_AMOUNT'])('BR-E07: %s không hiện bảng món trống, vẫn có tổng tiền', async (splitMode) => {
+  responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, splitMode }] }
+  await requestPayment()
+  await click('Thanh toán ')
+  expect(host.querySelector('.invoice table')).toBeNull()
+  expect(host.querySelector('.invoice .totals')?.textContent).toContain('Còn phải trả')
+})
+
+it.each([true, false])('BR-E13: duyệt giảm giá khi có quản ca nhận ca = %s', async (onDuty) => {
+  if (!onDuty) responses[supervisorPath] = []
+  await requestPayment()
+  await click('Thanh toán ')
+  await click('Giảm giá…')
+  const input = host.querySelector<HTMLInputElement>('.invoice .card-inner input[type=number]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '10')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(host.textContent).not.toContain('P05')
+  expect(host.textContent).toContain(onDuty ? 'Bình' : 'Chưa có quản ca')
+  expect(!!host.querySelector('input[name=pin]')).toBe(onDuty)
+  expect(host.querySelector<HTMLButtonElement>('.card-inner button:not([type])')!.disabled).toBe(!onDuty)
+})
+
+it('BR-E14: đóng phiên xóa bàn khỏi cả danh sách thanh toán và hủy món', async () => {
+  responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, status: 'PAID', remaining: 0, paid: 100000 }] }
+  await requestPayment()
+  await click('Thanh toán ')
+  expect(host.querySelector('option[value="1"]')?.textContent).toContain('A01')
+  responses['/checkout/sessions'] = []
+  await click('Khách đã rời')
+  expect(host.textContent).not.toContain('A01')
+  expect(host.querySelector('select[aria-label="Chọn bàn để hủy món"]')).toBeTruthy()
+})

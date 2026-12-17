@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { z } from 'zod';
@@ -39,8 +39,8 @@ export class AccountController {
   // UC-G04 bước 2: quản ca chọn tên mình trên hộp duyệt ở thiết bị nhân viên.
   @Get('supervisors')
   @Can(AccountPolicy, 'listSupervisors')
-  supervisors() {
-    return this.accounts.listSupervisors();
+  supervisors(@Query('onDuty') onDuty?: string) {
+    return this.accounts.listSupervisors(onDuty === 'true');
   }
 
   @Post()

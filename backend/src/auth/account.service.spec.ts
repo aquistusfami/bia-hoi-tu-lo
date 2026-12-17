@@ -48,7 +48,7 @@ describe('AccountService & AccountRepository receiver queries (UC-F01 A1, UC-F02
       isReceiver: vi.fn(async () => true),
     };
     const tx = { marker: 'tx' };
-    const service = new AccountService({} as never, repo as never, {} as never, {} as never);
+    const service = new AccountService({} as never, repo as never, {} as never, {} as never, {} as never);
 
     expect(await service.listReceivers(1)).toEqual([{ id: 2, fullName: 'Phục vụ 02', role: 'PHUC_VU' }]);
     expect(repo.listReceivers).toHaveBeenCalledWith(1, undefined);
@@ -56,4 +56,16 @@ describe('AccountService & AccountRepository receiver queries (UC-F01 A1, UC-F02
     expect(await service.isReceiver(2, 1, tx as never)).toBe(true);
     expect(repo.isReceiver).toHaveBeenCalledWith(2, 1, tx);
   });
+});
+
+it('BR-F01, BR-E13: chỉ lọc quản ca theo ca mở khi màn hình yêu cầu', async () => {
+  const supervisors = [{ id: 1, fullName: 'An' }, { id: 2, fullName: 'Bình' }];
+  const repo = { listSupervisors: async () => supervisors };
+  const shifts = { findOpen: vi.fn(async (id: number) => id === 2 ? { staffId: id } : null) };
+  const service = new AccountService({} as never, repo as never, {} as never, {} as never, shifts as never);
+  expect(await service.listSupervisors()).toEqual(supervisors);
+  expect(shifts.findOpen).not.toHaveBeenCalled();
+  expect(await service.listSupervisors(true)).toEqual([supervisors[1]]);
+  shifts.findOpen.mockResolvedValue(null);
+  expect(await service.listSupervisors(true)).toEqual([]);
 });
