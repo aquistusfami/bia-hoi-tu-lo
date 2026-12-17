@@ -1,7 +1,7 @@
 // Kịch bản 20 (#37, #34, #141) chạy qua HTTP trên backend thật: chia đều hoặc tách bill theo món (BR-E07, BR-H06).
-// Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb20.mjs` (Node 24+). TABLE_ID chọn bàn trống nếu cần.
+// Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb20.mjs` (Node 24+). TABLE_ID chọn bàn trống, API_URL đổi địa chỉ backend nếu cần.
 // Phiên 1.000.000đ: đồ ăn 600.000 (2 gà rang muối, 1 lẩu riêu cua, 10 trà đá), bia rượu 400.000 (20 chai bia Hà Nội) → tỷ lệ 6:4.
-const API = 'http://localhost:3000/api';
+const API = process.env.API_URL || 'http://localhost:3000/api';
 const PASS = process.env.SEED_PASSWORD || 'Bia@2026';
 let step = 0;
 const results = [];
