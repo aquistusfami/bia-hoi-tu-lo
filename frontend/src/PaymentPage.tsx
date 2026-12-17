@@ -184,8 +184,10 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       let rows: Session[]
       try {
         rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
-      } catch {
+      } catch (err) {
         // BR-E05: chưa xác minh được thì giữ phiếu, thử lại khi có mạng hoặc ở lần kiểm tra kế tiếp.
+        // Lỗi mạng thường tự hết nên chỉ cảnh báo sau 30 giây; máy chủ đã trả lỗi (401, 403, 5xx) thì cảnh báo ngay.
+        if (!controller.signal.aborted && err instanceof ApiError) setVerificationOverdue(true)
         return
       }
       if (controller.signal.aborted || !Array.isArray(rows)) return

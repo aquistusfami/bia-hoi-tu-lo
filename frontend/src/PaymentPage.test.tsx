@@ -6,7 +6,16 @@ import { PaymentPage } from './PaymentPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 const api = vi.hoisted(() => vi.fn())
-vi.mock('./api', () => ({ api, ApiError: Error }))
+const ApiError = vi.hoisted(() => class ApiError extends Error {
+  readonly status: number
+  readonly code?: string
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+})
+vi.mock('./api', () => ({ api, ApiError }))
 vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn() }))
 
 let host: HTMLDivElement
@@ -194,6 +203,21 @@ it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi 
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
     expect(host.textContent).toContain('Phiếu tạm tính trước đó không còn dùng được')
     expect(host.textContent).not.toContain('Tạm tính lúc')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('BR-E05: máy chủ trả lỗi khi kiểm tra thì cảnh báo ngay, vẫn giữ phiếu', async () => {
+  vi.useFakeTimers()
+  try {
+    responses['/sessions/1/prebill'] = { ...bill, at: new Date().toISOString(), lineVersion: 1 }
+    await requestPayment()
+    api.mockRejectedValueOnce(new ApiError('Lỗi máy chủ', 500))
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(host.textContent).toContain('Chưa xác minh được phiếu tạm tính')
+    expect(host.textContent).toContain('Tạm tính lúc')
+    expect(host.textContent).not.toContain('không còn dùng được')
   } finally {
     vi.useRealTimers()
   }
