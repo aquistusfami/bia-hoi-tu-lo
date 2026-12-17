@@ -5,6 +5,7 @@ import type { SessionStatus } from '../generated/prisma/client.js';
 export interface LockedSession {
   id: number;
   status: SessionStatus;
+  qrToken: string;
 }
 
 // Đọc, ghi phiên khi kết thúc (UC-F04). Bảng service_session, session_table thuộc module session.
@@ -13,7 +14,7 @@ export class SessionClosingRepository {
   /** Khóa hàng phiên (FOR UPDATE) để thanh toán, gọi thêm và kết thúc phiên không chạy chồng nhau. */
   async lockById(sessionId: number, tx: DbTx): Promise<LockedSession | null> {
     const rows = await tx.$queryRaw<LockedSession[]>`
-      SELECT id, status::text AS status FROM service_session WHERE id = ${sessionId} FOR UPDATE`;
+      SELECT id, status::text AS status, qr_token AS "qrToken" FROM service_session WHERE id = ${sessionId} FOR UPDATE`;
     return rows[0] ?? null;
   }
 

@@ -90,7 +90,14 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       const detail = 'shifts/' + ledger.shiftId + '/cash-closing';
       await cashier.get(detail).expect(403);
       expect((await manager.get(detail).expect(200)).body.itemAdjustments).toEqual(ledger.itemAdjustments);
+      const closure = 'shifts/' + ledger.shiftId + '/closure';
+      await a.get(closure).expect(404);
+      await manager.post('shifts/' + ledger.shiftId + '/reject', { reason: 'Đếm lại' }).expect(200);
+      expect((await cashier.get(closure).expect(200)).body).toMatchObject({ status: 'OPEN', reason: 'Đếm lại' });
+      await cashier.post(path, { countedCash: 0 }).expect(200);
+      expect((await cashier.get(closure).expect(200)).body).toMatchObject({ status: 'HANDED_OVER', reason: null });
       await manager.post('shifts/' + ledger.shiftId + '/approve').expect(200);
+      expect((await cashier.get(closure).expect(200)).body).toMatchObject({ status: 'CLOSED', reason: null });
     } finally {
       await app.close();
     }

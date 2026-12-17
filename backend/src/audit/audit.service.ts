@@ -23,6 +23,16 @@ export class AuditService {
     await tx.auditLog.create({ data: entry });
   }
 
+  // UC-F02/F03 A5: lần gửi chốt mới thay thế lý do từ chối của lần trước.
+  async shiftRejection(shiftId: number) {
+    const last = await this.prisma.auditLog.findFirst({
+      where: { target: `shift:${shiftId}`, action: { in: ['SHIFT_CLOSURE_REJECTED', 'CASH_CLOSING_SUBMITTED', 'SHIFT_CLOSED'] } },
+      orderBy: { id: 'desc' },
+      select: { action: true, reason: true },
+    });
+    return last?.action === 'SHIFT_CLOSURE_REJECTED' ? last.reason : null;
+  }
+
   // BR-F08: các phần đã hủy hoặc miễn trong khoảng thời gian ca tại quán.
   async itemAdjustments(from: Date, until: Date, db: DbTx = this.prisma) {
     const rows = await db.auditLog.findMany({

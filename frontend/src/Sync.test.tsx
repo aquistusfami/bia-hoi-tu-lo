@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ClosureStatus } from './Handover'
+import { PaymentPage } from './PaymentPage'
+import { QrTracking } from './QrTracking'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+const api = vi.hoisted(() => vi.fn())
+const events = vi.hoisted(() => new Map<string, (data?: unknown) => void>())
+vi.mock('./api', () => ({ api, publicApi: api, ApiError: Error }))
+vi.mock('./realtime', () => ({
+  useRealtimeRooms: vi.fn(),
+  useRealtimeEvent: (name: string, handler: () => void) => events.set(name, handler),
+  useRealtimeStatus: () => 'connected',
+  realtimeClient: { connectGuest: vi.fn(), disconnect: vi.fn() },
+}))
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  host = document.createElement('div')
+  root = createRoot(host)
+  events.clear()
+  api.mockReset()
+})
+afterEach(() => act(() => { root.unmount() }))
+
+it('BR-B12: phản hồi về sau khi đóng phiên không khôi phục món hoặc trạng thái trực tuyến', async () => {
+  const snapshot = { tables: [{ code: 'A01', area: 'Sân' }], lines: [] }
+  api.mockResolvedValue(snapshot)
+  await act(async () => root.render(<QrTracking token="guest" />))
+  expect(host.textContent).toContain('A01')
+  let resolve!: (r: unknown) => void
+  api.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+  await act(async () => { events.get('order.sent')!() })
+  await act(async () => { events.get('session.closed')!() })
+  await act(async () => resolve(snapshot))
+  expect(host.textContent).toContain('đã kết thúc')
+  expect(host.textContent).not.toMatch(/A01|cập nhật trực tiếp/)
+})
+
+it('BR-E05: gọi thêm đúng bàn mới thu hồi nút in và thu tiền', async () => {
+  const rows: Record<string, unknown> = {
+    '/checkout/sessions': [{ id: 1, tables: ['A01'], status: 'AWAITING_PAYMENT', lineVersion: 3 }],
+    '/sessions/1/request-payment': { unserved: [] },
+    '/sessions/1/returnable-lines': [],
+    '/sessions/1/prebill': { lines: [], remaining: 15000, amountDue: 15000, lineVersion: 3 },
+  }
+  api.mockImplementation(async (path: string) => rows[path])
+  await act(async () => root.render(<PaymentPage canCollect isSupervisor={false} initialSessionId={1} />))
+  await act(async () => { events.get('session.order_added')!({ sessionId: 2 }) })
+  expect(host.textContent).toContain('In tạm tính')
+  await act(async () => { events.get('session.order_added')!({ sessionId: 1 }) })
+  expect(host.textContent).not.toMatch(/In tạm tính|15.000đ/)
+  expect(host.textContent).toContain('Yêu cầu thanh toán')
+})
+
+it.each([
+  ['CLOSED', 'ca đã đóng'],
+  ['OPEN', 'Kiểm đếm và gửi lại'],
+  ['HANDED_OVER', 'Bổ sung biên bản'],
+])('BR-F03: máy gửi nhận trạng thái %s từ máy quản ca', async (status, message) => {
+  const state = { status: 'HANDED_OVER', reason: null as string | null, handoverId: 3 }
+  api.mockImplementation(async (path: string) => path.endsWith('closure') ? { ...state } : [])
+  await act(async () => root.render(<ClosureStatus shiftId={2} onRecount={vi.fn()} />))
+  expect(host.textContent).toContain('Chờ quản ca')
+  state.status = status
+  state.reason = status === 'CLOSED' ? null : 'Kiểm tra lại'
+  await act(async () => { events.get('shift.changed')!() })
+  expect(host.textContent).toContain(message)
+  expect(host.textContent).not.toContain('Chờ quản ca')
+})

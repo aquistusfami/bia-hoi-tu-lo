@@ -9,12 +9,12 @@ import { SplitEditor } from './SplitBill'
 import { mergeInvoices, splittable } from './split-bill'
 
 // UC-E01 Kiểm đồ, tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
-interface Session { id: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
+interface Session { id: number; lineVersion: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
 interface Unserved { orderLineId: number; item: string; qty: number; status: string }
 interface Line { orderLineId: number; name: string | null; quantity: number; unitPrice: number; amount: number }
 interface TaxLine { taxGroupId: number; rate: number; taxAmount: number; netAmount: number }
 interface Bill { lines: Line[]; subtotal: number; discountAmount: number; amountDue: number; paid: number; remaining: number; taxLines: TaxLine[] | null }
-interface PreBill extends Bill { at: string }
+interface PreBill extends Bill { at: string; lineVersion: number }
 interface Payment {
   id: number
   method: 'CASH' | 'BANK_TRANSFER' | 'CARD'
@@ -59,6 +59,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [selected, setSelected] = useState<Session | null>(null)
   const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
   const [writeOff, setWriteOff] = useState<WriteOffResult | null>(null)
   const pending = useRef(initialSessionId)
   const loadVersion = useRef(0)
@@ -86,6 +87,15 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
     const timer = setInterval(load, 15_000)
     return () => clearInterval(timer)
   }, [load, selected])
+  // BR-E05: dựng lại bước kiểm đồ để phản hồi của lần tạm tính cũ không thể khôi phục phiếu đã hết hiệu lực.
+  const invalidate = useCallback(() => {
+    setRevision((n) => n + 1)
+    setSelected((s) => s && { ...s, status: 'SERVING' })
+  }, [])
+  useRealtimeEvent<{ sessionId: number }>('session.order_added', useCallback(({ sessionId }) => {
+    if (sessionId === selected?.id) invalidate()
+    if (!selected || sessionId === selected.id) load()
+  }, [selected, invalidate, load]))
   useRealtimeEvent('session.awaiting_payment', load)
   useRealtimeEvent('reconnected', load)
 
@@ -118,7 +128,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
             <tbody>
               {list.map((s) => (
                 <tr key={s.id} className={s.status === 'AWAITING_PAYMENT' ? 'due-row' : ''}>
-                  <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => { setWriteOff(null); setSelected(s) }}>{tableNames(s)}</button></td>
+                  <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => { setRevision(0); setWriteOff(null); setSelected(s) }}>{tableNames(s)}</button></td>
                   <td>{s.status === 'AWAITING_PAYMENT' ? <strong>Chờ thanh toán</strong> : 'Đang phục vụ'}</td>
                   <td className="num">{s.guestCount}</td>
                   <td className="num">{time(s.openedAt)}</td>
@@ -134,7 +144,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   return (
     <>
       {selected
-        ? <Checkout key={selected.id} session={selected} canCollect={canCollect} isSupervisor={isSupervisor} onBack={() => setSelected(null)} onClosed={(result) => onClosed(selected.id, result)} />
+        ? <Checkout key={`${selected.id}-${revision}`} invalidated={revision > 0} onStale={invalidate} session={selected} canCollect={canCollect} isSupervisor={isSupervisor} onBack={() => setSelected(null)} onClosed={(result) => onClosed(selected.id, result)} />
         : overview}
       {error && <p className="error" role="alert">{error}</p>}
       {canCollect && !isSupervisor && <CashierCancel sessions={sessions ?? []} onRefresh={load} />}
@@ -142,7 +152,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   )
 }
 
-function Checkout({ session, canCollect, isSupervisor, onBack, onClosed }: { session: Session; canCollect: boolean; isSupervisor: boolean; onBack: () => void; onClosed: (result?: WriteOffResult) => void }) {
+function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onBack, onClosed }: { invalidated: boolean; onStale: () => void; session: Session; canCollect: boolean; isSupervisor: boolean; onBack: () => void; onClosed: (result?: WriteOffResult) => void }) {
   const [requested, setRequested] = useState(session.status === 'AWAITING_PAYMENT')
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
@@ -154,6 +164,28 @@ function Checkout({ session, canCollect, isSupervisor, onBack, onClosed }: { ses
   const [seller, setSeller] = useState<Seller | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(session.status === 'AWAITING_PAYMENT')
+
+  // Kiểm lại phiên bản khi mất sự kiện, kể cả hủy món hoặc miễn tiền từ máy khác.
+  useEffect(() => {
+    if (!bill || invoices || busy) return
+    const controller = new AbortController()
+    const verify = async () => {
+      try {
+        const rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
+        const latest = rows.find((s) => s.id === session.id)
+        if (!controller.signal.aborted && (latest?.status !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion)) onStale()
+      } catch {
+        if (!controller.signal.aborted) onStale()
+      }
+    }
+    const timer = window.setInterval(verify, 10000)
+    window.addEventListener('online', verify)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('online', verify)
+    }
+  }, [bill, invoices, busy, session.id, onStale])
 
   async function closeSession() {
     setBusy(true)
@@ -265,6 +297,7 @@ function Checkout({ session, canCollect, isSupervisor, onBack, onClosed }: { ses
 
       {!requested && (
         <>
+          {invalidated && <p role="alert" className="error">Cần kiểm tra lại món. Phiếu tạm tính trước đó không còn dùng được.</p>}
           <p>Khách muốn trả tiền thì chọn yêu cầu thanh toán. Khách gọi thêm thì bàn tự về Đang phục vụ.</p>
           <button disabled={busy} onClick={() => request()}>Yêu cầu thanh toán</button>
         </>

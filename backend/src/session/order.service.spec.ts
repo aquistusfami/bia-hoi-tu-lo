@@ -26,7 +26,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
   };
   let catalog: { getSaleUnitForOrder: ReturnType<typeof vi.fn> };
   let events: { publish: ReturnType<typeof vi.fn> };
-  let realtime: { notifyQr: ReturnType<typeof vi.fn> };
+  let realtime: { emitToRooms: ReturnType<typeof vi.fn>; notifyQr: ReturnType<typeof vi.fn> };
   let service: OrderService;
 
   const openSession = {
@@ -75,7 +75,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
       }),
     };
     events = { publish: vi.fn() };
-    realtime = { notifyQr: vi.fn() };
+    realtime = { emitToRooms: vi.fn(), notifyQr: vi.fn() };
     const prisma = { $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})) };
 
     service = new OrderService(
@@ -173,6 +173,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
     expect(res.reused).toBe(false);
     expect(sessions.applyOrderSentUpdate).toHaveBeenCalledWith(10, true, {});
     expect(events.publish).toHaveBeenCalledWith('order.sent', expect.objectContaining({ orderId: 51, sessionId: 10 }));
+    expect(realtime.emitToRooms).toHaveBeenCalledWith(expect.arrayContaining(['role:THU_NGAN']), 'session.order_added', { sessionId: 10 });
     expect(realtime.notifyQr).toHaveBeenCalledWith('qr-abc', 'order.sent', expect.any(Object));
   });
 

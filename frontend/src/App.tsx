@@ -3,7 +3,7 @@ import { api, getToken, type LoginResponse, recentUsers, rememberUser, roleName,
 import { StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
 import { FloorPlan } from './Floor'
-import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
+import { ApproveShifts, CashClosing, EndShift, PendingHandovers, ClosureStatus } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
 import { Reservations } from './Reservations'
@@ -179,7 +179,12 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [user.id])
 
   const logout = <button className="secondary" onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
-  if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p><PinApproval shiftId={ended} />{logout}</div>
+  if (ended) return (
+    <div className="card">
+      <ClosureStatus shiftId={ended} onRecount={() => { setEnded(null); setEnding(true) }} />
+      {logout}
+    </div>
+  )
   if (loadError)
     return (
       <div className="card">
@@ -192,7 +197,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const done = (id: number) => { setEnding(false); setEnded(id) }
   // UC-F02 A3: thu ngân kết thúc ca bằng chốt ca (UC-F03).
   if (ending && user.role === 'THU_NGAN') return <CashClosing onDone={done} onCancel={() => setEnding(false)} />
-  if (ending) return <EndShift onDone={done} onCancel={() => setEnding(false)} />
+  if (ending) return <EndShift role={user.role} onDone={done} onCancel={() => setEnding(false)} />
   const views = viewsFor[user.role]
   const current = views.includes(view) ? view : views[0]
   const areaIds = shift.areas.map((a) => a.areaId)
@@ -207,13 +212,30 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           <span className="dot" aria-hidden="true" />{wsStatusLabel[wsStatus]}
         </span>
       </header>
-      <nav className="appnav" aria-label="Chức năng">
+      <nav className={views.length > 6 ? 'appnav extended' : 'appnav'} aria-label="Chức năng">
         {views.map((v) => (
           <button key={v} type="button" aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}>
             <Icon name={viewInfo[v].icon} />
             {viewInfo[v].label}
           </button>
         ))}
+        {views.length > 6 && (
+          <>
+            <button type="button" className="more-trigger" data-active={views.indexOf(current) >= 4} popoverTarget="more-views" aria-label="Thêm chức năng">
+              <Icon name="list" />
+              Thêm
+            </button>
+            <div id="more-views" popover="auto" aria-label="Chức năng khác">
+              {views.slice(4).map((v) => (
+                <button key={v} type="button" popoverTarget="more-views" popoverTargetAction="hide"
+                  aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}>
+                  <Icon name={viewInfo[v].icon} />
+                  {viewInfo[v].label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </nav>
       <div className="workspace">
         {current === 'floor' && (

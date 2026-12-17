@@ -38,6 +38,13 @@ describe('SessionService billing integration', () => {
     expect(sessions.findQrTracking).toHaveBeenCalledWith('active-token');
   });
 
+  it('BR-B12: giữ số lượng ban đầu của món đã hủy toàn bộ', async () => {
+    const line = { id: 7, status: 'CANCELLED', qtyOrdered: 3, qtyCancelled: 3, saleUnit: { name: 'Cốc', menuItem: { name: 'Trà đá' } } };
+    const sessions = { findQrTracking: vi.fn().mockResolvedValue({ tables: [], orders: [{ lines: [line] }] }) };
+    const service = new SessionService({} as never, sessions as never, {} as never);
+    expect((await service.getQrTracking('token')).lines[0]).toMatchObject({ qty: 3, status: 'CANCELLED' });
+  });
+
   it('rejects invalid or closed QR tokens (BR-B12)', async () => {
     const sessions = { findQrTracking: vi.fn().mockResolvedValue(null) };
     const service = new SessionService({} as never, sessions as never, {} as never);

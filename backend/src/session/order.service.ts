@@ -287,6 +287,9 @@ export class OrderService {
       sentById: user.id,
     });
 
+    // BR-E05: báo các màn thanh toán sau khi tăng phiên bản dòng món.
+    this.realtime.emitToRooms(['role:THU_NGAN', 'role:QUAN_CA', 'role:PHUC_VU'], 'session.order_added', { sessionId });
+
     // BR-B12: cập nhật trang QR theo dõi tại bàn (không chứa thông tin cá nhân khách/nhân viên).
     this.realtime.notifyQr(committed.qrToken, 'order.sent', {
       orderId: committed.order.id,

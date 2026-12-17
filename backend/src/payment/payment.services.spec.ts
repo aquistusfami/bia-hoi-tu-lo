@@ -265,6 +265,7 @@ function setup() {
     },
   };
   const closing = {
+    notifyClosed: vi.fn(),
     async closeWrittenOff(sid: number, amount: number) {
       db.closedWrittenOff = { sessionId: sid, amount };
       db.session.status = 'CLOSED';

@@ -171,6 +171,13 @@ export class HandoverService {
     });
   }
 
+  async closure(user: AuthUser, shiftId: number) {
+    const shift = await this.shifts.findOwnClosure(shiftId, user.id);
+    if (!shift) throw new NotFoundException('Không tìm thấy ca của bạn');
+    const reason = shift.status === 'CLOSED' ? null : await this.audit.shiftRejection(shiftId);
+    return { status: shift.status, reason, handoverId: shift.handoverFrom?.id ?? null };
+  }
+
   listHandedOver() {
     return this.shifts.listHandedOver();
   }

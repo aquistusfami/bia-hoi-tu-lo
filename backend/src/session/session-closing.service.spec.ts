@@ -16,7 +16,7 @@ const now = new Date('2026-12-10T10:00:00Z');
 function setup(session: { id: number; status: string } | null = { id: 5, status: 'PAID' }) {
   const prisma = { $transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)) };
   const sessions = {
-    lockById: vi.fn().mockResolvedValue(session),
+    lockById: vi.fn().mockResolvedValue(session && { ...session, qrToken: 'test-qr' }),
     openTableIds: vi.fn().mockResolvedValue([1, 2]),
     close: vi.fn().mockResolvedValue(undefined),
     hasChargeableLines: vi.fn().mockResolvedValue(true),
@@ -29,6 +29,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
   const clock = { now: () => now };
   const shift = { require: vi.fn().mockResolvedValue({ id: 1, staffId: 7, supervisorId: 1 }) };
   const billed = { hasPaymentActivity: vi.fn().mockResolvedValue(false) };
+  const realtime = { notifyQr: vi.fn() };
   const service = new SessionClosingService(
     prisma as unknown as PrismaService,
     sessions as unknown as SessionClosingRepository,
@@ -37,14 +38,16 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
     clock as unknown as ClockService,
     shift as unknown as CurrentShift,
     billed as unknown as BilledLineGuard,
+    realtime as never,
   );
-  return { service, sessions, tables, audit, shift, billed };
+  return { service, sessions, tables, audit, shift, billed, realtime };
 }
 
 describe('SessionClosingService.close (UC-F04)', () => {
   it('phiên đã thanh toán, khách đã rời: đóng phiên, tháo bàn, bàn sang Chờ dọn (BR-E14)', async () => {
-    const { service, sessions, tables } = setup();
+    const { service, sessions, tables, realtime } = setup();
     const result = await service.close(5, true, user);
+    expect(realtime.notifyQr).toHaveBeenCalledWith('test-qr', 'session.closed', {});
     expect(sessions.close).toHaveBeenCalledWith(5, now, tx);
     expect(tables.release).toHaveBeenCalledWith([1, 2], tx);
     expect(result).toEqual({ sessionId: 5, tableIds: [1, 2] });

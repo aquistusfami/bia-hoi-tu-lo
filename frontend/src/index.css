@@ -87,9 +87,28 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .conn.disconnected .dot { background: var(--error); }
 
 .appnav { grid-area: nav; position: sticky; bottom: 0; z-index: 3; display: flex; overflow-x: auto; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.appnav button { flex: 1 0 72px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.appnav button { flex: 1 1 0; min-width: 0; line-height: 1.25; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.appnav .more-trigger { display: none; }
+@media (width < 700px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .appnav { overflow: visible; }
+  .appnav > button { padding: 6px 2px; text-wrap: balance; }
+  .appnav.extended > button:nth-child(n+5):not(.more-trigger) { display: none; }
+  .appnav.extended .more-trigger { display: flex; }
+  #more-views:popover-open {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    inset: auto 0 calc(86px + env(safe-area-inset-bottom)); margin: 0 auto;
+    width: min(94vw, 380px); max-height: 65dvh; padding: 10px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+  }
+  #more-views::backdrop { background: #11182740; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace > section { min-width: 0; }
+  .workspace > section:has(table) { overflow-x: auto; }
+  .workspace :is(.cart, .opener) { bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
 .appnav button:hover { background: var(--well); color: var(--text); }
-.appnav button[aria-current='page'] { color: var(--accent-strong); background: var(--accent-soft); }
+.appnav button[aria-current='page'], .appnav .more-trigger[data-active='true'] { color: var(--accent-strong); background: var(--accent-soft); }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .workspace { grid-area: work; min-width: 0; padding: 16px; display: grid; gap: 16px; align-content: start; }

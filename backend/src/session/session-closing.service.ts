@@ -6,6 +6,7 @@ import { BilledLineGuard } from '../common/billed-line.guard.js';
 import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { SessionClosingRepository } from './session-closing.repository.js';
 
 // Kết thúc phiên (UC-F04) và dọn bàn (UC-F05). Ngoại lệ A3 (khách bỏ về): phần phiên và bàn ở closeWrittenOff;
@@ -20,13 +21,14 @@ export class SessionClosingService {
     private readonly clock: ClockService,
     private readonly currentShift: CurrentShift,
     private readonly billed: BilledLineGuard,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   /** UC-F04 luồng chính: phiên đã thanh toán đủ và khách đã rời thì đóng phiên, bàn sang Chờ dọn (BR-E14). */
   async close(sessionId: number, guestsLeft: boolean, user: AuthUser): Promise<{ sessionId: number; tableIds: number[] }> {
     // Bước 3–4, A2: khách chưa rời thì không đóng.
     if (!guestsLeft) throw new BadRequestException('Cần xác nhận khách đã rời bàn');
-    return this.prisma.$transaction(async (tx) => {
+    const { tableIds, qrToken } = await this.prisma.$transaction(async (tx) => {
       await this.currentShift.require(user.id, tx); // BR-F01
       const session = await this.sessions.lockById(sessionId, tx);
       if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
@@ -43,8 +45,15 @@ export class SessionClosingService {
       const tableIds = await this.sessions.openTableIds(sessionId, tx);
       await this.sessions.close(sessionId, this.clock.now(), tx); // BR-G10: giờ máy chủ
       await this.tables.release(tableIds, tx); // BR-E14: bàn Chờ dọn, không về Trống ngay
-      return { sessionId, tableIds };
+      return { tableIds, qrToken: session.qrToken };
     });
+    this.notifyClosed(qrToken);
+    return { sessionId, tableIds };
+  }
+
+  // BR-B12: chỉ phát sau commit, không gửi thông tin thanh toán sang trang khách.
+  notifyClosed(qrToken: string) {
+    this.realtime.notifyQr(qrToken, 'session.closed', {});
   }
 
   /**
@@ -52,7 +61,7 @@ export class SessionClosingService {
    * sau khi quản ca đã duyệt bằng PIN (UC-G04) và hóa đơn chưa trả đã chuyển sang Thất thu. Hàm này chỉ đóng phiên,
    * ghi khoản thất thu, tháo bàn khỏi phiên và đưa các bàn sang Chờ dọn.
    */
-  async closeWrittenOff(sessionId: number, writtenOffAmount: number, tx: DbTx): Promise<{ sessionId: number; tableIds: number[] }> {
+  async closeWrittenOff(sessionId: number, writtenOffAmount: number, tx: DbTx) {
     if (!Number.isInteger(writtenOffAmount) || writtenOffAmount <= 0) {
       throw new BadRequestException('Khoản thất thu phải là số nguyên dương (BR-E16)');
     }
@@ -64,7 +73,7 @@ export class SessionClosingService {
     const tableIds = await this.sessions.openTableIds(sessionId, tx);
     await this.sessions.closeWrittenOff(sessionId, writtenOffAmount, this.clock.now(), tx); // BR-G10: giờ máy chủ
     await this.tables.release(tableIds, tx); // BR-E14: bàn Chờ dọn
-    return { sessionId, tableIds };
+    return { sessionId, tableIds, qrToken: session.qrToken };
   }
 
   /** UC-F05: bàn Chờ dọn về Trống khi nhân viên xác nhận đã dọn; nhật ký ghi người xác nhận và thời điểm. */
