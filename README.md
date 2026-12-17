@@ -101,7 +101,7 @@ Mở `https://<IP máy chủ>`. Các máy khác trong cùng Wi-Fi dùng IP nội
 | `thungan01` | Thu ngân |
 | `quanca01` | Quản ca |
 
-Mật khẩu chung là `Bia@2026`. Mã PIN quản ca có trong [`docs/05-co-so-du-lieu.md`](docs/05-co-so-du-lieu.md).
+Mật khẩu chung là `Bia@2026`. Mã PIN (đăng nhập nhanh và quản ca duyệt) có trong [`docs/05-co-so-du-lieu.md`](docs/05-co-so-du-lieu.md).
 
 CSDL được sao lưu khi khởi động và mỗi ngày một lần vào thư mục `backups/`. Lệnh khôi phục ghi ở đầu [`backup/backup.sh`](backup/backup.sh).
 

@@ -350,7 +350,7 @@ export class PaymentService {
   }
 
   /** Thông báo 27–34: đủ thì Đã thanh toán, chốt issuedAt (BR-H02) và có thể chuyển phiên (BR-E14). */
-  private async finalize(
+  async finalize(
     inv: InvoiceWithLines,
     amountDue: number,
     allocatedTotal: number,

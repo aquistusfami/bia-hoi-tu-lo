@@ -9,6 +9,7 @@ import { SessionService } from '../session/session.service.js';
 import { BilledLineModule } from './billed-line.module.js';
 import { BillingCalculator } from './billing-calculator.js';
 import { CheckoutService } from './checkout.service.js';
+import { DiscountService } from './discount.service.js';
 import { InvoiceMergeService } from './invoice-merge.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
 import { InvoiceService } from './invoice.service.js';
@@ -51,6 +52,7 @@ import { WriteOffService } from './write-off.service.js';
     OverdueTransferJob,
     RevenueReportService,
     WriteOffService, // UC-F04 A3, BR-E16
+    DiscountService, // UC-E04, BR-E13
     { provide: SESSION_BILLING, useExisting: SessionService },
     { provide: PENDING_RETURNS, useExisting: ReturnRequestService }, // UC-E01 A5
     { provide: SALE_UNIT_CATALOG, useExisting: CatalogService },

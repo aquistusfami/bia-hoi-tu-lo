@@ -191,6 +191,53 @@ export class BillingCalculator {
       });
   }
 
+  /**
+   * Bước 6 cho hóa đơn chia đều / theo số tiền (BR-H06): hóa đơn không có dòng riêng, chỉ có số phải trả đã chốt
+   * (`assigned`). Thuế phân bổ số phải trả sau giảm theo tỷ lệ thành tiền các nhóm thuế của phần tách; lệch do làm
+   * tròn dồn vào nhóm thành tiền lớn nhất, bằng nhau thì nhóm xuất hiện trước (như BR-H05).
+   */
+  taxByAssigned(
+    billed: BilledLine[],
+    assigned: number,
+    discount: number,
+    rates: EffectiveRate[],
+  ): TaxLine[] {
+    assertMoney(assigned, 'Số phải trả');
+    assertMoney(discount, 'Giảm giá');
+    const gross = new Map<number, number>();
+    for (const l of billed)
+      gross.set(l.taxGroupId, (gross.get(l.taxGroupId) ?? 0) + l.amount);
+    const total = this.subtotal(billed);
+    if (total <= 0)
+      throw new BillingError('Phần tách không còn thành tiền để phân bổ thuế (BR-H06)');
+    const taxable = Math.max(0, assigned - discount);
+    const shares = new Map<number, number>();
+    for (const [g, amount] of gross) shares.set(g, roundDiv(taxable * amount, total));
+    let largest = [...gross.keys()][0];
+    for (const [g, amount] of gross) if (amount > gross.get(largest)!) largest = g;
+    const diff = taxable - [...shares.values()].reduce((s, x) => s + x, 0);
+    shares.set(largest, shares.get(largest)! + diff);
+
+    const bp = new Map(rates.map((r) => [r.taxGroupId, toBasisPoints(r.rate)]));
+    return [...shares.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([taxGroupId, taxableAmount]) => {
+        const rateBp = bp.get(taxGroupId);
+        if (rateBp == null)
+          throw new BillingError(
+            `Nhóm thuế ${taxGroupId} chưa có thuế suất hiệu lực`,
+          );
+        const taxAmount = roundDiv(taxableAmount * rateBp, 10000 + rateBp);
+        return {
+          taxGroupId,
+          rate: rateBp / 100,
+          taxableAmount,
+          taxAmount,
+          netAmount: taxableAmount - taxAmount,
+        };
+      });
+  }
+
   /** Tách số thực nhận thành phần phân bổ (không vượt còn phải trả) và phần dư (BR-E09). */
   allocate(received: number, remaining: number): Allocation {
     assertMoney(received, 'Số tiền nhận');
