@@ -222,3 +222,22 @@ it('BR-E05: máy chủ trả lỗi khi kiểm tra thì cảnh báo ngay, vẫn g
     vi.useRealTimers()
   }
 })
+
+it('BR-E05: hết phiên đăng nhập khi kiểm tra thì báo đăng nhập lại, vẫn giữ phiếu', async () => {
+  vi.useFakeTimers()
+  try {
+    responses['/sessions/1/prebill'] = { ...bill, at: new Date().toISOString(), lineVersion: 1 }
+    await requestPayment()
+    api.mockRejectedValueOnce(new ApiError('Unauthorized', 401))
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(host.textContent).toContain('Hãy đăng nhập lại')
+    expect(host.textContent).toContain('Tạm tính lúc')
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    expect(host.textContent).toContain('Hãy đăng nhập lại')
+    expect(host.textContent).not.toContain('Chưa xác minh được phiếu tạm tính. Số tiền')
+  } finally {
+    vi.useRealTimers()
+  }
+})
