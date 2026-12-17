@@ -28,25 +28,16 @@ export function QrTracking({ token }: { token: string }) {
   const realtimeStatus = useRealtimeStatus()
   const hasSnapshot = snapshot !== null
 
-  const load = useCallback(async () => {
-    if (!token) {
-      setError('Mã QR không hợp lệ hoặc phiên đã kết thúc')
-      return
-    }
-
-    try {
-      const current = await publicApi<TrackingSnapshot>(`/qr/${encodeURIComponent(token)}`)
-      setSnapshot(current)
-      setError('')
-    } catch (err) {
-      setSnapshot(null)
-      setError((err as Error).message)
-    }
+  const load = useCallback(() => {
+    if (!token) return
+    return publicApi<TrackingSnapshot>(`/qr/${encodeURIComponent(token)}`)
+      .then((current) => { setSnapshot(current); setError('') })
+      .catch((err: Error) => { setSnapshot(null); setError(err.message) })
   }, [token])
 
   useEffect(() => {
     void load()
-  }, [load, token])
+  }, [load])
 
   useEffect(() => {
     if (!hasSnapshot || !token) return
@@ -61,7 +52,7 @@ export function QrTracking({ token }: { token: string }) {
   return (
     <section className="card wide qr-tracking">
       <h1>Theo dõi món tại bàn</h1>
-      {snapshot && (
+      {token && snapshot && (
         <>
           <p>
             Bàn {snapshot.tables.map((table) => table.code).join(', ')}
@@ -84,7 +75,7 @@ export function QrTracking({ token }: { token: string }) {
           )}
         </>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {(!token || error) && <p className="error" role="alert">{token ? error : 'Mã QR không hợp lệ hoặc phiên đã kết thúc'}</p>}
     </section>
   )
 }

@@ -43,13 +43,11 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [sent, setSent] = useState('')
   const pendingSubmitRef = useRef<{ orderId: number; key: string } | null>(null)
 
-  const load = useCallback(async () => {
-    setError('')
-    try {
-      const [open, items] = await Promise.all([
-        api<OpenSession[]>('/sessions/open'),
-        api<MenuItem[]>('/menu'),
-      ])
+  const load = useCallback(() => {
+    return Promise.all([
+      api<OpenSession[]>('/sessions/open'),
+      api<MenuItem[]>('/menu'),
+    ]).then(async ([open, items]) => {
       // BR-B07: chạm bàn của phục vụ khác trên sơ đồ thì vẫn gọi món được, bằng order nháp riêng của mình.
       if (initialSessionId && !open.some((s) => s.id === initialSessionId)) {
         const other = await api<{ session: { id: number; status: string; qrToken: string; tables: { table: OpenSession['tables'][number] }[] } }>(
@@ -57,26 +55,31 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
         ).then((r) => ({ ...r.session, tables: r.session.tables.map((t) => t.table) })).catch(() => null)
         if (other) open.push(other)
       }
+      setError('')
       setSessions(open)
       // Phiên đã đóng không còn trong /sessions/open thì bỏ chọn. Phiên Đã thanh toán vẫn gọi thêm được (BR-B01).
       // Chỉ có một bàn đang phục vụ thì chọn sẵn, đỡ một lần chạm.
       setSessionId((cur) => (open.some((s) => String(s.id) === cur) ? cur : open.length === 1 ? String(open[0].id) : ''))
       setMenu(items)
-    } catch (err) {
-      setError((err as Error).message)
+    }).catch(async (err: Error) => {
+      setError(err.message)
       const items = await api<MenuItem[]>('/menu').catch(() => [])
       setMenu(items)
-      return
-    }
+    })
   }, [initialSessionId])
 
   useEffect(() => { void load() }, [load])
 
   // Đổi bàn: bỏ giỏ, xác nhận đọc lại (BR-B04) và khóa chống trùng bàn cũ (BR-B06), bỏ qua phản hồi về muộn.
-  useEffect(() => {
-    pendingSubmitRef.current = null
+  const [cartSessionId, setCartSessionId] = useState(sessionId)
+  if (cartSessionId !== sessionId) {
+    setCartSessionId(sessionId)
     setOrders([])
     setConfirmed(false)
+    setSent('')
+  }
+  useEffect(() => {
+    pendingSubmitRef.current = null
     if (!sessionId) return
     let stale = false
     api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)

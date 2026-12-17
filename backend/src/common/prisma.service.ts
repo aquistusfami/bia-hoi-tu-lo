@@ -30,5 +30,5 @@ export function isUniqueViolation(error: unknown, field?: string): boolean {
   }
   if (!field) return true;
   const target = error.meta?.target;
-  return Array.isArray(target) ? target.includes(field) : String(target ?? '').includes(field);
+  return Array.isArray(target) ? target.includes(field) : typeof target === 'string' && target.includes(field);
 }

@@ -980,7 +980,7 @@ describe('InvoiceService.split – chia đều / theo số tiền (UC-E03 A1, A2
   });
 
   it('theo số tiền: hóa đơn cuối nhận phần còn lại, tổng bằng số phải trả; dữ liệu sai thì 400', async () => {
-    const { db, invoices } = setup();
+    const { invoices } = setup();
     const opened = await invoices.openForSession(cashier, SESSION);
     await rejects(
       invoices.split(cashier, SESSION, { mode: 'BY_AMOUNT', invoices: refs(opened.invoices), amounts: [1_000_000] }),
