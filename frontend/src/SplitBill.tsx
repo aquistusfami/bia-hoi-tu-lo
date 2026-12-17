@@ -12,7 +12,7 @@ const MAX_PARTS = 10
 function poolOf(invoices: SplitInvoice[]): SplitLine[] {
   const m = new Map<number, SplitLine>()
   for (const inv of invoices)
-    for (const l of inv.lines) {
+    for (const l of inv.splitPool ?? inv.lines) {
       const cur = m.get(l.orderLineId)
       m.set(l.orderLineId, cur ? { ...cur, quantity: cur.quantity + l.quantity, amount: cur.amount + l.amount } : { ...l })
     }

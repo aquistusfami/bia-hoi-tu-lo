@@ -263,7 +263,7 @@ function setup() {
   // UC-E04: giảm giá có phê duyệt P05, dùng chung bộ giả lập trên.
   const discounts = new DiscountService(
     prisma as never, invoiceRepo as never, paymentRepo as never, invoices, calc, params as never,
-    credentials as never, audit as never, currentShift as never, session,
+    credentials as never, audit as never, currentShift as never, makePayments(currentShift), clock as never, session,
   );
   return { db, invoices, payments: makePayments(currentShift), makePayments, reports, checkout, writeOffs, discounts };
 }
@@ -916,7 +916,49 @@ describe('InvoiceService.split – chia đều / theo số tiền (UC-E03 A1, A2
       [2, 'EQUAL', 500_000, false],
       [3, 'NONE', 60_000, false],
     ]);
+    const preview = r.invoices.flatMap((i) => i.splitPool ?? i.lines);
+    expect(preview.map((l) => l.amount)).toEqual([600_000, 400_000, 60_000]);
     expect(db.invoices[0].lines.map((l) => l.orderLineId)).toEqual([1, 2]); // không lập lại dòng của hóa đơn chia
+  });
+
+  it('BR-E07: hủy món sau khi chia trả 409 kèm dòng hiện tại để tách lại', async () => {
+    const { db, invoices } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const split = await invoices.split(cashier, SESSION, { mode: 'EQUAL', invoices: refs(opened.invoices), count: 2 });
+    db.session.lines[0].qtyServed = 0;
+    db.session.lineVersion++;
+    await expect(invoices.openForSession(cashier, SESSION)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'SPLIT_TOTAL_DECREASED', invoices: [{ splitPool: [{ amount: 400_000 }] }, {}] },
+    });
+    const retry = await invoices.split(cashier, SESSION, { mode: 'EQUAL', invoices: refs(split.invoices), count: 2 });
+    expect(retry.invoices.map((i) => i.amountDue)).toEqual([200_000, 200_000]);
+  });
+
+  it.each([100_000, 334_000])('BR-E07, BR-E08: đã thu %i trên phần chia thì không gộp hay tách lại', async (amount) => {
+    const { invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const split = await invoices.split(cashier, SESSION, { mode: 'EQUAL', invoices: refs(opened.invoices), count: 3 });
+    await payments.record(cashier, 1, cash(split.invoices[0].version, amount));
+    const current = await invoices.openForSession(cashier, SESSION);
+    const open = current.invoices.filter((i) => i.status === 'OPEN');
+    expect(open[0].splitLocked).toBe(true);
+    await rejects(invoices.mergeSplit(cashier, SESSION, refs(open)), ConflictException, 'INVOICE_HAS_PAYMENT');
+    await rejects(invoices.split(cashier, SESSION, { mode: 'EQUAL', invoices: refs(open), count: 2 }), ConflictException, 'INVOICE_HAS_PAYMENT');
+  });
+
+  it('BR-E07: miễn món sau khi chia, dù gọi thêm, chặn mở lại và xác nhận chuyển khoản', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const split = await invoices.split(cashier, SESSION, { mode: 'BY_AMOUNT', invoices: refs(opened.invoices), amounts: [500_000] });
+    await payments.record(cashier, 1, transfer(split.invoices[0].version, 500_000));
+    db.session.lines[0].qtyWaived = 1;
+    db.session.lines.push(line(3, 10, 400_000, 1));
+    db.session.lineVersion++;
+    await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'SPLIT_TOTAL_DECREASED');
+    await rejects(payments.confirmTransfer(cashier, 1, 500_000), ConflictException, 'SPLIT_TOTAL_DECREASED');
+    expect(db.payments[0].status).toBe('PENDING');
+    expect(db.invoices[0].basedOnLineVersion).toBe(1);
   });
 
   it('gộp lại hóa đơn chia đều về một hóa đơn thường (A4, BR-E07)', async () => {
@@ -934,6 +976,46 @@ describe('InvoiceService.split – chia đều / theo số tiền (UC-E03 A1, A2
 
 describe('DiscountService (UC-E04, BR-E13)', () => {
   const supervisor: AuthUser = { id: 9, username: 'quanca01', fullName: 'Quản ca', role: 'QUAN_CA' };
+
+  it('BR-E08, BR-E13: áp P05 trên tổng tiền hàng và bỏ giảm khi đã trả một phần', async () => {
+    const { db, invoices, payments, discounts } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    const { invoice } = await payments.record(cashier, 1, cash(0, 900_000));
+    db.session.lineVersion++;
+    db.pendingReturns = true;
+    const applied = await discounts.apply(cashier, 1, { invoiceVersion: invoice.version, mode: 'PERCENT', value: 5, reason: 'Khách quen' });
+    expect(applied).toMatchObject({ status: 'PARTIALLY_PAID', discountAmount: 50_000, remaining: 50_000 });
+    const removed = await discounts.remove(cashier, 1, { invoiceVersion: applied.version });
+    expect(removed).toMatchObject({ status: 'PARTIALLY_PAID', discountAmount: 0, remaining: 100_000 });
+    expect(db.audit.at(-1)).toMatchObject({
+      before: { amountDue: 950_000, remaining: 50_000 }, after: { amountDue: 1_000_000, remaining: 100_000 },
+    });
+  });
+
+  it('BR-E11: chặn áp và bỏ giảm giá khi đã trả một phần và còn chuyển khoản chờ', async () => {
+    const { invoices, payments, discounts } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    const input = { invoiceVersion: 0, mode: 'AMOUNT' as const, value: 10_000, reason: 'Bù món chậm' };
+    const applied = await discounts.apply(cashier, 1, input);
+    const partial = await payments.record(cashier, 1, cash(applied.version, 900_000));
+    const { invoice } = await payments.record(cashier, 1, transfer(partial.invoice.version, 90_000));
+    await rejects(discounts.apply(cashier, 1, { ...input, invoiceVersion: invoice.version }), ConflictException, 'INVOICE_HAS_PAYMENT');
+    await rejects(discounts.remove(cashier, 1, { invoiceVersion: invoice.version }), ConflictException, 'INVOICE_HAS_PAYMENT');
+  });
+
+  it.each([0, 960_000])('BR-E08, BR-H02, BR-E14: đã thu %i, giảm quá phần còn lại báo 400, giảm vừa đủ chốt hóa đơn và phiên', async (paid) => {
+    const { db, invoices, payments, discounts } = setup();
+    await invoices.openForSession(cashier, SESSION);
+    if (paid) await payments.record(cashier, 1, cash(0, paid));
+    const input = { invoiceVersion: db.invoices[0].version, mode: 'AMOUNT' as const, value: 1_000_000 - paid, reason: 'Bù món chậm' };
+    await rejects(discounts.apply(cashier, 1, { ...input, value: input.value + 1 }), BadRequestException, 'INVALID_DISCOUNT');
+    db.now = new Date(2026, 11, 8, 21, 0);
+    const result = await discounts.apply(paid ? cashier : supervisor, 1, input);
+    expect(result).toMatchObject({ status: 'PAID', amountDue: paid, remaining: 0, issuedAt: db.now });
+    expect(result.taxLines).not.toBeNull();
+    expect(db.session.status).toBe('PAID');
+    expect(db.markPaid).toBe(1);
+  });
 
   it('trong P05 (≤ 5% và ≤ 50.000): thu ngân tự áp; số phải trả và thuế lấy trên thành tiền sau giảm (BR-H03, BR-H05)', async () => {
     const { db, invoices, payments, discounts } = setup();
@@ -998,7 +1080,7 @@ describe('DiscountService (UC-E04, BR-E13)', () => {
     expect(db.invoices[0].discountAmount).toBe(0);
   });
 
-  it('A4, BR-E08: bỏ giảm giá; hóa đơn đã có giao dịch chờ xác nhận hoặc đã thu thì không giảm được', async () => {
+  it('A4, BR-E11, BR-E15: bỏ giảm giá; hóa đơn có chuyển khoản chờ xác nhận hoặc đã thanh toán thì không giảm được', async () => {
     const { db, invoices, payments, discounts } = setup();
     await invoices.openForSession(cashier, SESSION);
     const applied = await discounts.apply(cashier, 1, { invoiceVersion: 0, mode: 'AMOUNT', value: 40_000, reason: 'Bù món chậm' });

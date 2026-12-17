@@ -74,6 +74,8 @@ export interface InvoiceView {
   sessionId: number;
   status: InvoiceStatus;
   splitMode: SplitMode; // UC-E03
+  splitPool?: LineView[]; // BR-E07: dòng chung, gửi một lần trên hóa đơn chia đầu tiên
+  splitLocked?: boolean;
   version: number; // gửi lại khi ghi giao dịch (BR-E12)
   basedOnLineVersion: number;
   stale: boolean; // hóa đơn Mở lập theo dòng món cũ (BR-E05): mở lại để tính lại
@@ -150,6 +152,9 @@ export const conflict = (code: string, message: string) =>
 export const isShare = (inv: { splitMode: SplitMode }): boolean =>
   inv.splitMode === 'EQUAL' || inv.splitMode === 'BY_AMOUNT';
 
+const collectedShare = (i: InvoiceWithLines) =>
+  isShare(i) && (i.status === 'PAID' || i.status === 'PARTIALLY_PAID');
+
 export function paymentView(p: Payment): PaymentView {
   return {
     id: p.id,
@@ -217,6 +222,8 @@ export class InvoiceService {
       if (opens.length) {
         // BR-E05: hóa đơn Mở (chưa có giao dịch thành công) lập theo dòng món cũ thì lập lại. Hóa đơn tách theo món
         // lập lại lần lượt theo id: hóa đơn đầu nhận phần mới chưa gán (BR-E07), hóa đơn sau giữ phần của mình.
+        const share = opens.find((i) => isShare(i) && i.basedOnLineVersion !== snap.lineVersion);
+        if (share) await this.checkShare(share, all, snap, priced, tx);
         for (const o of opens) {
           if (o.basedOnLineVersion === snap.lineVersion) continue;
           if (isShare(o)) {
@@ -347,11 +354,27 @@ export class InvoiceService {
     snap: BillingSnapshot,
     tx: DbTx,
   ): Promise<InvoiceWithLines> {
-    // Chia đều / theo số tiền: số tiền đã chốt, không lập lại dòng (BR-E07).
-    if (isShare(invoice))
-      return this.invoices.setBasedOnLineVersion(invoice.id, snap.lineVersion, tx);
     const all = await this.invoices.findBySession(invoice.sessionId, tx);
-    return this.rebuild(user, invoice, all, snap, await this.price(snap), tx);
+    const priced = await this.price(snap);
+    if (isShare(invoice)) {
+      await this.checkShare(invoice, all, snap, priced, tx);
+      return this.invoices.setBasedOnLineVersion(invoice.id, snap.lineVersion, tx);
+    }
+    return this.rebuild(user, invoice, all, snap, priced, tx);
+  }
+
+  // BR-E07: chỉ đối chiếu các dòng đã chia để món gọi thêm không che khoản miễn/hủy.
+  private async checkShare(
+    share: InvoiceWithLines, all: InvoiceWithLines[], snap: BillingSnapshot, priced: Priced, tx: DbTx,
+  ) {
+    const assigned = all.filter(isShare).reduce((sum, i) => sum + (i.assignedAmount ?? 0), 0);
+    const { billed } = this.amountDue(share, snap, priced);
+    if (this.calc.subtotal(billed) < assigned)
+      throw new ConflictException({
+        code: 'SPLIT_TOTAL_DECREASED',
+        message: 'Tổng tiền món đã chia giảm, vui lòng tách lại hóa đơn trước khi thu.',
+        invoices: (await this.sessionInvoices(share.sessionId, snap, priced, tx)).invoices,
+      });
   }
 
   /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). */
@@ -509,16 +532,19 @@ export class InvoiceService {
     priced: Priced,
     tx: DbTx,
   ): Promise<SessionInvoices> {
-    const unpaid = (await this.invoices.findBySession(sessionId, tx)).filter(
-      (i) => i.status !== 'PAID',
+    const all = await this.invoices.findBySession(sessionId, tx);
+    const invoices = await Promise.all(
+      all.filter((i) => i.status !== 'PAID').map((i) => this.buildView(i, snap, priced, tx)),
     );
-    return {
-      sessionId,
-      lineVersion: snap.lineVersion,
-      invoices: await Promise.all(
-        unpaid.map((i) => this.buildView(i, snap, priced, tx)),
-      ),
-    };
+    const share = invoices.find(isShare);
+    if (all.some(collectedShare)) {
+      for (const i of invoices) i.splitLocked = true;
+    } else if (share) {
+      // BR-E07: tính dòng chung một lần, các hóa đơn theo món đã có lines riêng.
+      const pool = uncoveredLines(priced.billed, snap.lines, coverage(all.filter((i) => !isShare(i))));
+      share.splitPool = this.lineViews(pool, snap, priced);
+    }
+    return { sessionId, lineVersion: snap.lineVersion, invoices };
   }
 
   /**
@@ -539,6 +565,9 @@ export class InvoiceService {
     await this.requireAllServed(sessionId, tx);
     const priced = await this.price(snap);
     const all = await this.invoices.findBySession(sessionId, tx);
+    // BR-E07, BR-E08: mỗi phần đã thu bao phủ toàn bộ dòng của nhóm chia.
+    if (all.some(collectedShare))
+      throw conflict('INVOICE_HAS_PAYMENT', 'Đã thu tiền trên hóa đơn chia, không thể tách hoặc gộp lại');
     const open = all.filter((i) => i.status === 'OPEN');
     if (!open.length)
       throw conflict(

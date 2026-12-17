@@ -29,6 +29,8 @@ interface Invoice extends Bill {
   code: string
   status: 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'WRITTEN_OFF'
   splitMode: 'NONE' | 'BY_ITEM' | 'EQUAL' | 'BY_AMOUNT' // UC-E03
+  splitPool?: Line[]
+  splitLocked?: boolean
   version: number
   issuedAt: string | null
   discountReason: string | null // UC-E04
@@ -199,9 +201,16 @@ function Checkout({ session, canCollect, isSupervisor, onBack }: { session: Sess
 
   // UC-E02 bước 1–2.
   const openInvoices = () => run(async () => {
-    setInvoices((await api<{ invoices: Invoice[] }>(`/sessions/${session.id}/invoice`, { method: 'POST' })).invoices)
+    try {
+      setInvoices((await api<{ invoices: Invoice[] }>(`/sessions/${session.id}/invoice`, { method: 'POST' })).invoices)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'SPLIT_TOTAL_DECREASED') {
+        setInvoices((err.details as { invoices: Invoice[] }).invoices)
+      }
+      throw err
+    }
   })
-  const replace = (inv: Invoice) => setInvoices((list) => list?.map((i) => (i.id === inv.id ? inv : i)) ?? null)
+  const replace = (inv: Invoice) => setInvoices((list) => list?.map((i) => (i.id === inv.id ? { ...i, ...inv } : i)) ?? null)
   // UC-E03: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới tách, gộp được (A3).
   const canSplit = invoices ? splittable(invoices) : []
   const merge = () => run(async () => setInvoices(await mergeInvoices(session.id, canSplit)))
@@ -242,7 +251,7 @@ function Checkout({ session, canCollect, isSupervisor, onBack }: { session: Sess
           <p>Tạm tính lúc {dateTime(bill.at)}, chưa thu tiền.</p>
           <BillTable bill={bill} />
           <div className="row">
-            {canCollect && bill.lines.length > 0 && <button disabled={busy} onClick={openInvoices}>Thanh toán {vnd(bill.remaining)}</button>}
+            {canCollect && (bill.lines.length > 0 || bill.remaining > 0) && <button disabled={busy} onClick={openInvoices}>Thanh toán {vnd(bill.remaining)}</button>}
             <button className="secondary" disabled={busy} onClick={() => request()}>Tính lại</button>
             <button className="secondary" disabled={busy} onClick={recheck}>Kiểm đồ lại</button>
             <PrintButton label="In tạm tính">
@@ -384,11 +393,12 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
   const value = amount === '' ? 0 : Number(amount)
   const short = value > 0 && value < toCollect
 
-  // A3, BR-E08: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới giảm giá được.
-  const canDiscount = invoice.status === 'OPEN' && invoice.payments.every((p) => p.status === 'FAILED')
+  // UC-E04 A3–A5, BR-E08, BR-E11
+  const canDiscount = (invoice.status === 'OPEN' || invoice.status === 'PARTIALLY_PAID') && !pending.length
+  const maxDiscount = invoice.subtotal - invoice.paid
   const dnum = Number(dvalue)
   const discountValue = Number.isFinite(dnum) && dnum > 0
-    ? dmode === 'PERCENT' ? Math.round((invoice.subtotal * dnum) / 100) : Math.round(dnum)
+    ? dmode === 'PERCENT' ? Math.floor((invoice.subtotal * dnum) / 100) : Math.floor(dnum)
     : 0
   // P05: vừa ≤ maxPercent% vừa ≤ maxAmount thì thu ngân tự áp; vượt thì cần quản ca (A1).
   const overLimit = limit !== null && discountValue > 0 &&
@@ -414,7 +424,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
       setError(answered ? e.message : 'Chưa nhận được phản hồi của máy chủ. Bấm lại để gửi lại, hệ thống không ghi trùng.')
       // A6, A7: người khác vừa cập nhật hóa đơn hoặc món vừa đổi thì tải lại số mới.
       if (e instanceof ApiError && e.status === 409) {
-        if (e.code === 'LINES_CHANGED') await onReopen()
+        if (e.code === 'LINES_CHANGED' || e.code === 'SPLIT_TOTAL_DECREASED') await onReopen()
         else await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
       }
       return null
@@ -445,7 +455,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
       const e = err as Error
       setError(e.message)
       if (e instanceof ApiError && e.status === 409) {
-        if (e.code === 'LINES_CHANGED') await onReopen()
+        if (e.code === 'LINES_CHANGED' || e.code === 'SPLIT_TOTAL_DECREASED') await onReopen()
         else await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
       }
       return false
@@ -487,7 +497,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
             : <button type="button" className="secondary" disabled={busy} onClick={() => setDiscounting(true)}>Giảm giá…</button>}
         </div>
       )}
-      {discounting && (
+      {canDiscount && discounting && (
         <form className="card-inner" onSubmit={submitDiscount}>
           <h4>Giảm giá hóa đơn</h4>
           <div className="row" role="group" aria-label="Kiểu giảm giá">
@@ -504,8 +514,8 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
               value={dvalue} onChange={(e) => setDvalue(e.target.value)}
             />
           </label>
-          {discountValue > 0 && <p className="muted">Giảm {vnd(discountValue)}, khách trả {vnd(Math.max(0, invoice.subtotal - discountValue))}.</p>}
-          {discountValue > invoice.subtotal && <p className="error">Số giảm vượt số phải trả {vnd(invoice.subtotal)}.</p>}
+          {discountValue > 0 && <p className="muted">Giảm {vnd(discountValue)}, khách trả {vnd(Math.max(0, maxDiscount - discountValue))}.</p>}
+          {discountValue > maxDiscount && <p className="error">Số giảm vượt số còn phải trả {vnd(maxDiscount)}.</p>}
           <textarea required maxLength={500} aria-label="Lý do giảm giá" placeholder="Lý do giảm giá, ví dụ: khách quen, bù món ra chậm" value={dreason} onChange={(e) => setDreason(e.target.value)} />
           {overLimit && !isSupervisor && (
             <>
@@ -514,7 +524,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
             </>
           )}
           <div className="row">
-            <button disabled={busy || discountValue <= 0 || discountValue > invoice.subtotal}>{busy ? 'Đang ghi…' : 'Lưu giảm giá'}</button>
+            <button disabled={busy || discountValue <= 0 || discountValue > maxDiscount}>{busy ? 'Đang ghi…' : 'Lưu giảm giá'}</button>
             <button type="button" className="secondary" disabled={busy} onClick={() => { setDiscounting(false); setError('') }}>Thôi</button>
           </div>
         </form>

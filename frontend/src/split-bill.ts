@@ -9,11 +9,15 @@ export interface SplitInvoice {
   status: string
   splitMode: 'NONE' | 'BY_ITEM' | 'EQUAL' | 'BY_AMOUNT'
   lines: SplitLine[]
+  splitPool?: SplitLine[]
+  splitLocked?: boolean
   payments: { status: string }[]
 }
 
 /** Hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận: tách, gộp được (A3). */
 export function splittable<T extends SplitInvoice>(invoices: T[]): T[] {
+  if (invoices.some((i) => i.splitLocked ||
+    ((i.splitMode === 'EQUAL' || i.splitMode === 'BY_AMOUNT') && (i.status === 'PAID' || i.status === 'PARTIALLY_PAID')))) return []
   const open = invoices.filter((i) => i.status === 'OPEN')
   return open.length && open.every((i) => i.payments.every((p) => p.status === 'FAILED')) ? open : []
 }
