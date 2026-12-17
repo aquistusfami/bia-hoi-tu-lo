@@ -301,7 +301,7 @@ Cột thêm sau audit 14/12:
 
 | Migration | Cột | Mục đích |
 | --- | --- | --- |
-| `20261217120000_payment_settled_shift` (#147) | `payment.settled_shift_id` (khóa ngoại `shift`, null = ca tạo), `payment.resolved_at` | Chuyển khoản xác nhận sau khi ca tạo đã chốt tính vào ca người xác nhận; dựng lại danh sách chờ như lúc chốt (BR-F09, #123) |
+| `20261217140000_payment_settled_shift` (#147) | `payment.settled_shift_id` (khóa ngoại `shift`, null = ca tạo), `payment.resolved_at` | Chuyển khoản xác nhận sau khi ca tạo đã chốt tính vào ca người xác nhận; dựng lại danh sách chờ như lúc chốt (BR-F09, #123) |
 | `20261217130000_invoice_line_snapshot` (#148) | `invoice_line.amount`, `tax_group_id` (không khóa ngoại sang bảng của module danh mục), `name` | Chốt khi hóa đơn sang Đã thanh toán; sửa giá hoàn vỏ, nhóm thuế, tên đơn vị bán sau đó không đổi hóa đơn đã thu và báo cáo thuế (BR-E15, BR-G09, #120). Hóa đơn đã trả trước migration để null, tính lại như cũ |
 
 Giới hạn: danh mục sửa giữa lúc gọi món và lúc thu thì hóa đơn vẫn theo danh mục mới; muốn đủ BR-G09 thì chốt giá hoàn và nhóm thuế trên dòng món lúc gọi (module session).
