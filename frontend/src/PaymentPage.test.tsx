@@ -173,12 +173,22 @@ it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi 
     expect(host.textContent).toContain('Tạm tính lúc')
     expect(host.textContent).not.toContain('không còn dùng được')
 
+    const warning = 'Chưa xác minh được phiếu tạm tính'
+    expect(host.textContent).not.toContain(warning)
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    expect(host.textContent).toContain(warning)
+    expect(host.textContent).toContain('Tạm tính lúc')
+
     const session = { id: 1, tables: ['A01'], status: 'AWAITING_PAYMENT', lineVersion: 1 }
     responses['/checkout/sessions'] = [session]
     api.mockClear()
     await act(async () => { window.dispatchEvent(new Event('online')) })
     expect(api).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('Tạm tính lúc')
+
+    expect(host.textContent).not.toContain(warning)
 
     responses['/checkout/sessions'] = [{ ...session, lineVersion: 2 }]
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
