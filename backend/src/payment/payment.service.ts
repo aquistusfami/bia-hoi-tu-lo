@@ -508,6 +508,26 @@ export class PaymentService {
     return inv;
   }
 
+  pendingExcess() {
+    return this.payments.pendingExcess();
+  }
+
+  // BR-E09: chỉ ghi nhận hoàn ngoài hệ thống. Điều kiện cập nhật chặn hai máy cùng xác nhận.
+  refundExcess(user: AuthUser, id: number, input: { refundRef: string; reason: string }, device?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.requireShift(user.id, tx);
+      const payment = await this.payments.markRefunded(id, input, tx);
+      if (!payment) throw conflict('NO_PENDING_EXCESS', 'Giao dịch không còn khoản dư chờ hoàn. Vui lòng tải lại.');
+      await this.audit.record({
+        action: 'EXCESS_REFUNDED', actorId: user.id, target: `payment:${id}`, device,
+        before: { excessStatus: 'AWAITING_REFUND' },
+        after: { excessStatus: 'REFUNDED', excessAmount: payment.excessAmount, refundRef: input.refundRef },
+        reason: input.reason,
+      }, tx);
+      return payment;
+    });
+  }
+
   private requireShift(staffId: number, tx: DbTx): Promise<OpenShift> {
     if (!this.currentShift)
       throw new ServiceUnavailableException('Chưa ghép module Ca (CurrentShift, #64)');

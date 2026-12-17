@@ -364,3 +364,32 @@ button.pick { text-align: left; }
   .admin-list .row > label { width: 100%; }
   .admin-list input[type=datetime-local] { flex: 1; }
 }
+
+/* UC-H01, BR-E09 */
+.finance { max-width: 1160px; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.finance :is(input, label, form, article) { min-width: 0; max-width: 100%; }
+.finance .period { align-items: end; }
+.finance-form, .tax-groups article, .revenue-total > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: grid; gap: 12px; align-content: start; overflow-wrap: anywhere; }
+.finance-form { width: min(100%, 520px); }
+.finance details .finance-form { border: none; padding: 4px 0; }
+.tax-groups { grid-template-columns: repeat(auto-fit,minmax(min(100%, 400px), 1fr)); align-items: start; }
+.rate-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.tax-groups strong { color: var(--ok); }
+.revenue-total { display: grid; margin: 0; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.revenue-total dt { color: var(--muted); }
+.revenue-total dd { font-size: 1.35rem; font-weight: 700; margin: 0; }
+.revenue-total > div:first-child { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+.report-table { overflow-x: auto; }
+.report-table :is(td,th) { padding-block: 14px; text-align: right; }
+.report-table th:first-child { text-align: left; }
+.report-table tbody th { color: var(--text); font-size: 1rem; overflow-wrap: anywhere; }
+@media (width < 940px) {
+  .report-table :is(table, tbody, tr) { display: block; }
+  .report-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .report-table td { display: flex; justify-content: space-between; flex-wrap: wrap; padding: 6px 10px; }
+  .report-table td::before { content: attr(data-label); color: var(--muted); }
+  .report-table tbody th { display: block; background: var(--well); }
+  .revenue-total > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 10px; }
+  .revenue-total dd { font-size: 1.05rem; }
+  .finance .row > button { flex: auto; padding-inline: 8px; }
+}

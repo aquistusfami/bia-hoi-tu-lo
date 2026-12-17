@@ -245,7 +245,7 @@ function setup() {
   };
 
   const calc = new BillingCalculator();
-  const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never);
+  const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never, {} as never);
   const invoices = new InvoiceService(
     prisma as never, invoiceRepo as never, paymentRepo as never, calc, taxRates, audit as never, clock as never,
     session, catalog, { hasPending: async () => db.pendingReturns }, currentShift as never,

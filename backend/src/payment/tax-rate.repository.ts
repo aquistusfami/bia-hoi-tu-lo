@@ -73,6 +73,14 @@ export class TaxRateRepository {
     return rows.map(toRow);
   }
 
+  async removeFuture(current: TaxRateRow, previous: TaxRateRow, tx: Tx) {
+    await tx.taxRate.delete({ where: { id: current.id } });
+    await tx.taxRate.update({
+      where: { id: previous.id },
+      data: { validTo: current.validTo ? toDate(current.validTo) : null },
+    });
+  }
+
   /** UC-H01 bước 6: lưu bảng dự kiến (chỉ gọi trong giao dịch). */
   async applyPlan(
     taxGroupId: number,

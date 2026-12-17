@@ -54,6 +54,10 @@ export class CatalogService {
     return this.repo.findMenu({ ...filter, includeInactive });
   }
 
+  createTaxGroup(name: string, forAlcohol: boolean, tx: DbTx) {
+    return this.repo.createTaxGroup(name, forAlcohol, tx);
+  }
+
   listTaxGroups() {
     return this.repo.findTaxGroups();
   }

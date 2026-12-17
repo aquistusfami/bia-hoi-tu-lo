@@ -104,8 +104,9 @@ export function revenueCsv(
     'Tiền thuế',
   ];
   const cell = (v: string | number) => {
-    const s = String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    // Tên do người dùng nhập phải được đọc như văn bản khi mở bằng bảng tính.
+    const s = typeof v === 'string' && /^\s*[=+@-]/.test(v) ? "'" + v : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const line = (r: RevenueTotals, name: string, rate: number | '') =>
     [name, rate, r.invoiceCount, r.grossAmount, r.netAmount, r.taxAmount]

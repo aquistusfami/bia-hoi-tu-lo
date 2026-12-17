@@ -62,6 +62,10 @@ export class CatalogRepository {
     });
   }
 
+  createTaxGroup(name: string, forAlcohol: boolean, tx: DbTx) {
+    return tx.taxGroup.create({ data: { name, forAlcohol } });
+  }
+
   findTaxGroups(tx?: DbTx) {
     return this.prisma.client(tx).taxGroup.findMany({ orderBy: { id: 'asc' } });
   }

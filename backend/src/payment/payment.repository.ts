@@ -24,6 +24,23 @@ export interface NewPayment {
 export class PaymentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async markRefunded(id: number, input: { refundRef: string; reason: string }, tx: DbTx) {
+    const [payment] = await tx.payment.updateManyAndReturn({
+      where: { id, method: 'BANK_TRANSFER', status: 'SUCCEEDED', excessStatus: 'AWAITING_REFUND', excessAmount: { gt: 0 } },
+      data: { excessStatus: 'REFUNDED', excessRefundRef: input.refundRef, excessRefundReason: input.reason },
+      select: { id: true, excessAmount: true },
+    });
+    return payment;
+  }
+
+  pendingExcess() {
+    return this.prisma.payment.findMany({
+      where: { method: 'BANK_TRANSFER', status: 'SUCCEEDED', excessStatus: 'AWAITING_REFUND', excessAmount: { gt: 0 } },
+      select: { id: true, amount: true, excessAmount: true, resolvedAt: true, invoice: { select: { code: true } } },
+      orderBy: { id: 'asc' },
+    });
+  }
+
   findByRequestKey(requestKey: string, tx: DbTx = this.prisma): Promise<Payment | null> {
     return tx.payment.findUnique({ where: { requestKey } });
   }

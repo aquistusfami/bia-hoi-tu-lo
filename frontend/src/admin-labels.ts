@@ -17,6 +17,7 @@ export const fields: Record<string, string> = {
 }
 
 const actions: Record<string, string> = {
+  EXCESS_REFUNDED: 'Ghi nhận hoàn tiền dư',
   ACCOUNT_CREATED: 'Tạo tài khoản', ACCOUNT_RESET: 'Đặt lại thông tin đăng nhập',
   ACCOUNT_STATUS_CHANGED: 'Đổi trạng thái tài khoản', ACCOUNT_UPDATED: 'Sửa tài khoản',
   ROLE_CHANGED: 'Đổi vai trò', LOGIN_FAILED: 'Đăng nhập thất bại', SUPERVISOR_PIN_FAILED: 'Sai PIN quản ca',
@@ -51,5 +52,6 @@ const targets: Record<string, string> = {
 export const actionName = (code: string) => actions[code] ?? code
 export function targetName(target: string | null) {
   if (!target) return '—'
+  if (target.startsWith('P13:tax_group:')) return target.replace('P13:tax_group:', 'Nhóm thuế ')
   return target.replace(/^([a-z_]+):/, (prefix, key) => targets[key] ? targets[key] + ' ' : prefix)
 }

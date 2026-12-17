@@ -119,11 +119,7 @@ function ParamRow({ p, onSaved }: { p: Param; onSaved: () => void }) {
           {typeof v === 'boolean' ? (
             <input type="checkbox" disabled={!!p.readOnly} checked={v} onChange={(e) => setValue({ ...value, [k]: e.target.checked })} />
           ) : k === 'method' ? (
-            <select disabled={!!p.readOnly} value={String(v)} onChange={(e) => setValue({ ...value, [k]: e.target.value })}>
-              <option value="KHAU_TRU">Khấu trừ</option>
-              <option value="TRUC_TIEP">Trực tiếp</option>
-              {!['KHAU_TRU', 'TRUC_TIEP'].includes(String(v)) && <option>{v}</option>}
-            </select>
+            <input readOnly value={v === 'KHAU_TRU' ? 'Khấu trừ' : String(v)} />
           ) : (
             <input
               disabled={!!p.readOnly}

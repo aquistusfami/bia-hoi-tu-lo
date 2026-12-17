@@ -92,6 +92,11 @@ const writeOffSchema = z.object({
   expectedAmount: money,
 });
 
+const refundSchema = z.object({
+  refundRef: z.string().trim().min(1, 'Nhập mã chuyển trả').max(128),
+  reason: z.string().trim().min(1, 'Nhập lý do').max(500),
+});
+
 // Thanh toán (UC-E02) và tạm tính (UC-E01); mục 6.2 nhom-eh-phan-tich-thiet-ke.md. Kiểm quyền ở backend (BR-G01).
 @Controller()
 @UseFilters(BillingErrorFilter)
@@ -209,6 +214,23 @@ export class PaymentController {
   @Can(PaymentPolicy, 'collect')
   transferQr(@Param('id', ParseIntPipe) id: number) {
     return this.payments.transferQr(id);
+  }
+
+  @Get('payments/excess')
+  @Can(PaymentPolicy, 'manageExcess')
+  pendingExcess() {
+    return this.payments.pendingExcess();
+  }
+
+  @Post('payments/:id/refund-excess')
+  @Can(PaymentPolicy, 'manageExcess')
+  refundExcess(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body({ schema: refundSchema }) body: z.infer<typeof refundSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.payments.refundExcess(user, id, body, device);
   }
 
   @Post('payments/:id/confirm')

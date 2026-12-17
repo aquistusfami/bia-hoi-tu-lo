@@ -30,6 +30,10 @@ export class PaymentPolicy implements PolicyBefore<AuthUser> {
     return hasRole(user, 'PHUC_VU', 'THU_NGAN');
   }
 
+  manageExcess(_user: AuthUser | null) {
+    return false; // Chỉ quản ca qua before().
+  }
+
   // "Danh mục, giá, tham số P" – thuế suất P13 (UC-H01, BR-H13): chỉ quản ca (before() đã cho qua).
   manageTax(_user: AuthUser | null) {
     return false;

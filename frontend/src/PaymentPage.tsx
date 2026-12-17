@@ -21,6 +21,7 @@ interface Payment {
   status: 'PENDING' | 'SUCCEEDED' | 'FAILED'
   amount: number
   excessAmount: number
+  excessStatus: 'AWAITING_REFUND' | 'REFUNDED' | null
   tenderedAmount: number | null
   changeAmount: number | null
 }
@@ -644,7 +645,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           {invoice.payments.map((p) => (
             <li key={p.id}>
               {methodName[p.method]} {vnd(p.amount)}: {paymentStatus[p.status]}
-              {p.excessAmount > 0 && `, dư ${vnd(p.excessAmount)} chờ hoàn (đã báo quản ca)`}
+              {p.excessAmount > 0 && `, dư ${vnd(p.excessAmount)} ${p.excessStatus === 'REFUNDED' ? 'đã hoàn ngoài hệ thống' : 'chờ hoàn (đã báo quản ca)'}`}
             </li>
           ))}
         </ul>
