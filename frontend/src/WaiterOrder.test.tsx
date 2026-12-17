@@ -253,3 +253,38 @@ describe('WaiterOrder BR-B06 idempotency-key', () => {
     expect(submitKeys).toEqual(['key-1', 'key-2'])
   })
 })
+
+describe('WaiterOrder tìm món', () => {
+  function type(text: string) {
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(input, text)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const tiles = () => [...host.querySelectorAll('.menu-tile .name')].map((n) => n.textContent)
+
+  it('gõ không dấu vẫn ra món, tìm cả ngoài nhóm đang chọn', async () => {
+    const bia = { ...menu[0], id: 11, name: 'Bia Hà Nội', station: 'BAR', saleUnits: [{ id: 110, name: 'Cốc', price: 15000 }] }
+    const het = { ...menu[0], id: 12, name: 'Đậu rán', soldOut: true, saleUnits: [{ id: 120, name: 'Đĩa', price: 30000 }] }
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === '/sessions/open') return sessions
+      if (path === '/menu') return [...menu, bia, het]
+      if (path === '/sessions/1/orders') return { session: sessions[0], orders: [] }
+      throw new Error(`Unexpected API call: ${path}`)
+    })
+    act(() => { root.render(<WaiterOrder userId={5} initialSessionId={1} />) })
+    await flush()
+
+    clickButton('Món bếp')
+    expect(tiles()).toEqual(['Lạc rang'])
+    type('ha noi')
+    expect(tiles()).toEqual(['Bia Hà Nội'])
+    type('dau')
+    expect(tiles()).toEqual([]) // món hết không hiện
+    expect(host.textContent).toContain('Không có món nào khớp')
+    type('')
+    expect(tiles()).toEqual(['Lạc rang'])
+  })
+})

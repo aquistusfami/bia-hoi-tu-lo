@@ -22,6 +22,16 @@ export class TableService {
     return this.tables.lockByIds([...new Set(tableIds)], tx);
   }
 
+  /** Khu vực (id, tên) cho module Ca, UC-F01. */
+  areas(ids?: number[], tx?: DbTx): Promise<{ id: number; name: string }[]> {
+    return this.tables.listAreas(ids, tx);
+  }
+
+  /** Khóa khu vực trong giao dịch nhận ca, UC-F01. Trả số khu vực tồn tại. */
+  lockAreas(ids: number[], tx: DbTx): Promise<number> {
+    return this.tables.lockAreas(ids, tx);
+  }
+
   /** Bàn sang Có khách: mở phiên, bàn đích khi chuyển hoặc ghép (BR-A10, BR-D01, BR-D03). Trả mã các bàn theo thứ tự id. */
   occupy(tableIds: number[], tx?: DbTx): Promise<string[]> {
     return this.transition(tableIds, 'OCCUPIED', tx);

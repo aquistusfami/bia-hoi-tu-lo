@@ -3,9 +3,10 @@ import { Prisma } from '../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { ClockService } from '../common/clock.service.js';
-import { PrismaService } from '../common/prisma.service.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import { TableService } from '../catalog/table.service.js';
 import { SessionService } from '../session/session.service.js';
-import { ShiftRepository } from './shift.repository.js';
+import { type AreaState, ShiftRepository } from './shift.repository.js';
 
 // UC-F01 A1: chỉ phục vụ và quản ca nhận khu vực.
 const takesAreas = (user: AuthUser) => user.role === 'PHUC_VU' || user.role === 'QUAN_CA';
@@ -18,6 +19,7 @@ export class ShiftService {
     private readonly sessions: SessionService,
     private readonly clock: ClockService,
     private readonly audit: AuditService,
+    private readonly tables: TableService,
   ) {}
 
   // Ca đang mở của người gọi (GET /shifts/current). Module khác dùng CurrentShift (common) để kiểm BR-F01.
@@ -26,7 +28,14 @@ export class ShiftService {
   }
 
   listAreas() {
-    return this.shifts.listAreas();
+    return this.areasWithHolders();
+  }
+
+  // Khu vực của catalog ghép với ca đang giữ khu vực đó.
+  private async areasWithHolders(ids?: number[], tx?: DbTx): Promise<AreaState[]> {
+    const areas = await this.tables.areas(ids, tx);
+    const holders = await this.shifts.holdersByArea(ids, tx);
+    return areas.map((a) => ({ ...a, holder: holders.get(a.id) ?? null }));
   }
 
   // UC-F01 bước 1–9.
@@ -43,10 +52,10 @@ export class ShiftService {
 
     try {
       const shift = await this.prisma.$transaction(async (tx) => {
-        if ((await this.shifts.lockAreas(ids, tx)) !== ids.length) throw new BadRequestException('Khu vực không tồn tại');
+        if ((await this.tables.lockAreas(ids, tx)) !== ids.length) throw new BadRequestException('Khu vực không tồn tại');
 
         const handoverIds: number[] = [];
-        for (const area of await this.shifts.listAreas(ids, tx)) {
+        for (const area of await this.areasWithHolders(ids, tx)) {
           const h = area.holder;
           if (!h) continue;
           if (h.status === 'OPEN') throw new ConflictException(`Khu vực ${area.name} đang do ${h.staffName} phụ trách`); // A4
@@ -57,7 +66,7 @@ export class ShiftService {
         // A4: nhận biên bản thì nhận đủ khu vực của nó, nếu không khu vực bỏ sót thành trống mà phiên vẫn ở người đã hết ca.
         const picked = new Set(handoverIds);
         const left = picked.size
-          ? (await this.shifts.listAreas(undefined, tx)).filter((a) => picked.has(a.holder?.handoverId ?? 0) && !ids.includes(a.id))
+          ? (await this.areasWithHolders(undefined, tx)).filter((a) => picked.has(a.holder?.handoverId ?? 0) && !ids.includes(a.id))
           : [];
         if (left.length) throw new BadRequestException(`Phải nhận đủ khu vực của biên bản bàn giao, còn thiếu: ${left.map((a) => a.name).join(', ')}`);
 

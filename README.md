@@ -103,6 +103,8 @@ Mở `https://<IP máy chủ>`. Các máy khác trong cùng Wi-Fi dùng IP nội
 
 Mật khẩu chung là `Bia@2026`. Mã PIN (đăng nhập nhanh và quản ca duyệt) có trong [`docs/05-co-so-du-lieu.md`](docs/05-co-so-du-lieu.md).
 
+CSDL được sao lưu khi khởi động và mỗi ngày một lần vào thư mục `backups/`. Lệnh khôi phục ghi ở đầu [`backup/backup.sh`](backup/backup.sh).
+
 Muốn xem cập nhật trực tiếp, hãy mở mỗi vai trò ở một trình duyệt hoặc cửa sổ ẩn danh riêng. Mỗi nhân viên phải **nhận ca** trước khi thao tác.
 
 <details>
@@ -117,6 +119,7 @@ Muốn xem cập nhật trực tiếp, hãy mở mỗi vai trò ở một trình
 | `POSTGRES_PASSWORD` | Mật khẩu PostgreSQL |
 | `SEED_PASSWORD` | Mật khẩu của các tài khoản mẫu |
 | `HTTP_PORT`, `HTTPS_PORT` | Cổng ra ngoài, mặc định 80 và 443 |
+| `BACKUP_HOUR`, `BACKUP_KEEP_DAYS` | Giờ sao lưu hằng ngày và số ngày giữ bản sao lưu, mặc định 3 và 7 |
 
 </details>
 
