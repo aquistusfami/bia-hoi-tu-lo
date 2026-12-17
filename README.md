@@ -55,6 +55,6 @@ Nếu bàn đang **Chờ thanh toán** nhưng chưa có phiếu tạm tính, ki�
 - [Kiến trúc](docs/07-danh-gia-kien-truc.md) · [Sơ đồ UML](docs/uml/) · [Cơ sở dữ liệu](docs/05-co-so-du-lieu.md) · [Kiểm thử](docs/06-kiem-thu.md)
 - [Cấu hình Docker Compose](docker-compose.yml) · [Sao lưu và khôi phục dữ liệu](backup/backup.sh)
 
-Bài tập lớn môn Phân tích và thiết kế hệ thống hướng đối tượng, Đại học Bách khoa Hà Nội.
+Bài tập lớn môn Phân tích thiết kế hệ thống, Đại học Bách khoa Hà Nội.
 
 [@aquistusfami](https://github.com/aquistusfami) · [@hieund2006-goat](https://github.com/hieund2006-goat) · [@ltwwhmai](https://github.com/ltwwhmai) · [@mynth05](https://github.com/mynth05) · [@tris44](https://github.com/tris44)
