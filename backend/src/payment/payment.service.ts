@@ -53,6 +53,12 @@ export interface PaymentResult {
 }
 
 /** Mã QR của một chuyển khoản Chờ xác nhận (BR-E11); demo = true khi P20 còn là tài khoản thử. */
+/** Ca cần sổ thu: endedAt có khi ca đã chốt, để báo cáo giữ đúng như lúc chốt (BR-F09). */
+export interface LedgerShift {
+  id: number;
+  endedAt?: Date | null;
+}
+
 export interface TransferQrView {
   paymentId: number;
   invoiceCode: string;
@@ -120,7 +126,7 @@ export class PaymentService {
     device?: string,
   ): Promise<PaymentResult> {
     const out = await this.prisma.$transaction(async (tx) => {
-      await this.requireShift(user.id, tx); // BR-F01
+      const shift = await this.requireShift(user.id, tx); // BR-F01
       const p = await this.lockTransfer(paymentId, tx);
       if (p.status === 'SUCCEEDED') return { kind: 'replay' as const, payment: p }; // gửi lại: trả kết quả cũ
       if (p.status === 'FAILED')
@@ -138,7 +144,10 @@ export class PaymentService {
       // Hóa đơn đã đủ (thu bằng cách khác trong lúc chờ) thì cả khoản là phần dư Chờ hoàn.
       const alloc = this.calc.allocate(received, Math.max(0, amountDue - paid));
       const now = this.clock.now();
-      const payment = await this.payments.markSucceeded(p.id, received, alloc, now, tx);
+      // BR-F09: xác nhận ở ca khác ca tạo (ca tạo có thể đã chốt) thì tiền tính vào ca người xác nhận như một điều chỉnh,
+      // bản chốt ca tạo không đổi.
+      const settledShiftId = shift.id !== p.shiftId ? shift.id : null;
+      const payment = await this.payments.markSucceeded(p.id, received, alloc, now, settledShiftId, tx);
       await this.invoices.bumpVersion(inv.id, tx);
       if (inv.status !== 'PAID')
         await this.finalize(inv, amountDue, paid + alloc.allocated, now, snap, priced, tx);
@@ -155,6 +164,8 @@ export class PaymentService {
             allocatedAmount: alloc.allocated,
             excessAmount: alloc.excess,
             invoiceId: inv.id,
+            shiftId: p.shiftId,
+            settledShiftId,
           },
         },
         tx,
@@ -192,7 +203,7 @@ export class PaymentService {
         throw conflict('PAYMENT_SUCCEEDED', 'Giao dịch đã thành công, không đánh dấu thất bại được');
       let payment = p;
       if (p.status === 'PENDING') {
-        payment = await this.payments.markFailed(p.id, tx);
+        payment = await this.payments.markFailed(p.id, this.clock.now(), tx);
         await this.audit.record(
           {
             action: 'TRANSFER_FAILED',
@@ -408,22 +419,33 @@ export class PaymentService {
 
   /**
    * Cho module shift (UC-F03): số thu theo sổ từng phương thức của ca (BR-F06) và các mục báo cáo chốt ca (BR-F08):
-   * chuyển khoản còn Chờ xác nhận, phần dư Chờ hoàn / Đã hoàn, hóa đơn có giảm giá thu trong ca. Chỉ đọc.
+   * chuyển khoản còn Chờ xác nhận, phần dư Chờ hoàn / Đã hoàn, hóa đơn có giảm giá thu trong ca, chuyển khoản ca khác
+   * xác nhận trong ca (điều chỉnh, BR-F09). Chỉ đọc.
    */
-  async getShiftLedger(shiftId: number, tx?: DbTx) {
-    const rows = await this.payments.findByShift(shiftId, tx);
+  async getShiftLedger(shift: LedgerShift, tx?: DbTx) {
+    const rows = await this.payments.findForShiftLedger(shift.id, tx);
+    // BR-F09: tiền tính vào ca ghi nhận (settledShiftId, mặc định ca tạo), nên khoản xác nhận sau khi chốt
+    // không làm đổi sổ thu của ca đã chốt.
+    const counted = rows.filter((p) => p.status === 'SUCCEEDED' && (p.settledShiftId ?? p.shiftId) === shift.id);
     const byMethod = { CASH: 0, BANK_TRANSFER: 0, CARD: 0 };
-    for (const p of rows) if (p.status === 'SUCCEEDED') byMethod[p.method] += p.amount;
+    for (const p of counted) byMethod[p.method] += p.amount;
     const discounts = new Map<number, { invoiceCode: string; amount: number; reason: string | null }>();
     for (const p of rows)
       if (p.invoice.discountAmount > 0)
         discounts.set(p.invoice.id, { invoiceCode: p.invoice.code, amount: p.invoice.discountAmount, reason: p.invoice.discountReason });
+    // Ca đã chốt: chuyển khoản còn Chờ xác nhận tại lúc chốt, kể cả khoản đã xác nhận hay thất bại sau đó (BR-F08, BR-F09).
+    const pendingAtClose = (p: (typeof rows)[number]) =>
+      p.status === 'PENDING' || (shift.endedAt != null && p.resolvedAt != null && p.resolvedAt > shift.endedAt);
     return {
       byMethod,
       pendingTransfers: rows
-        .filter((p) => p.status === 'PENDING')
+        .filter((p) => p.shiftId === shift.id && pendingAtClose(p))
         .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.amount, paidAt: p.paidAt })),
-      excess: rows
+      // BR-F09: chuyển khoản của ca khác xác nhận trong ca này, ghi như điều chỉnh.
+      lateTransfers: counted
+        .filter((p) => p.shiftId !== shift.id)
+        .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.amount, fromShiftId: p.shiftId, confirmedAt: p.resolvedAt })),
+      excess: counted
         .filter((p) => p.excessStatus)
         .map((p) => ({ paymentId: p.id, invoiceCode: p.invoice.code, amount: p.excessAmount, status: p.excessStatus!, refundRef: p.excessRefundRef })),
       discounts: [...discounts.values()],

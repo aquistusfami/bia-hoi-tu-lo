@@ -67,6 +67,7 @@ function setup() {
     unserved: [] as UnservedLine[],
     pendingReturns: false,
     shiftOpen: true,
+    shiftId: 7, // ca đang mở của người thao tác
     notified: [] as { role: Role; event: RealtimeEvent }[],
     closedWrittenOff: null as { sessionId: number; amount: number } | null,
     // P20 theo prisma/seed.ts (tài khoản thử, #102)
@@ -140,21 +141,29 @@ function setup() {
       if (data.reference && db.payments.some((p) => p.reference === data.reference)) throw p2002();
       const row: Payment = {
         id: ++paymentSeq, excessAmount: 0, excessStatus: null, excessRefundRef: null, excessRefundReason: null,
-        tenderedAmount: null, changeAmount: null, reference: null, ...data,
+        tenderedAmount: null, changeAmount: null, reference: null, settledShiftId: null, resolvedAt: null, ...data,
       };
       checkPayment(row);
       db.payments.push(row);
       return clone(row);
     },
-    async markSucceeded(id: number, received: number, alloc: { allocated: number; excess: number }, paidAt: Date) {
+    async markSucceeded(
+      id: number, received: number, alloc: { allocated: number; excess: number }, paidAt: Date, settledShiftId: number | null,
+    ) {
       Object.assign(pay(id), {
         status: 'SUCCEEDED', amount: received, allocatedAmount: alloc.allocated, excessAmount: alloc.excess,
-        excessStatus: alloc.excess > 0 ? 'AWAITING_REFUND' : null, paidAt,
+        excessStatus: alloc.excess > 0 ? 'AWAITING_REFUND' : null, paidAt, resolvedAt: paidAt, settledShiftId,
       });
       checkPayment(pay(id));
       return clone(pay(id));
     },
-    markFailed: async (id: number) => (Object.assign(pay(id), { status: 'FAILED' }), clone(pay(id))),
+    markFailed: async (id: number, resolvedAt: Date) => (Object.assign(pay(id), { status: 'FAILED', resolvedAt }), clone(pay(id))),
+    findForShiftLedger: async (sid: number) =>
+      clone(
+        db.payments
+          .filter((p) => p.shiftId === sid || p.settledShiftId === sid)
+          .map((p) => ({ ...p, invoice: db.invoices.find((i) => i.id === p.invoiceId)! })),
+      ),
     findPendingBefore: async (t: Date) => clone(db.payments.filter((p) => p.status === 'PENDING' && p.paidAt < t)),
   };
   const rates = [
@@ -187,7 +196,7 @@ function setup() {
   const notifier = { notifyRole: (role: Role, event: RealtimeEvent) => void db.notified.push({ role, event }) };
   const currentShift = {
     async findOpen(staffId: number) {
-      return db.shiftOpen ? { id: 7, staffId, supervisorId: 9, areaIds: [] } : null;
+      return db.shiftOpen ? { id: db.shiftId, staffId, supervisorId: 9, areaIds: [] } : null;
     },
     async require(staffId: number) {
       const shift = await this.findOpen(staffId);
@@ -670,6 +679,46 @@ describe('PaymentService – chuyển khoản (A1, A4, BR-E09, BR-E11)', () => {
     const t = await payments.record(cashier, 1, transfer(0));
     await payments.confirmTransfer(cashier, t.payment.id, 100_000);
     await rejects(payments.markFailed(cashier, t.payment.id), ConflictException, 'PAYMENT_SUCCEEDED');
+  });
+
+  it('BR-F09: ca 7 đã chốt, ca 8 xác nhận chuyển khoản của ca 7 thì bản chốt ca 7 không đổi, ca 8 ghi điều chỉnh (#123)', async () => {
+    const { db, payments } = await invoiceOf(130_000);
+    const c = await payments.record(cashier, 1, cash(0, 100_000));
+    const t = await payments.record(cashier, 1, transfer(c.invoice.version, 30_000));
+    const lost = await payments.record(cashier, 1, transfer(t.invoice.version, 30_000)); // khoản thứ hai, sau này thất bại
+    const closed7 = { id: 7, endedAt: new Date(db.now.getTime() + 60_000) };
+    const atClose = await payments.getShiftLedger({ id: 7 });
+    expect(atClose.byMethod).toEqual({ CASH: 100_000, BANK_TRANSFER: 0, CARD: 0 });
+    expect(atClose.pendingTransfers.map((p) => p.paymentId)).toEqual([t.payment.id, lost.payment.id]);
+
+    // Ca 7 chốt; thu ngân khác ở ca 8 xác nhận một khoản, đánh dấu thất bại khoản kia.
+    db.now = new Date(db.now.getTime() + 10 * 60_000);
+    db.shiftId = 8;
+    await payments.confirmTransfer(cashier, t.payment.id, 30_000);
+    await payments.markFailed(cashier, lost.payment.id);
+    expect(db.payments.find((p) => p.id === t.payment.id)).toMatchObject({ shiftId: 7, settledShiftId: 8 });
+
+    const after = await payments.getShiftLedger(closed7);
+    expect(after.byMethod).toEqual(atClose.byMethod);
+    expect(after.pendingTransfers.map((p) => p.paymentId)).toEqual([t.payment.id, lost.payment.id]);
+    expect(after.lateTransfers).toEqual([]);
+
+    const shift8 = await payments.getShiftLedger({ id: 8 });
+    expect(shift8.byMethod).toEqual({ CASH: 0, BANK_TRANSFER: 30_000, CARD: 0 });
+    expect(shift8.pendingTransfers).toEqual([]);
+    expect(shift8.lateTransfers).toMatchObject([{ paymentId: t.payment.id, amount: 30_000, fromShiftId: 7 }]);
+    expect(db.audit.at(-2)).toMatchObject({ action: 'TRANSFER_CONFIRMED', after: { shiftId: 7, settledShiftId: 8 } });
+  });
+
+  it('BR-F09: xác nhận trong chính ca tạo thì tính vào ca đó như cũ, không ghi điều chỉnh', async () => {
+    const { db, payments } = await invoiceOf(100_000);
+    const t = await payments.record(cashier, 1, transfer(0, 100_000));
+    await payments.confirmTransfer(cashier, t.payment.id, 100_000);
+    expect(db.payments[0]).toMatchObject({ shiftId: 7, settledShiftId: null });
+    const l = await payments.getShiftLedger({ id: 7 });
+    expect(l.byMethod.BANK_TRANSFER).toBe(100_000);
+    expect(l.pendingTransfers).toEqual([]);
+    expect(l.lateTransfers).toEqual([]);
   });
 
   it('BR-E11: chỉ báo quản ca các giao dịch Chờ xác nhận quá P08 (5 phút)', async () => {

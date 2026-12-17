@@ -28,7 +28,7 @@ export class CashClosingService {
     if (user.role !== 'THU_NGAN') throw new ForbiddenException('Chỉ thu ngân chốt ca');
     const shift = await this.shifts.findOpenByStaff(user.id, tx);
     if (!shift) throw new ForbiddenException('Bạn chưa nhận ca'); // BR-F01
-    const ledger = await this.payments.getShiftLedger(shift.id, tx);
+    const ledger = await this.payments.getShiftLedger({ id: shift.id }, tx);
     const itemAdjustments = await this.audit.itemAdjustments(shift.startedAt, this.clock.now(), tx);
     return { shiftId: shift.id, itemAdjustments, ...ledger, diffThreshold: await this.threshold() };
   }
@@ -40,7 +40,7 @@ export class CashClosingService {
       const shift = await this.shifts.lockOpenByStaff(user.id, tx);
       if (!shift) throw new ForbiddenException('Bạn chưa nhận ca');
       if (shift.status !== 'OPEN') throw new ConflictException('Ca đã gửi chốt');
-      const ledger = await this.payments.getShiftLedger(shift.id, tx);
+      const ledger = await this.payments.getShiftLedger({ id: shift.id }, tx);
       const difference = countedCash - ledger.byMethod.CASH;
       const limit = await this.threshold();
       // BR-F07, A2: vượt P09 bắt buộc giải trình, quản ca xác nhận khi duyệt.
@@ -71,7 +71,7 @@ export class CashClosingService {
     const shift = await this.shifts.cashClosingPeriod(shiftId);
     if (!shift?.endedAt) throw new NotFoundException('Không tìm thấy bản chốt ca');
     const itemAdjustments = await this.audit.itemAdjustments(shift.startedAt, shift.endedAt);
-    const ledger = await this.payments.getShiftLedger(shiftId);
+    const ledger = await this.payments.getShiftLedger({ id: shiftId, endedAt: shift.endedAt }); // BR-F09: giữ như lúc chốt
     return { itemAdjustments, ...ledger, diffThreshold: await this.threshold() };
   }
 }

@@ -37,9 +37,10 @@ export class PaymentRepository {
   }
 
   /** UC-F03: mọi giao dịch của ca thu ngân kèm hóa đơn (BR-F06, BR-F08). */
-  findByShift(shiftId: number, tx: DbTx = this.prisma) {
+  /** Giao dịch tạo trong ca hoặc tính tiền vào ca (chuyển khoản xác nhận ở ca khác, BR-F09). */
+  findForShiftLedger(shiftId: number, tx: DbTx = this.prisma) {
     return tx.payment.findMany({
-      where: { shiftId },
+      where: { OR: [{ shiftId }, { settledShiftId: shiftId }] },
       orderBy: { id: 'asc' },
       include: { invoice: { select: { id: true, code: true, discountAmount: true, discountReason: true } } },
     });
@@ -86,6 +87,7 @@ export class PaymentRepository {
     received: number,
     alloc: Allocation,
     paidAt: Date,
+    settledShiftId: number | null,
     tx: DbTx,
   ): Promise<Payment> {
     return tx.payment.update({
@@ -97,12 +99,14 @@ export class PaymentRepository {
         excessAmount: alloc.excess,
         excessStatus: alloc.excess > 0 ? 'AWAITING_REFUND' : null,
         paidAt,
+        resolvedAt: paidAt,
+        settledShiftId, // BR-F09
       },
     });
   }
 
-  markFailed(id: number, tx: DbTx): Promise<Payment> {
-    return tx.payment.update({ where: { id }, data: { status: 'FAILED' } });
+  markFailed(id: number, resolvedAt: Date, tx: DbTx): Promise<Payment> {
+    return tx.payment.update({ where: { id }, data: { status: 'FAILED', resolvedAt } });
   }
 
   /** Chuyển khoản còn Chờ xác nhận từ trước mốc (quá P08, BR-E11). */

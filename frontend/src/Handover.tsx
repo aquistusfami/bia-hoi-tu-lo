@@ -214,6 +214,7 @@ interface Ledger {
   itemAdjustments: { id: string; at: string; action: string; target: string | null; quantity: number | null; reason: string | null }[]
   byMethod: { CASH: number; BANK_TRANSFER: number; CARD: number }
   pendingTransfers: { paymentId: number; invoiceCode: string; amount: number }[]
+  lateTransfers?: { paymentId: number; invoiceCode: string; amount: number; fromShiftId: number }[]
   excess: { paymentId: number; invoiceCode: string; amount: number; status: string; refundRef: string | null }[]
   discounts: { invoiceCode: string; amount: number; reason: string | null }[]
   diffThreshold: number
@@ -228,6 +229,8 @@ function LedgerView({ l }: { l: Ledger }) {
       <li>Chuyển khoản: {vnd(l.byMethod.BANK_TRANSFER)}</li>
       <li>Thẻ: {vnd(l.byMethod.CARD)}</li>
       {l.pendingTransfers.map((p) => <li key={`t${p.paymentId}`}><strong>Chuyển khoản chờ xác nhận</strong>: {p.invoiceCode}, {vnd(p.amount)}</li>)}
+      {/* BR-F09: chuyển khoản của ca khác xác nhận trong ca này, đã tính vào dòng Chuyển khoản ở trên */}
+      {l.lateTransfers?.map((p) => <li key={`l${p.paymentId}`}><strong>Điều chỉnh</strong>: chuyển khoản {p.invoiceCode} của ca #{p.fromShiftId} xác nhận trong ca này, {vnd(p.amount)}</li>)}
       {l.excess.map((p) => <li key={`e${p.paymentId}`}>Chuyển khoản dư {vnd(p.amount)} ({p.invoiceCode}): {p.status === 'REFUNDED' ? `đã hoàn, mã ${p.refundRef ?? ''}` : 'chờ hoàn'}</li>)}
       {l.itemAdjustments?.map((a) => (
         <li key={`adjustment-${a.id}`}>
