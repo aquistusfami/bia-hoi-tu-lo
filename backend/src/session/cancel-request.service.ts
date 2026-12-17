@@ -577,7 +577,7 @@ export class CancelRequestService {
     if ((await this.billedLines.lockedLineIds([lineId], tx)).includes(lineId))
       throw conflict(
         'LINE_BILLED',
-        'Dòng món thuộc hóa đơn đã thu tiền, không hủy hay miễn tiền được; dùng giảm giá (BR-E13)',
+        'Dòng món thuộc hóa đơn đã thu tiền hoặc đang chờ xác nhận chuyển khoản, không hủy hay miễn tiền được; dùng giảm giá (BR-E13)',
       );
   }
 

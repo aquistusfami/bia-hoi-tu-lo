@@ -196,16 +196,18 @@ export class InvoiceRepository {
     });
   }
 
-  /**
-   * BR-E08: trong orderLineIds, các dòng thuộc hóa đơn đã có giao dịch thành công (Trả một phần, Đã thanh toán,
-   * hoặc có giao dịch SUCCEEDED, kể cả hóa đơn thất thu đã thu được một phần).
-   */
   /** BR-E11, BR-E16: phiên có giao dịch thành công hoặc chuyển khoản Chờ xác nhận ở bất kỳ hóa đơn nào. */
   async hasPaymentActivity(sessionId: number, tx: DbTx = this.prisma): Promise<boolean> {
     const n = await tx.payment.count({ where: { invoice: { sessionId }, status: { in: ['PENDING', 'SUCCEEDED'] } } });
     return n > 0;
   }
 
+  /**
+   * BR-E08: trong orderLineIds, các dòng thuộc hóa đơn đã có giao dịch thành công (Trả một phần, Đã thanh toán,
+   * hoặc có giao dịch SUCCEEDED, kể cả hóa đơn thất thu đã thu được một phần).
+   * BR-E11: cả hóa đơn đang có chuyển khoản Chờ xác nhận, vì số khách chuyển phải khớp số phải trả; xác nhận
+   * hoặc báo thất bại trước rồi mới hủy, miễn được (tránh kẹt hóa đơn chia, review #141).
+   */
   async findBilledLineIds(orderLineIds: number[], tx: DbTx = this.prisma): Promise<number[]> {
     if (!orderLineIds.length) return [];
     const rows = await tx.invoiceLine.findMany({
@@ -214,7 +216,7 @@ export class InvoiceRepository {
         invoice: {
           OR: [
             { status: { in: ['PARTIALLY_PAID', 'PAID'] } },
-            { payments: { some: { status: 'SUCCEEDED' } } },
+            { payments: { some: { status: { in: ['SUCCEEDED', 'PENDING'] } } } },
           ],
         },
       },
