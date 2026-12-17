@@ -173,13 +173,15 @@ async function seedCatalog() {
     await prisma.taxGroup.upsert({ where: { name }, update: { forAlcohol }, create: { name, forAlcohol } });
   }
   const groupId = Object.fromEntries((await prisma.taxGroup.findMany()).map((g) => [g.name, g.id]));
-  for (const r of taxRates) {
-    const exists = await prisma.taxRate.findFirst({ where: { taxGroupId: groupId[r.group], validFrom: new Date(r.validFrom) } });
-    if (!exists) {
-      await prisma.taxRate.create({
-        data: { taxGroupId: groupId[r.group], rate: r.rate, validFrom: new Date(r.validFrom), validTo: r.validTo ? new Date(r.validTo) : null },
-      });
-    }
+  // Chỉ khởi tạo lịch trống, tránh khôi phục mức tương lai đã được quản ca xóa hoặc dời ngày.
+  for (const group of [FOOD, ALCOHOL]) {
+    const taxGroupId = groupId[group];
+    if (await prisma.taxRate.findFirst({ where: { taxGroupId } })) continue;
+    await prisma.taxRate.createMany({
+      data: taxRates.filter((r) => r.group === group).map((r) => ({
+        taxGroupId, rate: r.rate, validFrom: new Date(r.validFrom), validTo: r.validTo ? new Date(r.validTo) : null,
+      })),
+    });
   }
 
   for (const m of menu) {

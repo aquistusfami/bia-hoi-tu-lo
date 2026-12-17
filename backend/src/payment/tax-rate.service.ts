@@ -6,12 +6,15 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { AuditService } from '../audit/audit.service.js';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { ClockService } from '../common/clock.service.js';
 import { PrismaService } from '../common/prisma.service.js';
 import type { EffectiveRate } from './billing-calculator.js';
 import { TaxRateRepository, type TaxRateRow } from './tax-rate.repository.js';
 import {
   localDate,
+  type NewRate,
+  addDays,
   planNewRate,
   TaxScheduleError,
   type IsoDate,
@@ -39,6 +42,7 @@ export class TaxRateService {
     private readonly rates: TaxRateRepository,
     private readonly audit: AuditService,
     private readonly clock: ClockService,
+    private readonly catalog: CatalogService,
   ) {}
 
   /** Bước 1: từng nhóm thuế với các thuế suất và mức đang áp dụng hôm nay. Tên nhóm lấy ở catalog. */
@@ -59,6 +63,60 @@ export class TaxRateService {
     return [...groups.values()];
   }
 
+  // A3: nhóm mới chưa có hóa đơn. Mức đầu tiên có hiệu lực ngay khi tạo nhóm.
+  async createGroup(user: AuthUser, input: { name: string; forAlcohol: boolean; rate: number; reason: string }, device?: string) {
+    const today = localDate(this.clock.now());
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const plan = planNewRate([], { rate: input.rate, validFrom: today, validTo: null }, addDays(today, -1));
+        const group = await this.catalog.createTaxGroup(input.name, input.forAlcohol, tx);
+        await this.rates.applyPlan(group.id, plan, tx);
+        await this.audit.record({
+          action: 'PARAM_CHANGED', actorId: user.id, device, target: `P13:tax_group:${group.id}`,
+          after: { ...group, rate: input.rate, validFrom: today }, reason: input.reason,
+        }, tx);
+        return group;
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Tên nhóm thuế đã tồn tại');
+      if (e instanceof TaxScheduleError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  // A2: nối lại mức ngay trước khoảng bị gỡ, sau đó kiểm tra lịch thay thế như khi thêm.
+  async revise(user: AuthUser, input: { taxGroupId: number; id: number; replacement: NewRate | null; reason: string }, device?: string) {
+    const { taxGroupId, id, replacement } = input;
+    const today = localDate(this.clock.now());
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const rows = await this.rates.findByGroup(taxGroupId, tx);
+        const index = rows.findIndex((r) => r.id === id);
+        if (index < 0) throw new ConflictException('Lịch đã thay đổi. Vui lòng tải lại.');
+        const current = rows[index];
+        const previous = rows[index - 1];
+        if (current.validFrom <= today || !previous)
+          throw new BadRequestException('Chỉ được thay đổi mức chưa có hiệu lực sau mức đầu tiên');
+        await this.rates.removeFuture(current, previous, tx);
+        if (replacement) {
+          const rest = await this.rates.findByGroup(taxGroupId, tx);
+          await this.rates.applyPlan(taxGroupId, planNewRate(rest, replacement, today), tx);
+        }
+        const updated = await this.rates.findByGroup(taxGroupId, tx);
+        await this.audit.record({
+          action: 'PARAM_CHANGED', actorId: user.id, device, target: `P13:tax_group:${taxGroupId}`,
+          before: rows.map((r) => ({ ...r })), after: updated.map((r) => ({ ...r })), reason: input.reason,
+        }, tx);
+        return updated;
+      }, { isolationLevel: 'Serializable' });
+    } catch (e) {
+      if (e instanceof TaxScheduleError) throw new BadRequestException(e.message);
+      if (['P2034', 'P2025'].includes((e as { code?: string }).code ?? ''))
+        throw new ConflictException('Lịch đã thay đổi. Vui lòng tải lại.');
+      throw e;
+    }
+  }
+
   /** Bước 2–7: thêm thuế suất; mức bị thay và mức nối tiếp lưu trong cùng một giao dịch. */
   async add(
     user: AuthUser,
@@ -71,7 +129,7 @@ export class TaxRateService {
       await this.prisma.$transaction(
         async (tx) => {
           const existing = await this.rates.findByGroup(input.taxGroupId, tx);
-          // A3 (thêm nhóm thuế) cần module catalog, chưa cài: nhóm phải đã có ít nhất một mức.
+          // Nhóm đã có mức đầu tiên khi được tạo.
           if (!existing.length)
             throw new NotFoundException(
               'Nhóm thuế không tồn tại hoặc chưa có thuế suất',

@@ -55,7 +55,7 @@ export class WriteOffService {
       device,
     );
 
-    return this.prisma.$transaction(async (tx) => {
+    const { qrToken, ...result } = await this.prisma.$transaction(async (tx) => {
       await this.currentShift.require(user.id, tx); // BR-F01
       const snap = await this.session.getForBilling(sessionId, tx); // khóa hàng phiên
       if (snap.status !== 'SERVING' && snap.status !== 'AWAITING_PAYMENT')
@@ -113,8 +113,10 @@ export class WriteOffService {
         },
         tx,
       );
-      return { sessionId, writtenOffAmount: total, invoices: rows, tableIds: closed.tableIds };
+      return { sessionId, writtenOffAmount: total, invoices: rows, tableIds: closed.tableIds, qrToken: closed.qrToken };
     });
+    this.closing.notifyClosed(qrToken);
+    return result;
   }
 
   /**

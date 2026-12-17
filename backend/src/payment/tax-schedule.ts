@@ -69,7 +69,7 @@ export function planNewRate(
   if (!Number.isFinite(input.rate) || input.rate < 0 || input.rate > 100) {
     throw new TaxScheduleError('rate', 'Thuế suất phải trong khoảng 0–100%');
   }
-  if (Math.round(input.rate * 100) !== input.rate * 100) {
+  if (Number(input.rate.toFixed(2)) !== input.rate) {
     throw new TaxScheduleError('rate', 'Thuế suất tối đa 2 chữ số thập phân');
   }
   if (!isIsoDate(input.validFrom))
@@ -125,7 +125,7 @@ export function planNewRate(
     if (prev.validTo == null || prev.validTo >= cur.validFrom) {
       throw new TaxScheduleError(
         'validFrom',
-        `Chồng khoảng hiệu lực với mức ${cur.rate}% từ ${cur.validFrom}; sửa mức đã lên lịch trước (A2)`,
+        `Chồng khoảng hiệu lực với mức ${cur.rate}% từ ${cur.validFrom}. Hãy sửa mức đã lên lịch trước.`,
       );
     }
     if (addDays(prev.validTo, 1) !== cur.validFrom) {

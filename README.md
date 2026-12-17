@@ -30,7 +30,7 @@ Mật khẩu mặc định là `Bia@2026`. Để thử nhiều vai trò trên m�
 | Bếp | `bep01` | Nhận phiếu món ăn, báo hết món và báo món đã làm xong |
 | Quầy bia | `quaybia01` | Chuẩn bị đồ uống, xác nhận chai và lon trả lại |
 | Thu ngân | `thungan01` | Kiểm đồ, tách hóa đơn, thu tiền và chốt ca |
-| Quản ca | `quanca01` | Duyệt giảm giá, duyệt bàn giao ca và tra nhật ký |
+| Quản ca | `quanca01` | Duyệt bàn giao, tra nhật ký, xem doanh thu, quản lý thuế suất và ghi nhận hoàn tiền dư |
 
 PIN mẫu của quản ca là `2468`. Chỉ dùng các thông tin đăng nhập này trong môi trường thử nghiệm.
 
@@ -48,6 +48,18 @@ Ví dụ dưới đây dùng bàn **A02** ở tầng 1. Nếu bàn đã có khá
 Nếu bàn đang **Chờ thanh toán** nhưng chưa có phiếu tạm tính, kiểm tra các món chưa phục vụ và đồ trả đang chờ quầy bia xác nhận.
 
 **Theo dõi món qua QR.** Trên màn hình **Gọi món**, chọn bàn rồi mở **Mã QR cho khách theo dõi món**. Để khách quét bằng điện thoại cùng Wi-Fi, hãy mở ứng dụng phục vụ bằng IP nội bộ thay cho `localhost`. Khách có thể xem trạng thái món nhưng không thể đặt món qua mã này.
+
+## Giao diện theo vai trò
+
+| Vai trò | Ảnh chụp màn hình |
+| --- | --- |
+| Phục vụ | [Sơ đồ bàn](docs/anh-readme/so-do-ban.png) · [Gọi món](docs/anh-readme/goi-mon-dt.png) · [Mang món](docs/anh-readme/mang-mon-dt.png) |
+| Bếp và quầy | [Phiếu bếp](docs/anh-readme/bep.png) · [Phiếu quầy bia](docs/anh-readme/quay-bia.png) |
+| Khách | [Theo dõi món qua QR](docs/anh-readme/qr-dt.png) |
+| Thu ngân | [Thu tiền sau khi chia hóa đơn](docs/anh-readme/thanh-toan.png) |
+| Quản ca | [Doanh thu theo nhóm thuế](docs/anh-readme/doanh-thu.png) · [Nhật ký](docs/anh-readme/nhat-ky.png) |
+
+Quản ca vào **Tài chính** để xuất doanh thu theo ngày ra CSV hoặc xem lịch thuế suất. Trong ca, mục **Hoàn tiền dư** dùng để ghi nhận khoản đã chuyển trả khách bên ngoài hệ thống. Thao tác này không chuyển tiền.
 
 ## Tài liệu
 

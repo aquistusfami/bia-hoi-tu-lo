@@ -20,10 +20,31 @@ const newRateSchema = z.object({
   reason: z.string().trim().min(1, 'Vui lòng nhập lý do').max(500),
 });
 
+const createGroup = newRateSchema.pick({ rate: true, reason: true }).extend({
+  name: z.string().trim().min(1).max(100),
+  forAlcohol: z.boolean(),
+});
+const revise = newRateSchema.pick({ taxGroupId: true, reason: true }).extend({
+  id: z.number().int().positive(),
+  replacement: newRateSchema.pick({ rate: true, validFrom: true, validTo: true }).nullable(),
+});
+
 // Thuế suất theo nhóm món (UC-H01). Chỉ quản ca (BR-H13, BR-G09).
 @Controller('tax-rates')
 export class TaxRateController {
   constructor(private readonly taxRates: TaxRateService) {}
+
+  @Post('groups')
+  @Can(PaymentPolicy, 'manageTax')
+  createGroup(@CurrentUser() user: AuthUser, @Body({ schema: createGroup }) input: z.infer<typeof createGroup>, @Headers('user-agent') device?: string) {
+    return this.taxRates.createGroup(user, input, device);
+  }
+
+  @Post('revise')
+  @Can(PaymentPolicy, 'manageTax')
+  revise(@CurrentUser() user: AuthUser, @Body({ schema: revise }) input: z.infer<typeof revise>, @Headers('user-agent') device?: string) {
+    return this.taxRates.revise(user, input, device);
+  }
 
   @Get()
   @Can(PaymentPolicy, 'manageTax')

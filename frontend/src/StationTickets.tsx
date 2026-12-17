@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { fold } from './search'
 import { api } from './api'
 import type { MenuItem } from './MenuAdmin'
 import { useRealtimeEvent } from './realtime'
@@ -32,8 +33,39 @@ interface TicketLine {
   note: string | null
 }
 
+// BR-B08: số báo xong là phần vừa làm thêm, không phải số cộng dồn.
+function TicketActions({ line, disabled, update }: {
+  line: TicketLine
+  disabled: boolean
+  update: (lineId: number, action: 'START' | 'READY', qty?: number) => Promise<void>
+}) {
+  const [qty, setQty] = useState(String(line.remainingToPrepare))
+  const remaining = line.remainingToPrepare
+  const valid = Number.isInteger(Number(qty)) && Number(qty) >= 1 && Number(qty) <= remaining
+  return (
+    <div className="acts">
+      {line.status === 'SENT' && (
+        <button type="button" className="secondary" disabled={disabled} onClick={() => void update(line.lineId, 'START')}>Bắt đầu</button>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); if (valid && !disabled) void update(line.lineId, 'READY', Number(qty)) }}>
+        {remaining > 1 && (
+          <label>
+            Số xong
+            <input required aria-label={`Số vừa làm xong ${line.menuItemName}`} type="number" inputMode="numeric"
+              min={1} max={remaining} value={qty} disabled={disabled} onChange={(e) => setQty(e.target.value)} />
+          </label>
+        )}
+        <button className="ok" disabled={disabled || !valid}>
+          {valid && Number(qty) < remaining ? `Xong ${qty}/${remaining}` : line.status === 'SENT' ? 'Xong ngay' : 'Xong'}
+        </button>
+      </form>
+    </div>
+  )
+}
+
 export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [tickets, setTickets] = useState<TicketLine[]>([])
+  const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [affectedLines, setAffectedLines] = useState<AvailabilityAffectedLine[]>([])
   const [affectedMenuName, setAffectedMenuName] = useState('')
@@ -45,7 +77,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const loadTickets = useCallback(() => {
     const requests = ticketRequest.current
     const request = ++requests.sent
-    api<TicketLine[]>(`/stations/${station}/tickets`)
+    return api<TicketLine[]>(`/stations/${station}/tickets`)
       .then((lines) => {
         if (request < requests.displayed) return
         requests.displayed = request
@@ -95,7 +127,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         method: 'PATCH',
         body: JSON.stringify({ action, qty }),
       })
-      loadTickets()
+      await loadTickets()
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -107,6 +139,8 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const byOrder = new Map<number, TicketLine[]>()
   for (const t of tickets) byOrder.set(t.orderId, [...(byOrder.get(t.orderId) ?? []), t])
   const orders = [...byOrder.values()]
+  const visibleMenu = menu.filter((item) => fold(item.name).includes(fold(query.trim())))
+  const lateCount = orders.filter((lines) => lines.some((line) => line.isLate)).length
 
   async function setAvailability(item: MenuItem) {
     setBusy(item.id)
@@ -118,7 +152,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         method: 'PATCH',
         body: JSON.stringify({ soldOut: !item.soldOut }),
       })
-      setAffectedMenuName(r.item.name)
+      setAffectedMenuName(r.item.soldOut ? r.item.name : '')
       setAffectedLines(r.item.soldOut ? r.affectedLines : [])
       loadAll()
     } catch (err) {
@@ -130,7 +164,39 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
 
   return (
     <section>
-      <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'}</h2>
+      <div className="station-title">
+        <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'} · {orders.length} phiếu</h2>
+        {lateCount > 0 && <strong>{lateCount} phiếu chậm</strong>}
+      </div>
+      <details className="disclosure stock">
+        <summary>Tình trạng thực đơn · {menu.filter((item) => item.soldOut).length} món hết</summary>
+        <input className="menu-search" type="search" aria-label="Tìm món tại trạm" placeholder="Tìm món để báo hết hoặc báo có lại"
+          value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="stock-list">
+          {visibleMenu.map((item) => (
+            <div className="stock-item" key={item.id}>
+              <span>{item.name}{item.soldOut && <strong> · Hết món</strong>}</span>
+              <button className="secondary" disabled={busy !== null} onClick={() => void setAvailability(item)}>
+                {item.soldOut ? 'Báo có lại' : 'Báo hết'}
+              </button>
+            </div>
+          ))}
+          {!visibleMenu.length && <p>Không tìm thấy món phù hợp.</p>}
+        </div>
+      </details>
+      {(affectedMenuName || affectedLines.length > 0) && (
+        <div className="ticket" role="status">
+          <h3>Dòng món bị ảnh hưởng{affectedMenuName ? `: ${affectedMenuName}` : ''}</h3>
+          {affectedLines.length === 0
+            ? <p>Không có dòng món Đã gửi chưa làm nào đang bị ảnh hưởng.</p>
+            : affectedLines.map((line) => (
+                <div key={line.lineId}>
+                  Bàn {line.tableCodes.join(', ')} - {line.qtyEffective} × {affectedMenuName || line.saleUnitName}
+                </div>
+              ))}
+        </div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
       {tickets.length === 0 && <p className="muted">Không có phiếu đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
       <div className="tickets">
         {orders.map((lines) => {
@@ -150,48 +216,13 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
                     {line.status === 'IN_PROGRESS' && <span className="doing"> · đang làm</span>}
                     {line.note && <p className="note">Ghi chú: {line.note}</p>}
                   </div>
-                  <div className="acts">
-                    {line.status === 'SENT' && (
-                      <button className="secondary" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'START')}>Bắt đầu</button>
-                    )}
-                    {line.status !== 'READY' && (
-                      <button className="ok" disabled={busy === line.lineId} onClick={() => void update(line.lineId, 'READY', line.remainingToPrepare)}>Xong</button>
-                    )}
-                  </div>
+                  <TicketActions key={`${line.status}-${line.remainingToPrepare}`} line={line} disabled={busy !== null} update={update} />
                 </div>
               ))}
             </article>
           )
         })}
       </div>
-      <div className="ticket">
-        <h3>Tình trạng thực đơn</h3>
-        {menu.map((item) => (
-          <div className="row" key={item.id}>
-            <span>{item.name} - <strong>{item.soldOut ? 'HẾT MÓN' : 'CÒN MÓN'}</strong></span>
-            <button
-              className="secondary"
-              disabled={busy !== null}
-              onClick={() => void setAvailability(item)}
-            >
-              {item.soldOut ? 'Báo có lại' : 'Báo hết'}
-            </button>
-          </div>
-        ))}
-      </div>
-      {(affectedMenuName || affectedLines.length > 0) && (
-        <div className="ticket" role="status">
-          <h3>Dòng món bị ảnh hưởng{affectedMenuName ? `: ${affectedMenuName}` : ''}</h3>
-          {affectedLines.length === 0
-            ? <p>Không có dòng món Đã gửi chưa làm nào đang bị ảnh hưởng.</p>
-            : affectedLines.map((line) => (
-                <div key={line.lineId}>
-                  Bàn {line.tableCodes.join(', ')} - {line.qtyEffective} × {affectedMenuName || line.saleUnitName}
-                </div>
-              ))}
-        </div>
-      )}
-      {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
 }

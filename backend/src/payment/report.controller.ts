@@ -2,6 +2,7 @@ import { Controller, Get, Query, Res, UseFilters } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { BillingErrorFilter } from './billing-error.filter.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { revenueCsv } from './revenue-report.js';
@@ -18,7 +19,7 @@ const querySchema = z.object({
 @Controller('reports')
 @UseFilters(BillingErrorFilter)
 export class ReportController {
-  constructor(private readonly reports: RevenueReportService) {}
+  constructor(private readonly reports: RevenueReportService, private readonly catalog: CatalogService) {}
 
   @Get('revenue-by-tax')
   @Can(PaymentPolicy, 'manageTax')
@@ -28,12 +29,12 @@ export class ReportController {
   ) {
     const report = await this.reports.revenueByTaxGroup(q.from, q.to);
     if (q.format === 'json') return report;
-    // A4 bước 3: xuất CSV cho kế toán. Tên nhóm thuế thuộc catalog (TV3), tạm ghi theo mã nhóm.
+    const names = new Map((await this.catalog.listTaxGroups()).map((g) => [g.id, g.name]));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="doanh-thu-theo-nhom-thue_${q.from}_${q.to}.csv"`,
     );
-    return revenueCsv(report);
+    return revenueCsv(report, (id) => names.get(id) ?? `Nhóm ${id}`);
   }
 }

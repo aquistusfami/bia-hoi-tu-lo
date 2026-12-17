@@ -245,7 +245,7 @@ function setup() {
   };
 
   const calc = new BillingCalculator();
-  const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never);
+  const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never, {} as never);
   const invoices = new InvoiceService(
     prisma as never, invoiceRepo as never, paymentRepo as never, calc, taxRates, audit as never, clock as never,
     session, catalog, { hasPending: async () => db.pendingReturns }, currentShift as never,
@@ -265,6 +265,7 @@ function setup() {
     },
   };
   const closing = {
+    notifyClosed: vi.fn(),
     async closeWrittenOff(sid: number, amount: number) {
       db.closedWrittenOff = { sessionId: sid, amount };
       db.session.status = 'CLOSED';
@@ -1002,6 +1003,17 @@ describe('InvoiceService.split – chia đều / theo số tiền (UC-E03 A1, A2
     await rejects(s2.invoices.split(cashier, SESSION, { mode: 'BY_AMOUNT', invoices: refs(open2.invoices), amounts: [] }), BadRequestException, 'INVALID_SPLIT_AMOUNT');
     await rejects(s2.invoices.split(cashier, SESSION, { mode: 'BY_AMOUNT', invoices: refs(open2.invoices), amounts: [0] }), BadRequestException, 'INVALID_SPLIT_AMOUNT');
     expect(s2.db.invoices.map((i) => [i.splitMode, i.version])).toEqual([['NONE', 0]]);
+  });
+
+  it('BR-E09: mở lại sau khi thu đủ một phần chia, báo phần đã trả riêng với các hóa đơn còn lại', async () => {
+    const { invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const split = await invoices.split(cashier, SESSION, { mode: 'EQUAL', invoices: refs(opened.invoices), count: 2 });
+    const first = split.invoices[0];
+    await payments.record(cashier, first.id, cash(first.version, 500_000));
+    const reopened = await invoices.openForSession(cashier, SESSION);
+    expect(reopened.settledTotal).toBe(500_000);
+    expect(reopened.invoices.map((i) => i.remaining)).toEqual([500_000]);
   });
 
   it('món gọi thêm sau khi chia: hóa đơn đã chia giữ số đã chốt, món mới vào hóa đơn mới (BR-E05, BR-E07)', async () => {

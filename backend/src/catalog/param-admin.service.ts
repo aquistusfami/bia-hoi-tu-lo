@@ -47,6 +47,8 @@ export class ParamAdminService {
   }
 
   async update(actor: AuthUser, code: string, value: Json, reason: string, device?: string) {
+    if (code === 'P15' && (value as { method?: string } | null)?.method !== 'KHAU_TRU')
+      throw new BadRequestException('Chỉ hỗ trợ phương pháp khấu trừ');
     if (READ_ONLY[code]) throw new BadRequestException(READ_ONLY[code]);
     return this.prisma.$transaction(async (tx) => {
       const row = await this.params.lockForUpdate(code, tx);

@@ -10,7 +10,7 @@ const as = (role: Role): AuthUser => ({
   fullName: 'U',
   role,
 });
-const allowed = (role: Role, ability: 'prebill' | 'collect' | 'manageTax' | 'writeOff') =>
+const allowed = (role: Role, ability: 'prebill' | 'collect' | 'manageTax' | 'manageExcess' | 'writeOff') =>
   policy.before(as(role)) ?? policy[ability](as(role));
 
 describe('PaymentPolicy (BR-G01)', () => {
@@ -25,6 +25,7 @@ describe('PaymentPolicy (BR-G01)', () => {
     (role, prebill, collect, manageTax, writeOff) => {
       expect(allowed(role, 'prebill')).toBe(prebill);
       expect(allowed(role, 'collect')).toBe(collect);
+      expect(allowed(role, 'manageExcess')).toBe(role === 'QUAN_CA');
       expect(allowed(role, 'manageTax')).toBe(manageTax);
       expect(allowed(role, 'writeOff')).toBe(writeOff); // dòng "Đóng phiên thất thu", quản ca duyệt bằng PIN (BR-E16)
     },

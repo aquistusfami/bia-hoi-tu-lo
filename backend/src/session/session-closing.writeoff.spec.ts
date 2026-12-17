@@ -8,7 +8,7 @@ const now = new Date('2026-12-13T10:00:00Z');
 
 function setup(session: { id: number; status: string } | null = { id: 5, status: 'AWAITING_PAYMENT' }) {
   const sessions = {
-    lockById: vi.fn().mockResolvedValue(session),
+    lockById: vi.fn().mockResolvedValue(session && { ...session, qrToken: 'test-qr' }),
     openTableIds: vi.fn().mockResolvedValue([1, 2]),
     closeWrittenOff: vi.fn().mockResolvedValue(undefined),
   };
@@ -19,6 +19,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
     tables as never,
     {} as never,
     { now: () => now } as never,
+    {} as never,
     {} as never,
     {} as never,
   );
@@ -32,7 +33,7 @@ describe('SessionClosingService.closeWrittenOff', () => {
     const result = await service.closeWrittenOff(5, 120000, tx);
     expect(sessions.closeWrittenOff).toHaveBeenCalledWith(5, 120000, now, tx);
     expect(tables.release).toHaveBeenCalledWith([1, 2], tx);
-    expect(result).toEqual({ sessionId: 5, tableIds: [1, 2] });
+    expect(result).toEqual({ sessionId: 5, qrToken: 'test-qr', tableIds: [1, 2] });
   });
 
   it('phiên đã thanh toán đủ: không phải thất thu, từ chối', async () => {

@@ -21,6 +21,7 @@ export interface BillingSnapshot {
 /** Phiên Đang phục vụ hoặc Chờ thanh toán trên màn hình thu ngân (UC-E01 bước 1, UC-E02 bước 1). */
 export interface CheckoutSession {
   id: number;
+  lineVersion: number;
   status: SessionStatus;
   guestCount: number;
   openedAt: Date;

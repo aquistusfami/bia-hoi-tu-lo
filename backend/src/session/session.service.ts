@@ -36,7 +36,7 @@ export class SessionService implements OnModuleInit {
           id: line.id,
           menuItemName: line.saleUnit.menuItem.name,
           saleUnitName: line.saleUnit.name,
-          qty: line.qtyOrdered - line.qtyCancelled,
+          qty: line.status === 'CANCELLED' ? line.qtyOrdered : line.qtyOrdered - line.qtyCancelled,
           status: line.status,
         })),
       ),
@@ -90,6 +90,7 @@ export class SessionService implements OnModuleInit {
     return rows.map((s) => ({
       id: s.id,
       status: s.status,
+      lineVersion: s.lineVersion,
       guestCount: s.guestCount,
       openedAt: s.openedAt,
       tables: s.tables.map((t) => t.table.code),

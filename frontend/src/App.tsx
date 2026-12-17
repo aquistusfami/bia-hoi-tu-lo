@@ -2,16 +2,16 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api, getToken, type LoginResponse, recentUsers, rememberUser, roleName, setToken, type User } from './api'
 import { StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
+import { Finance } from './Finance'
 import { FloorPlan } from './Floor'
-import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
+import { ApproveShifts, CashClosing, EndShift, PendingHandovers, ClosureStatus } from './Handover'
 import { PaymentPage } from './PaymentPage'
-import { realtimeClient, type RealtimeStatus, useRealtimeStatus } from './realtime'
+import { realtimeClient, type RealtimeStatus, useRealtimeEvent, useRealtimeStatus } from './realtime'
 import { Reservations } from './Reservations'
 import { ReturnConfirmPanel } from './Returns'
 import { ServeScreen } from './Serve'
 import { TableAdmin } from './TableAdmin'
 import { MenuAdmin } from './MenuAdmin'
-import { ReadyLines } from './ReadyLines'
 import { StationTickets } from './StationTickets'
 import { WaiterOrder } from './WaiterOrder'
 import { QrTracking } from './QrTracking'
@@ -161,6 +161,8 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [ending, setEnding] = useState(false)
   const [ended, setEnded] = useState<number | null>(null)
   const [view, setView] = useState<View>('floor')
+  const [excessAlert, setExcessAlert] = useState(false)
+  useRealtimeEvent('TRANSFER_EXCESS', useCallback(() => setExcessAlert(true), []))
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
@@ -179,7 +181,12 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [user.id])
 
   const logout = <button className="secondary" onClick={() => { realtimeClient.disconnect(); onLogout() }}>Đăng xuất</button>
-  if (ended) return <div className="card"><h1>Đã gửi bàn giao</h1><p>Chờ quản ca duyệt kết thúc ca.</p><PinApproval shiftId={ended} />{logout}</div>
+  if (ended) return (
+    <div className="card">
+      <ClosureStatus shiftId={ended} onRecount={() => { setEnded(null); setEnding(true) }} />
+      {logout}
+    </div>
+  )
   if (loadError)
     return (
       <div className="card">
@@ -188,11 +195,24 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       </div>
     )
   if (shift === undefined) return null
-  if (!shift) return <ReceiveShift user={user} onReceived={setShift} />
+  if (!shift) {
+    if (user.role !== 'QUAN_CA') return <ReceiveShift user={user} onReceived={setShift} />
+    return (
+      <div className="card wide">
+        <div className="row">
+          <button className="secondary" onClick={() => setView(view === 'finance' ? 'floor' : 'finance')}>
+            {view === 'finance' ? 'Về nhận ca' : 'Doanh thu và thuế suất'}
+          </button>
+          {logout}
+        </div>
+        {view === 'finance' ? <Finance onDuty={false} /> : <ReceiveShift user={user} onReceived={setShift} />}
+      </div>
+    )
+  }
   const done = (id: number) => { setEnding(false); setEnded(id) }
   // UC-F02 A3: thu ngân kết thúc ca bằng chốt ca (UC-F03).
   if (ending && user.role === 'THU_NGAN') return <CashClosing onDone={done} onCancel={() => setEnding(false)} />
-  if (ending) return <EndShift onDone={done} onCancel={() => setEnding(false)} />
+  if (ending) return <EndShift role={user.role} onDone={done} onCancel={() => setEnding(false)} />
   const views = viewsFor[user.role]
   const current = views.includes(view) ? view : views[0]
   const areaIds = shift.areas.map((a) => a.areaId)
@@ -207,15 +227,38 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           <span className="dot" aria-hidden="true" />{wsStatusLabel[wsStatus]}
         </span>
       </header>
-      <nav className="appnav" aria-label="Chức năng">
+      <nav className={views.length > 6 ? 'appnav extended' : 'appnav'} aria-label="Chức năng">
         {views.map((v) => (
           <button key={v} type="button" aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}>
             <Icon name={viewInfo[v].icon} />
             {viewInfo[v].label}
           </button>
         ))}
+        {views.length > 6 && (
+          <>
+            <button type="button" className="more-trigger" data-active={views.indexOf(current) >= 4} popoverTarget="more-views" aria-label="Thêm chức năng">
+              <Icon name="list" />
+              Thêm
+            </button>
+            <div id="more-views" popover="auto" aria-label="Chức năng khác">
+              {views.slice(4).map((v) => (
+                <button key={v} type="button" popoverTarget="more-views" popoverTargetAction="hide"
+                  aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}>
+                  <Icon name={viewInfo[v].icon} />
+                  {viewInfo[v].label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </nav>
       <div className="workspace">
+        {user.role === 'QUAN_CA' && excessAlert && (
+          <div className="row notice" role="status">
+            Có chuyển khoản dư. Xem mục Hoàn tiền dư trong Tài chính.
+            <button className="secondary" onClick={() => setExcessAlert(false)}>Đã biết</button>
+          </div>
+        )}
         {current === 'floor' && (
           <FloorPlan
             onChange={() => setFloorRev((n) => n + 1)}
@@ -224,16 +267,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
         {current === 'reservations' && <Reservations />}
         {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
-        {current === 'serve' && (
-          <>
-            <ServeScreen areaIds={areaIds} />
-            {user.role === 'PHUC_VU' && <ReadyLines />}
-          </>
-        )}
+        {current === 'serve' && <ServeScreen areaIds={areaIds} />}
         {current === 'station' && (
           <>
-            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
             <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
+            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
           </>
         )}
         {current === 'returns' && <ReturnConfirmPanel />}
@@ -241,6 +279,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         {current === 'menu' && <MenuAdmin />}
         {current === 'tables' && <TableAdmin />}
         {current === 'accounts' && <Accounts />}
+        {current === 'finance' && <Finance onDuty />}
         {current === 'params' && <Params />}
         {current === 'audit' && <AuditLog shiftStart={shift.startedAt} />}
         {current === 'shift' && (
@@ -262,13 +301,13 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   )
 }
 
-type View = 'floor' | 'reservations' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'params' | 'audit' | 'shift'
+type View = 'floor' | 'reservations' | 'order' | 'serve' | 'station' | 'returns' | 'payment' | 'menu' | 'tables' | 'accounts' | 'finance' | 'params' | 'audit' | 'shift'
 const viewsFor: Record<User['role'], View[]> = {
   PHUC_VU: ['floor', 'reservations', 'order', 'serve', 'payment', 'shift'],
   BEP: ['station', 'shift'],
   QUAY_BIA: ['station', 'returns', 'shift'],
   THU_NGAN: ['payment', 'floor', 'reservations', 'shift'], // thu ngân cũng mở phiên, dọn bàn (SessionLifecyclePolicy)
-  QUAN_CA: ['floor', 'reservations', 'serve', 'payment', 'returns', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
+  QUAN_CA: ['floor', 'reservations', 'serve', 'payment', 'returns', 'finance', 'menu', 'tables', 'accounts', 'params', 'audit', 'shift'],
 }
 const viewInfo: Record<View, { label: string; icon: IconName }> = {
   floor: { label: 'Sơ đồ bàn', icon: 'grid' },
@@ -281,14 +320,16 @@ const viewInfo: Record<View, { label: string; icon: IconName }> = {
   menu: { label: 'Thực đơn', icon: 'list' },
   tables: { label: 'Bàn', icon: 'table' },
   accounts: { label: 'Tài khoản', icon: 'users' },
+  finance: { label: 'Tài chính', icon: 'chart' },
   params: { label: 'Tham số', icon: 'sliders' },
   audit: { label: 'Nhật ký', icon: 'clock' },
   shift: { label: 'Ca', icon: 'user' },
 }
 
 // Bộ biểu tượng nét 2px, vẽ tay cho đủ các mục điều hướng.
-type IconName = 'grid' | 'calendar' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'table' | 'users' | 'sliders' | 'clock' | 'user'
+type IconName = 'chart' | 'grid' | 'calendar' | 'note' | 'bell' | 'fire' | 'undo' | 'cash' | 'list' | 'table' | 'users' | 'sliders' | 'clock' | 'user'
 const iconPaths: Record<IconName, string> = {
+  chart: 'M3 3v18h18M8 16v-5M13 16V6M18 16V9',
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v6M16 3v6',
   note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',

@@ -1,3 +1,4 @@
+import { fold } from './search'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from './api'
@@ -26,9 +27,6 @@ interface SessionOrder {
   lines: DraftLine[]
 }
 
-// So khớp không dấu: gõ "lac rang" vẫn ra "Lạc rang". NFD không tách được đ nên đổi riêng.
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
-
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
 export function WaiterOrder({ userId, initialSessionId }: { userId: number; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
@@ -39,6 +37,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [orders, setOrders] = useState<SessionOrder[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [compact, setCompact] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
   const [sent, setSent] = useState('')
   const pendingSubmitRef = useRef<{ orderId: number; key: string } | null>(null)
@@ -74,6 +73,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [cartSessionId, setCartSessionId] = useState(sessionId)
   if (cartSessionId !== sessionId) {
     setCartSessionId(sessionId)
+    setCompact(false)
     setOrders([])
     setConfirmed(false)
     setSent('')
@@ -151,6 +151,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
 
     pendingSubmitRef.current = null
     setConfirmed(false)
+    setCompact(false)
     setSent(`Đã gửi ${draftLines.reduce((n, l) => n + l.qtyOrdered, 0)} phần tới bếp/quầy`)
     setOrders((prev) => prev.filter((o) => o.id !== draftOrder.id))
 
@@ -197,57 +198,64 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
 
   return (
     <section className="order">
-      <h2>Gọi món</h2>
-      {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở phiên ở Sơ đồ bàn trước.</p>}
-      <div className="chips" role="group" aria-label="Bàn">
-        {sessions.map((s) => (
-          <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => { setSessionId(String(s.id)); setSent('') }}>
-            {s.tables.map((t) => t.code).join(', ')}
-          </button>
-        ))}
+      <div className="menu-browser">
+        <h2>Gọi món</h2>
+        {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở phiên ở Sơ đồ bàn trước.</p>}
+        <div className="chips" role="group" aria-label="Bàn">
+          {sessions.map((s) => (
+            <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => { setSessionId(String(s.id)); setSent('') }}>
+              {s.tables.map((t) => t.code).join(', ')}
+            </button>
+          ))}
+        </div>
+        {selectedSession && (
+          <details className="qr-share">
+            <summary>Mã QR cho khách theo dõi món</summary>
+            <QRCodeSVG value={`${window.location.origin}/qr/${encodeURIComponent(selectedSession.qrToken)}`} size={180} />
+            <a href={`/qr/${encodeURIComponent(selectedSession.qrToken)}`} target="_blank" rel="noreferrer">
+              Mở trang theo dõi
+            </a>
+          </details>
+        )}
+        <div className="chips" role="group" aria-label="Nhóm món">
+          {(Object.keys(groups) as (keyof typeof groups)[]).map((g) => (
+            <button key={g} type="button" className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{groups[g]}</button>
+          ))}
+        </div>
+        <input
+          type="search"
+          className="menu-search"
+          placeholder="Tìm món, gõ không dấu cũng được"
+          aria-label="Tìm món"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {q && shown.length === 0 && <p className="muted">Không có món nào khớp “{query.trim()}”, hoặc món đó đang hết.</p>}
+        {sessions.length > 0 && !sessionId && <p className="hint">Chọn bàn ở trên để gọi món.</p>}
+        <div className="menu-grid">
+          {shown.flatMap((item) => item.saleUnits.map((unit) => (
+            <button key={unit.id} type="button" className="menu-tile" disabled={busy || !sessionId} onClick={() => void addLine(unit.id)}>
+              <span className="name">{item.name}</span>
+              <span className="unit">{unit.name}</span>
+              <span className="price">{unit.price.toLocaleString('vi-VN')}đ</span>
+              {qtyInCart(unit.id) > 0 && <span className="in-cart" aria-label={`Đã chọn ${qtyInCart(unit.id)}`}>{qtyInCart(unit.id)}</span>}
+            </button>
+          )))}
+        </div>
+        {error && !selectedSession && <p className="error" role="alert">{error}</p>}
       </div>
-      {selectedSession && (
-        <details className="qr-share">
-          <summary>Mã QR cho khách theo dõi món</summary>
-          <QRCodeSVG value={`${window.location.origin}/qr/${encodeURIComponent(selectedSession.qrToken)}`} size={180} />
-          <a href={`/qr/${encodeURIComponent(selectedSession.qrToken)}`} target="_blank" rel="noreferrer">
-            Mở trang theo dõi
-          </a>
-        </details>
-      )}
-      <div className="chips" role="group" aria-label="Nhóm món">
-        {(Object.keys(groups) as (keyof typeof groups)[]).map((g) => (
-          <button key={g} type="button" className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{groups[g]}</button>
-        ))}
-      </div>
-      <input
-        type="search"
-        className="menu-search"
-        placeholder="Tìm món, gõ không dấu cũng được"
-        aria-label="Tìm món"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      {q && shown.length === 0 && <p className="muted">Không có món nào khớp “{query.trim()}”, hoặc món đó đang hết.</p>}
-      {sessions.length > 0 && !sessionId && <p className="hint">Chọn bàn ở trên để gọi món.</p>}
-      <div className="menu-grid">
-        {shown.flatMap((item) => item.saleUnits.map((unit) => (
-          <button key={unit.id} type="button" className="menu-tile" disabled={busy || !sessionId} onClick={() => void addLine(unit.id)}>
-            <span className="name">{item.name}</span>
-            <span className="unit">{unit.name}</span>
-            <span className="price">{unit.price.toLocaleString('vi-VN')}đ</span>
-            {qtyInCart(unit.id) > 0 && <span className="in-cart" aria-label={`Đã chọn ${qtyInCart(unit.id)}`}>{qtyInCart(unit.id)}</span>}
-          </button>
-        )))}
-      </div>
-      {error && !selectedSession && <p className="error" role="alert">{error}</p>}
       {selectedSession && (
         <div className="cart">
           <div className="cart-head">
             <strong>Bàn {selectedSession.tables.map((t) => t.code).join(', ')}</strong>
             <span>{cart.length === 0 ? 'Chưa chọn món' : `${cart.reduce((n, c) => n + c.qty, 0)} phần chưa gửi`}</span>
+            {cart.length > 0 && (
+              <button type="button" className="secondary" aria-expanded={!compact} onClick={() => setCompact(!compact)}>
+                {compact ? 'Xem giỏ' : 'Thu gọn'}
+              </button>
+            )}
           </div>
-          {cart.length > 0 && (
+          {!compact && cart.length > 0 && (
             <ul className="cart-lines">
               {cart.map((c) => (
                 <li key={c.unit.id}>
@@ -261,13 +269,13 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           )}
           {error && <p className="error" role="alert">{error}</p>}
           {sent && !error && <p className="notice" role="status">{sent}</p>}
-          <div className="row">
+          {!compact && <div className="row" hidden={!cart.length}>
             <label className="inline">
-              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <input type="checkbox" disabled={!cart.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               Đã đọc lại order cho khách
             </label>
             <button disabled={busy || cart.length === 0} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
-          </div>
+          </div>}
         </div>
       )}
     </section>

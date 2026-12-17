@@ -43,6 +43,12 @@ describe('HandoverService (UC-F02)', () => {
     );
   });
 
+  it('BR-G01: không trả kết quả duyệt ca của người khác', async () => {
+    repo.findOwnClosure = vi.fn().mockResolvedValue(null);
+    await expect(service.closure(waiter, 12)).rejects.toThrow('Không tìm thấy ca');
+    expect(repo.findOwnClosure).toHaveBeenCalledWith(12, waiter.id);
+  });
+
   it('còn việc dở thì bắt chọn người nhận (BR-F04); gửi lại với hash cũ bị 409', async () => {
     const { previewHash } = await service.preview(waiter);
     await expect(service.submit(waiter, { expectedPreviewHash: previewHash })).rejects.toThrow('BR-F04');

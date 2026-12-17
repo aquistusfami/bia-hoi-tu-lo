@@ -1,5 +1,19 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, type User } from './api'
+import { useRealtimeEvent } from './realtime'
+
+// Khi mất WebSocket, vẫn đồng bộ được kết quả duyệt trên các máy đang ở màn ca.
+function useShiftRefresh(load: () => Promise<void>, active = true) {
+  const refresh = useCallback(() => { if (active) void load() }, [active, load])
+  useRealtimeEvent('shift.changed', refresh)
+  useRealtimeEvent('reconnected', refresh)
+  useEffect(() => {
+    if (!active) return
+    refresh()
+    const timer = window.setInterval(refresh, 15000)
+    return () => window.clearInterval(timer)
+  }, [active, refresh])
+}
 
 // UC-F02 Bàn giao, kết thúc ca (NV17). API: backend/src/shift/shift.controller.ts.
 interface Snapshot {
@@ -37,8 +51,31 @@ function SnapshotView({ s }: { s: Snapshot }) {
   )
 }
 
+// Phiếu thuộc trạm, không nằm trong các phiên do cá nhân phụ trách (BR-F03).
+function StationWork({ station }: { station: 'KITCHEN' | 'BAR' }) {
+  const [lines, setLines] = useState<{ lineId: number; menuItemName: string; remainingToPrepare: number; tableCodes: string[] }[]>([])
+  const [error, setError] = useState('')
+  const load = useCallback(() => api<typeof lines>(`/stations/${station}/tickets`)
+    .then((rows) => { setLines(rows); setError('') })
+    .catch((e: Error) => setError(e.message)), [station])
+  useEffect(() => { void load() }, [load])
+  useRealtimeEvent('order.sent', load)
+  useRealtimeEvent('line.status_changed', load)
+  useRealtimeEvent('ticket.table_changed', load)
+  useRealtimeEvent('reconnected', load)
+  const pending = lines.filter((line) => line.remainingToPrepare > 0)
+  if (error) return <p role="alert">{error}</p>
+  if (!pending.length) return <p>Kết thúc ca không đóng các phiếu của trạm.</p>
+  return (
+    <div>
+      <p role="status">Còn {pending.length} dòng món chưa làm xong. Báo cho ca sau trước khi rời trạm.</p>
+      <ul>{pending.map((line) => <li key={line.lineId}>{line.tableCodes.join(', ')} · {line.remainingToPrepare} × {line.menuItemName}</li>)}</ul>
+    </div>
+  )
+}
+
 // Bước 1–11: xem biên bản, chọn người nhận (BR-F04), gửi bàn giao.
-export function EndShift({ onDone, onCancel }: { onDone: (shiftId: number) => void; onCancel: () => void }) {
+export function EndShift({ role, onDone, onCancel }: { role: User['role']; onDone: (shiftId: number) => void; onCancel: () => void }) {
   const [preview, setPreview] = useState<{ snapshot: Snapshot; previewHash: string; needsReceiver: boolean } | null>(null)
   const [receivers, setReceivers] = useState<(Person & { role: string })[]>([])
   const [receiverId, setReceiverId] = useState('')
@@ -73,7 +110,8 @@ export function EndShift({ onDone, onCancel }: { onDone: (shiftId: number) => vo
   return (
     <form className="card" onSubmit={submit}>
       <h1>Bàn giao, kết thúc ca</h1>
-      <SnapshotView s={preview.snapshot} />
+      {(role === 'BEP' || role === 'QUAY_BIA') && <StationWork station={role === 'BEP' ? 'KITCHEN' : 'BAR'} />}
+      {(preview.needsReceiver || (role !== 'BEP' && role !== 'QUAY_BIA')) && <SnapshotView s={preview.snapshot} />}
       {preview.needsReceiver && (
         <label>
           Người nhận bàn giao
@@ -99,7 +137,7 @@ export function PendingHandovers({ user }: { user: User }) {
   const [list, setList] = useState<Handover[]>([])
   const [error, setError] = useState('')
   const load = useCallback(() => api<Handover[]>('/handovers/pending').then(setList).catch((e) => setError(e.message)), [])
-  useEffect(() => { load() }, [load])
+  useShiftRefresh(load)
 
   async function confirm(h: Handover) {
     setError('')
@@ -132,7 +170,7 @@ export function ApproveShifts() {
   const [list, setList] = useState<{ id: number; staff: Person; handoverFrom: Handover | null; cashClosing: { countedCash: number; explanation: string | null } | null }[]>([])
   const [error, setError] = useState('')
   const load = useCallback(() => api<typeof list>('/shifts/handed-over').then(setList).catch((e) => setError(e.message)), [])
-  useEffect(() => { load() }, [load])
+  useShiftRefresh(load)
 
   async function act(id: number, path: 'approve' | 'reject') {
     const reason = path === 'reject' ? prompt('Lý do từ chối') : null
@@ -158,8 +196,10 @@ export function ApproveShifts() {
           </p>
           {s.cashClosing && <CashClosingDetail shiftId={s.id} counted={s.cashClosing.countedCash} explanation={s.cashClosing.explanation} />}
           {s.handoverFrom?.addenda.map((a, i) => <p key={i}>Bổ sung ({a.author.fullName}): {a.content}</p>)}
-          <button onClick={() => act(s.id, 'approve')}>Duyệt</button>
-          <button className="secondary" onClick={() => act(s.id, 'reject')}>Từ chối</button>
+          <div className="row decisions">
+            <button onClick={() => act(s.id, 'approve')}>Duyệt</button>
+            <button className="secondary" onClick={() => act(s.id, 'reject')}>Từ chối</button>
+          </div>
         </div>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
@@ -167,14 +207,77 @@ export function ApproveShifts() {
   )
 }
 
+interface Closure {
+  status: 'OPEN' | 'HANDED_OVER' | 'CLOSED'
+  reason: string | null
+  handoverId: number | null
+}
+
+// UC-F02 A5, UC-F03 A5: sau khi từ chối, chỉ ca thu ngân mở lại để kiểm đếm.
+export function ClosureStatus({ shiftId, onRecount }: { shiftId: number; onRecount: () => void }) {
+  const [state, setState] = useState<Closure | null>(null)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const version = useRef(0)
+  const load = useCallback(() => {
+    const request = ++version.current
+    return api<Closure>(`/shifts/${shiftId}/closure`).then((next) => {
+      if (request !== version.current) return
+      setState(next)
+      setError('')
+    }).catch((e: Error) => { if (request === version.current) setError(e.message) })
+  }, [shiftId])
+  useShiftRefresh(load, state?.status !== 'CLOSED')
+
+  async function supplement(e: FormEvent) {
+    e.preventDefault()
+    if (!state?.handoverId || saving) return
+    setSaving(true)
+    try {
+      await api(`/handovers/${state.handoverId}/addenda`, { method: 'POST', body: JSON.stringify({ content: note.trim() }) })
+      setSaved(true)
+      setNote('')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (state?.status === 'CLOSED') return <h1 role="status">Quản ca đã duyệt, ca đã đóng.</h1>
+  return (
+    <>
+      <h1>{state?.reason ? 'Quản ca đã từ chối' : 'Đã gửi bàn giao'}</h1>
+      {error && <p className="error" role="alert">{error}</p>}
+      {state?.reason && <p role="status">Lý do: {state.reason}</p>}
+      {state?.status === 'OPEN' && <button onClick={onRecount}>Kiểm đếm và gửi lại</button>}
+      {state?.status === 'HANDED_OVER' && (
+        <>
+          {state.reason && state.handoverId && (
+            <form onSubmit={supplement}>
+              <label>Bổ sung biên bản<textarea required maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+              <button disabled={saving || !note.trim()}>Gửi bổ sung</button>
+              {saved && <p role="status">Đã gửi bổ sung cho quản ca.</p>}
+            </form>
+          )}
+          {!state.reason && <p>Chờ quản ca duyệt kết thúc ca.</p>}
+          <PinApproval shiftId={shiftId} onDecision={load} />
+        </>
+      )}
+    </>
+  )
+}
+
 // A6 / UC-G04: quản ca chọn tên, nhập PIN trên thiết bị nhân viên để duyệt hoặc từ chối kết thúc ca.
 // Phiên đăng nhập không đổi sang quản ca; PIN chỉ dùng cho một lần duyệt.
-export function PinApproval({ shiftId }: { shiftId: number }) {
+function PinApproval({ shiftId, onDecision }: { shiftId: number; onDecision: () => void }) {
   const [supervisors, setSupervisors] = useState<Person[]>([])
   const [supervisorId, setSupervisorId] = useState('')
   const [pin, setPin] = useState('')
   const [msg, setMsg] = useState('')
-  const [done, setDone] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => { api<Person[]>('/accounts/supervisors').then(setSupervisors).catch(() => {}) }, [])
 
@@ -182,19 +285,19 @@ export function PinApproval({ shiftId }: { shiftId: number }) {
     const reason = path === 'reject' ? prompt('Lý do từ chối') : null
     if (path === 'reject' && !reason) return
     setMsg('')
+    setBusy(true)
     try {
       const supervisorPin = { supervisorId: Number(supervisorId), pin }
       await api(`/shifts/${shiftId}/${path}`, { method: 'POST', body: JSON.stringify({ supervisorPin, ...(reason ? { reason } : {}) }) })
-      setDone(path === 'approve')
-      setMsg(path === 'approve' ? 'Quản ca đã duyệt, ca đã đóng.' : 'Quản ca đã từ chối.')
+      onDecision()
     } catch (err) {
       setMsg((err as Error).message)
     } finally {
+      setBusy(false)
       setPin('')
     }
   }
 
-  if (done) return <p role="status">{msg}</p>
   return (
     <form className="card-inner" onSubmit={(e) => { e.preventDefault(); act('approve') }}>
       <h2>Quản ca duyệt tại chỗ</h2>
@@ -203,8 +306,10 @@ export function PinApproval({ shiftId }: { shiftId: number }) {
         {supervisors.map((s) => <option key={s.id} value={s.id}>{s.fullName}</option>)}
       </select>
       <input required type="password" inputMode="numeric" autoComplete="off" pattern="\d{4,6}" placeholder="PIN" aria-label="PIN quản ca" value={pin} onChange={(e) => setPin(e.target.value)} />
-      <button>Duyệt</button>
-      <button type="button" className="secondary" disabled={!supervisorId || !pin} onClick={() => act('reject')}>Từ chối</button>
+      <div className="row decisions">
+        <button disabled={busy}>Duyệt</button>
+        <button type="button" className="secondary" disabled={busy || !supervisorId || !pin} onClick={() => act('reject')}>Từ chối</button>
+      </div>
       {msg && <p role="status">{msg}</p>}
     </form>
   )

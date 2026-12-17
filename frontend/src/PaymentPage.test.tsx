@@ -134,3 +134,28 @@ it('BR-E16: ghi thất thu xong thì bỏ bàn khỏi cả hai danh sách ngay v
   expect(host.textContent).toContain('Không có bàn đang phục vụ')
   expect(host.textContent).not.toContain('A01')
 })
+
+it('UC-E03: tổng cả bàn giữ nguyên khi chọn hóa đơn, khoản chờ chưa tính là đã thu', async () => {
+  responses['/sessions/1/invoice'] = { invoices: [
+    { ...invoice, status: 'PAID', paid: 100000, remaining: 0 },
+    { ...invoice, id: 2, code: 'HD2', payments: [{ id: 3, method: 'BANK_TRANSFER', status: 'PENDING', amount: 40000 }] },
+  ] }
+  await requestPayment()
+  await click('Thanh toán')
+  const summary = host.querySelector('.checkout-summary')!
+  expect(summary.textContent).toContain('Tổng cả bàn200.000đĐã thu100.000đCòn lại100.000đ')
+  expect(summary.textContent).toContain('Chờ xác nhận 40.000đ')
+  expect(host.querySelector('.invoice-detail > :not([hidden]) h3')?.textContent).toContain('HD2')
+  await click('HD1')
+  expect(host.querySelector('.invoice-detail > :not([hidden]) h3')?.textContent).toContain('HD1')
+  expect(host.querySelectorAll('.invoice-detail > :not([hidden])')).toHaveLength(1)
+  expect(host.querySelector('details.exceptions')?.hasAttribute('open')).toBe(false)
+})
+
+it('BR-E09: mở lại bàn cộng hóa đơn đã trả đủ vào tổng bàn nhưng không thu lần nữa', async () => {
+  responses['/sessions/1/invoice'] = { settledTotal: 135000, invoices: [invoice] }
+  await requestPayment()
+  await click('Thanh toán ')
+  expect(host.querySelector('.checkout-summary')?.textContent).toContain('Tổng cả bàn235.000đĐã thu135.000đCòn lại100.000đ')
+  expect(host.textContent).toContain('Khách đưa đủ 100.000đ')
+})

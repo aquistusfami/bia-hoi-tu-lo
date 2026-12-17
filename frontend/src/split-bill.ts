@@ -2,6 +2,7 @@ import { api } from './api'
 
 // UC-E03: kiểu dữ liệu và thao tác không phải component, dùng chung cho SplitBill.tsx và PaymentPage.tsx.
 
+export interface SessionInvoices<T> { invoices: T[]; settledTotal: number }
 export interface SplitLine { orderLineId: number; name: string | null; quantity: number; unitPrice: number; amount: number }
 export interface SplitInvoice {
   id: number
@@ -23,12 +24,11 @@ export function splittable<T extends SplitInvoice>(invoices: T[]): T[] {
 }
 
 /** UC-E03 A4: gộp các hóa đơn tách về một hóa đơn. */
-export async function mergeInvoices<T extends SplitInvoice>(sessionId: number, invoices: T[]): Promise<T[]> {
-  const r = await api<{ invoices: T[] }>(`/sessions/${sessionId}/invoices/merge`, {
+export async function mergeInvoices<T extends SplitInvoice>(sessionId: number, invoices: T[]): Promise<SessionInvoices<T>> {
+  return api<SessionInvoices<T>>(`/sessions/${sessionId}/invoices/merge`, {
     method: 'POST',
     body: JSON.stringify({ invoices: invoices.map(({ id, version }) => ({ id, version })) }),
   })
-  return r.invoices
 }
 
 /**

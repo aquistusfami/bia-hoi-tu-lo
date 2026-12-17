@@ -1,4 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { ReadyLines, type ReadyLine } from './ReadyLines'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { CancelPanel } from './Cancel'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
@@ -21,14 +22,7 @@ interface ServeLine {
   version: number
 }
 
-/** Một dòng của GET /ready-lines (OrderLineService.findReadyLines), chỉ lấy trường dùng ở đây. */
-interface ReadyLine {
-  id: number
-  sessionId: number
-  tables: { id: number; code: string; areaId: number }[]
-}
-
-interface ReadySession { sessionId: number; tables: string[]; lines: number }
+interface ReadySession { sessionId: number; tables: string[]; lines: ReadyLine[] }
 
 /** Sự kiện menu.sold_out_impacted (dispatch.service.ts): một dòng đã gửi chưa làm của món vừa hết (BR-B10). */
 interface SoldOutLine {
@@ -52,23 +46,23 @@ function groupBySession(lines: ReadyLine[]): ReadySession[] {
   const map = new Map<number, ReadySession>()
   for (const l of lines) {
     const s = map.get(l.sessionId)
-    if (s) s.lines += 1
-    else map.set(l.sessionId, { sessionId: l.sessionId, tables: l.tables.map((t) => t.code), lines: 1 })
+    if (s) s.lines.push(l)
+    else map.set(l.sessionId, { sessionId: l.sessionId, tables: l.tables.map((t) => t.code), lines: [l] })
   }
   return [...map.values()]
 }
 
 /**
- * Khối phục vụ món của một phiên (ServePanel). Export để màn khác (ReadyLines của UC-B04, sơ đồ bàn) mở theo sessionId.
+ * Khối phục vụ món của một phiên (ServePanel). Mở theo sessionId.
  * Nghe phòng session:{id}: máy khác phục vụ (line.served) hoặc bếp/quầy báo xong (line.ready) thì tải lại.
  * Đổi phiên thì truyền key={sessionId} để làm mới trạng thái của khối.
  */
-export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId }: {
+export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssues }: {
+  showIssues?: boolean
   sessionId: number
   soldOutLineId?: number
   title?: string
   onClose?: () => void
-  onServed?: () => void
 }) {
   const [lines, setLines] = useState<ServeLine[] | null>(null)
   const [qty, setQty] = useState<Record<string, string>>({}) // khóa lineId:version, phiên bản mới thì về mặc định
@@ -78,10 +72,12 @@ export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId 
   const [needShift, setNeedShift] = useState(false)
   const [closed, setClosed] = useState(false)
 
+  const latest = useRef(0)
   const load = useCallback(() => {
+    const request = ++latest.current
     return api<ServeLine[]>(`/sessions/${sessionId}/serve-lines`)
-      .then((r) => setLines(r))
-      .catch((e: Error) => setError(e.message))
+      .then((r) => { if (request === latest.current) setLines(r) })
+      .catch((e: Error) => { if (request === latest.current) setError(e.message) })
   }, [sessionId])
 
   useEffect(() => { load() }, [load])
@@ -113,7 +109,6 @@ export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId 
         body: JSON.stringify({ quantity, version: line.version }),
       })
       setNotice(`Đã phục vụ ${quantity} × ${line.menuItemName} (${line.saleUnitName})`)
-      onServed?.()
       await load()
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0
@@ -174,7 +169,12 @@ export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId 
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
-      {!closed && !needShift && <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />}
+      {!closed && !needShift && (
+        <details className="disclosure incidents" open={showIssues || !!soldOutLineId}>
+          <summary>Đổi, hủy món hoặc miễn tiền</summary>
+          <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />
+        </details>
+      )}
     </section>
   )
 }
@@ -192,17 +192,35 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [soldOut, setSoldOut] = useState<SoldOutLine[]>([])
   const [soldOutLineId, setSoldOutLineId] = useState<number>()
 
+  const latest = useRef(0)
   const load = useCallback(() => {
+    const request = ++latest.current
     // Gộp hai lời gọi để lỗi của lời này không bị lời kia xóa mất.
     return Promise.all([api<OpenSession[]>('/sessions/open'), api<ReadyLine[]>('/ready-lines')])
-      .then(([o, r]) => { setOpen(o); setSessions(groupBySession(r)); setError('') })
-      .catch((e: Error) => setError(e.message))
+      .then(([o, r]) => {
+        if (request !== latest.current) return
+        setOpen(o)
+        setSessions(groupBySession(r))
+        setError('')
+      })
+      .catch((e: Error) => { if (request === latest.current) setError(e.message) })
   }, [])
 
-  useEffect(() => { load() }, [load])
-  useRealtimeRooms(areaIds.map((id) => `area:${id}`))
-  const reload = useCallback(() => { load() }, [load])
+  useEffect(() => {
+    if (selected) return
+    void load()
+    const timer = window.setInterval(load, 15000)
+    return () => window.clearInterval(timer)
+  }, [load, selected])
+  // BR-C01: line.served chỉ phát vào phòng phiên. Khi mở chi tiết, ServePanel tự đăng ký.
+  useRealtimeRooms([
+    ...areaIds.map((id) => `area:${id}`),
+    ...(selected ? [] : sessions ?? []).map((s) => `session:${s.sessionId}`),
+  ])
+  const reload = useCallback(() => { if (!selected) void load() }, [load, selected])
   useRealtimeEvent('line.ready', reload)
+  useRealtimeEvent('line.served', reload)
+  useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
   const addSoldOut = useCallback((e: SoldOutLine) => {
     setSoldOut((list) => [...list.filter((x) => x.lineId !== e.lineId), e])
@@ -222,7 +240,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           <div className="row">
             <button type="button" onClick={() => {
               setSoldOutLineId(a.lineId)
-              setSelected({ sessionId: a.sessionId, tables: a.tableCodes, lines: 0 })
+              setSelected({ sessionId: a.sessionId, tables: a.tableCodes, lines: [] })
               dropSoldOut(a.lineId)
             }}>Xử lý</button>
             <button type="button" className="secondary" onClick={() => dropSoldOut(a.lineId)}>Đã biết</button>
@@ -240,9 +258,9 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           key={`${selected.sessionId}:${soldOutLineId ?? ''}`}
           sessionId={selected.sessionId}
           title={tableLabel(selected.tables)}
+          showIssues={!selected.lines.length}
           soldOutLineId={soldOutLineId}
-          onClose={() => { setSelected(null); setSoldOutLineId(undefined); load() }}
-          onServed={reload}
+          onClose={() => { setSelected(null); setSoldOutLineId(undefined) }}
         />
       </>
     )
@@ -260,16 +278,17 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
       {sessions?.length === 0 && <p>Chưa có món sẵn sàng chờ mang ra.</p>}
       {sessions?.map((s) => (
         <button key={s.sessionId} type="button" className="secondary pick" onClick={() => setSelected(s)}>
-          {tableLabel(s.tables)}: {s.lines} món sẵn sàng
+          <strong>{tableLabel(s.tables)} · {s.lines.reduce((sum, l) => sum + l.qtyReadyToServe, 0)} phần sẵn sàng</strong>
+          <ReadyLines lines={s.lines} />
         </button>
       ))}
-      {others.length > 0 && <h3>Bàn khác đang phục vụ (hủy món)</h3>}
+      {others.length > 0 && <h3>Bàn khác · Đổi, hủy món hoặc miễn tiền</h3>}
       {others.map((s) => (
         <button
           key={s.id}
           type="button"
           className="secondary pick"
-          onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: 0 })}
+          onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: [] })}
         >
           {tableLabel(s.tables.map((t) => t.code))}
         </button>

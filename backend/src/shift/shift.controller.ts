@@ -4,6 +4,7 @@ import { Can } from '@nestjs/authorization';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CredentialsService } from '../auth/credentials.service.js';
+import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { ShiftPolicy } from './shift.policy.js';
 import { CashClosingService } from './cash-closing.service.js';
 import { HandoverService } from './handover.service.js';
@@ -33,6 +34,7 @@ export class ShiftController {
     private readonly handovers: HandoverService,
     private readonly credentials: CredentialsService,
     private readonly cash: CashClosingService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   // Người duyệt: quản ca đang đăng nhập, hoặc quản ca nhập PIN trên thiết bị này (UC-G04). Kiểm ở backend (BR-G01).
@@ -65,7 +67,10 @@ export class ShiftController {
     @Body({ schema: receiveSchema }) body: z.infer<typeof receiveSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.shifts.receive(user, body.areaIds, device);
+    const result = await this.shifts.receive(user, body.areaIds, device);
+    // Nhận khu vực có thể đồng thời xác nhận biên bản bàn giao (BR-F05).
+    if (result.created) this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 
   // UC-F02 bước 2–7: biên bản xem trước kèm previewHash.
@@ -79,12 +84,14 @@ export class ShiftController {
   @Post('current/handover')
   @HttpCode(200)
   @Can(ShiftPolicy, 'handover')
-  submit(
+  async submit(
     @CurrentUser() user: AuthUser,
     @Body({ schema: submitSchema }) body: z.infer<typeof submitSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.handovers.submit(user, body, device);
+    const result = await this.handovers.submit(user, body, device);
+    this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 
   // UC-F03 bước 2–3: sổ thu và báo cáo chốt ca.
@@ -98,12 +105,14 @@ export class ShiftController {
   @Post('current/cash-closing')
   @HttpCode(200)
   @Can(ShiftPolicy, 'closeCash')
-  cashSubmit(
+  async cashSubmit(
     @CurrentUser() user: AuthUser,
     @Body({ schema: cashClosingSchema }) body: z.infer<typeof cashClosingSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.cash.submit(user, body.countedCash, body.explanation, device);
+    const result = await this.cash.submit(user, body.countedCash, body.explanation, device);
+    this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 
   // UC-F03 bước 7: quản ca xem sổ thu của ca chờ duyệt.
@@ -127,6 +136,12 @@ export class ShiftController {
     return this.handovers.listHandedOver();
   }
 
+  @Get(':id/closure')
+  @Can(ShiftPolicy, 'handover')
+  closure(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.handovers.closure(user, id);
+  }
+
   @Post(':id/approve')
   @HttpCode(200)
   @Can(ShiftPolicy, 'handover')
@@ -136,7 +151,9 @@ export class ShiftController {
     @Body({ schema: approveSchema }) body: z.infer<typeof approveSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.handovers.approve(await this.approver(user, id, body.supervisorPin, device), id, device);
+    const result = await this.handovers.approve(await this.approver(user, id, body.supervisorPin, device), id, device);
+    this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 
   // A5: từ chối kèm lý do.
@@ -149,14 +166,16 @@ export class ShiftController {
     @Body({ schema: reasonSchema }) body: z.infer<typeof reasonSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.handovers.reject(await this.approver(user, id, body.supervisorPin, device), id, body.reason, device);
+    const result = await this.handovers.reject(await this.approver(user, id, body.supervisorPin, device), id, body.reason, device);
+    this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 }
 
 // UC-F02: biên bản bàn giao (nhận A8/A4, bổ sung A5).
 @Controller('handovers')
 export class HandoverController {
-  constructor(private readonly handovers: HandoverService) {}
+  constructor(private readonly handovers: HandoverService, private readonly realtime: RealtimeGateway) {}
 
   // Biên bản chờ mình nhận; quản ca thấy mọi biên bản chờ nhận.
   @Get('pending')
@@ -168,24 +187,28 @@ export class HandoverController {
   @Post(':id/confirm')
   @HttpCode(200)
   @Can(ShiftPolicy, 'handover')
-  confirm(
+  async confirm(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body({ schema: confirmSchema }) body: z.infer<typeof confirmSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.handovers.confirm(user, id, body.takeOver, device);
+    const result = await this.handovers.confirm(user, id, body.takeOver, device);
+    this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 
   @Post(':id/addenda')
   @HttpCode(200)
   @Can(ShiftPolicy, 'handover')
-  addAddendum(
+  async addAddendum(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body({ schema: addendumSchema }) body: z.infer<typeof addendumSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.handovers.addAddendum(user, id, body.content, device);
+    const result = await this.handovers.addAddendum(user, id, body.content, device);
+    this.realtime.notifyAllStaff('shift.changed', {});
+    return result;
   }
 }
