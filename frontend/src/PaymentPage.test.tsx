@@ -90,3 +90,29 @@ it('BR-E14: đóng phiên xóa bàn khỏi cả danh sách thanh toán và hủy
   expect(host.textContent).not.toContain('A01')
   expect(host.querySelector('select[aria-label="Chọn bàn để hủy món"]')).toBeTruthy()
 })
+
+async function refreshCancelList() {
+  await act(async () => host.querySelector<HTMLSelectElement>('select[aria-label="Chọn bàn để hủy món"]')!.focus())
+  expect(api.mock.calls.at(-1)?.[0]).toBe('/checkout/sessions')
+}
+
+it('hiển thị lỗi tải danh sách hủy món khi đang xem chi tiết thanh toán', async () => {
+  await requestPayment()
+  api.mockRejectedValueOnce(new Error('Lỗi tải danh sách bàn'))
+  await refreshCancelList()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Lỗi tải danh sách bàn')
+})
+
+it('BR-E14: phản hồi cũ không đưa bàn đã đóng trở lại danh sách hủy món', async () => {
+  responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, status: 'PAID', remaining: 0, paid: 100000 }] }
+  await requestPayment()
+  await click('Thanh toán ')
+  const stale = responses['/checkout/sessions']
+  let resolve!: (rows: unknown) => void
+  api.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+  await refreshCancelList()
+  responses['/checkout/sessions'] = []
+  await click('Khách đã rời')
+  await act(async () => resolve(stale))
+  expect(host.textContent).not.toContain('A01')
+})

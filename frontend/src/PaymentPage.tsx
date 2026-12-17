@@ -60,17 +60,22 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   const [selected, setSelected] = useState<Session | null>(null)
   const [error, setError] = useState('')
   const pending = useRef(initialSessionId)
+  const loadVersion = useRef(0)
 
   const load = useCallback(() => {
+    const version = ++loadVersion.current
     api<Session[]>('/checkout/sessions')
       .then((r) => {
+        if (version !== loadVersion.current) return
         setSessions(r)
         setError('')
         const s = r.find((x) => x.id === pending.current)
         pending.current = undefined
         if (s) setSelected(s)
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => {
+        if (version === loadVersion.current) setError(e.message)
+      })
   }, [])
 
   // Bàn mới mở không có sự kiện riêng cho thu ngân nên danh sách tự tải lại mỗi 15 giây.
@@ -85,6 +90,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
 
   // BR-E14, BR-E16: đóng phiên hoặc ghi thất thu thì bỏ bàn khỏi cả hai danh sách ngay.
   function onClosed(id: number) {
+    loadVersion.current++
     setSessions((rows) => rows?.filter((s) => s.id !== id) ?? null)
     setSelected(null)
   }
@@ -96,7 +102,6 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   const overview = (
     <section className="pay">
       <h2>Thanh toán</h2>
-      {error && <p className="error" role="alert">{error}</p>}
       {sessions && list.length === 0 && <p className="muted">Không có bàn đang phục vụ.</p>}
       {list.length > 0 && (
         <>
@@ -126,6 +131,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
       {selected
         ? <Checkout key={selected.id} session={selected} canCollect={canCollect} isSupervisor={isSupervisor} onBack={() => setSelected(null)} onClosed={() => onClosed(selected.id)} />
         : overview}
+      {error && <p className="error" role="alert">{error}</p>}
       {canCollect && !isSupervisor && <CashierCancel sessions={sessions ?? []} onRefresh={load} />}
     </>
   )
