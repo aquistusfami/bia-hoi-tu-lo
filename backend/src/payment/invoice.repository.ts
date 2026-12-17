@@ -9,7 +9,7 @@ export type InvoiceWithLines = Invoice & { lines: InvoiceLineQty[] };
 
 const withLines = {
   lines: {
-    select: { orderLineId: true, quantity: true },
+    select: { orderLineId: true, quantity: true, amount: true, taxGroupId: true, name: true },
     orderBy: { orderLineId: 'asc' },
   },
 } as const;
@@ -147,6 +147,19 @@ export class InvoiceRepository {
       where: { id },
       data: { version: { increment: 1 } },
     });
+  }
+
+  /** BR-E15, BR-G09: chốt thành tiền, nhóm thuế, tên từng dòng khi hóa đơn sang Đã thanh toán (#120). */
+  async freezeLines(
+    invoiceId: number,
+    lines: { orderLineId: number; amount: number; taxGroupId: number; name: string | null }[],
+    tx: DbTx,
+  ): Promise<void> {
+    for (const l of lines)
+      await tx.invoiceLine.update({
+        where: { invoiceId_orderLineId: { invoiceId, orderLineId: l.orderLineId } },
+        data: { amount: l.amount, taxGroupId: l.taxGroupId, name: l.name },
+      });
   }
 
   /** issuedAt chỉ ghi khi sang Đã thanh toán: thời điểm chọn thuế suất (BR-H02). */

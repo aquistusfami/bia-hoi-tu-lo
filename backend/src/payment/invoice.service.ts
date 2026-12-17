@@ -28,6 +28,7 @@ import {
   byAmountSplit,
   coverage,
   equalSplit,
+  frozenBilled,
   invoiceCode,
   type InvoiceLineQty,
   nextInvoiceSeq,
@@ -453,7 +454,9 @@ export class InvoiceService {
     snap: BillingSnapshot,
     priced: Priced,
   ): { billed: BilledLine[]; amountDue: number } {
-    const billed = billedForInvoice(invoice.lines, priced.billed, snap.lines);
+    // BR-E15, BR-G09: hóa đơn Đã thanh toán dùng dòng đã chốt, sửa danh mục sau đó không làm đổi (#120).
+    const frozen = invoice.status === 'PAID' ? frozenBilled(invoice.lines) : null;
+    const billed = frozen ?? billedForInvoice(invoice.lines, priced.billed, snap.lines);
     if (isShare(invoice))
       return {
         billed,
@@ -513,7 +516,7 @@ export class InvoiceService {
       issuedAt: inv.issuedAt,
       // Chia đều / theo số tiền: dòng món của cả phần tách không hiển thị lại trên từng hóa đơn; số phải trả
       // đã chốt nên hiện ở subtotal (BR-E07).
-      lines: share ? [] : this.lineViews(billed, snap, priced),
+      lines: share ? [] : this.lineViews(billed, snap, priced, inv.status === 'PAID' ? inv.lines : []),
       subtotal: share ? (inv.assignedAmount ?? 0) : this.calc.subtotal(billed),
       discountAmount: inv.discountAmount,
       discountReason: inv.discountReason,
@@ -763,18 +766,35 @@ export class InvoiceService {
     return saved;
   }
 
+  /**
+   * BR-E15, BR-G09: chốt dòng khi hóa đơn sang Đã thanh toán (gọi trong cùng giao dịch, trước setStatus PAID):
+   * thành tiền đã trừ giá hoàn vỏ, nhóm thuế, tên đơn vị bán lấy theo danh mục lúc thu (#120).
+   */
+  async freezeLines(inv: InvoiceWithLines, snap: BillingSnapshot, priced: Priced, tx: DbTx): Promise<void> {
+    const { billed } = this.amountDue({ ...inv, status: 'OPEN' }, snap, priced);
+    const views = this.lineViews(billed, snap, priced, []);
+    await this.invoices.freezeLines(
+      inv.id,
+      views.map((v) => ({ orderLineId: v.orderLineId, amount: v.amount, taxGroupId: v.taxGroupId, name: v.name })),
+      tx,
+    );
+  }
+
   private lineViews(
     billed: BilledLine[],
     snap: BillingSnapshot,
     priced: Priced,
+    frozen: InvoiceLineQty[] = [],
   ): LineView[] {
     const src = new Map(snap.lines.map((l) => [l.orderLineId, l]));
+    const frozenName = new Map(frozen.map((l) => [l.orderLineId, l.name]));
     return billed.map((b) => {
       const l = src.get(b.orderLineId)!;
       return {
         ...b,
         saleUnitId: l.saleUnitId,
-        name: priced.units.get(l.saleUnitId)?.name ?? null,
+        // BR-E15: hóa đơn đã thu giữ tên lúc thu.
+        name: frozenName.get(b.orderLineId) ?? priced.units.get(l.saleUnitId)?.name ?? null,
         unitPrice: l.unitPrice,
       };
     });
