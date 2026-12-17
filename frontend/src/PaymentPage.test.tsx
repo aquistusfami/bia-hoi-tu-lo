@@ -151,3 +151,11 @@ it('UC-E03: tổng cả bàn giữ nguyên khi chọn hóa đơn, khoản chờ 
   expect(host.querySelectorAll('.invoice-detail > :not([hidden])')).toHaveLength(1)
   expect(host.querySelector('details.exceptions')?.hasAttribute('open')).toBe(false)
 })
+
+it('BR-E09: mở lại bàn cộng hóa đơn đã trả đủ vào tổng bàn nhưng không thu lần nữa', async () => {
+  responses['/sessions/1/invoice'] = { settledTotal: 135000, invoices: [invoice] }
+  await requestPayment()
+  await click('Thanh toán ')
+  expect(host.querySelector('.checkout-summary')?.textContent).toContain('Tổng cả bàn235.000đĐã thu135.000đCòn lại100.000đ')
+  expect(host.textContent).toContain('Khách đưa đủ 100.000đ')
+})

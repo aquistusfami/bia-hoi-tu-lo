@@ -84,8 +84,14 @@ it('UC-B04: gom phần chờ mang theo bàn và bỏ món đã mang khi cập nh
   expect(host.querySelectorAll('button.pick')).toHaveLength(1)
   expect(host.textContent).toContain('Bàn A02 · 3 phần sẵn sàng')
   expect(host.textContent).toContain('2 × Bia hơi')
-  lines = [water]
+  let finish!: (rows: typeof lines) => void
+  api.mockImplementationOnce(async () => [{ id: 7, tables }])
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
   await act(async () => { events.get('line.ready')!() })
+  const older = lines
+  lines = [water]
+  await act(async () => { events.get('line.served')!() })
+  await act(async () => finish(older))
   expect(host.textContent).toContain('Bàn A02 · 1 phần sẵn sàng')
   expect(host.textContent).toContain('1 × Nước suối')
   expect(host.textContent).not.toContain('Bia hơi')

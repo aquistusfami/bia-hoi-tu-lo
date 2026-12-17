@@ -1,5 +1,5 @@
 import { ReadyLines, type ReadyLine } from './ReadyLines'
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { CancelPanel } from './Cancel'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
@@ -57,13 +57,12 @@ function groupBySession(lines: ReadyLine[]): ReadySession[] {
  * Nghe phòng session:{id}: máy khác phục vụ (line.served) hoặc bếp/quầy báo xong (line.ready) thì tải lại.
  * Đổi phiên thì truyền key={sessionId} để làm mới trạng thái của khối.
  */
-export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId, showIssues }: {
+export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssues }: {
   showIssues?: boolean
   sessionId: number
   soldOutLineId?: number
   title?: string
   onClose?: () => void
-  onServed?: () => void
 }) {
   const [lines, setLines] = useState<ServeLine[] | null>(null)
   const [qty, setQty] = useState<Record<string, string>>({}) // khóa lineId:version, phiên bản mới thì về mặc định
@@ -73,10 +72,12 @@ export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId,
   const [needShift, setNeedShift] = useState(false)
   const [closed, setClosed] = useState(false)
 
+  const latest = useRef(0)
   const load = useCallback(() => {
+    const request = ++latest.current
     return api<ServeLine[]>(`/sessions/${sessionId}/serve-lines`)
-      .then((r) => setLines(r))
-      .catch((e: Error) => setError(e.message))
+      .then((r) => { if (request === latest.current) setLines(r) })
+      .catch((e: Error) => { if (request === latest.current) setError(e.message) })
   }, [sessionId])
 
   useEffect(() => { load() }, [load])
@@ -108,7 +109,6 @@ export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId,
         body: JSON.stringify({ quantity, version: line.version }),
       })
       setNotice(`Đã phục vụ ${quantity} × ${line.menuItemName} (${line.saleUnitName})`)
-      onServed?.()
       await load()
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0
@@ -192,17 +192,35 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [soldOut, setSoldOut] = useState<SoldOutLine[]>([])
   const [soldOutLineId, setSoldOutLineId] = useState<number>()
 
+  const latest = useRef(0)
   const load = useCallback(() => {
+    const request = ++latest.current
     // Gộp hai lời gọi để lỗi của lời này không bị lời kia xóa mất.
     return Promise.all([api<OpenSession[]>('/sessions/open'), api<ReadyLine[]>('/ready-lines')])
-      .then(([o, r]) => { setOpen(o); setSessions(groupBySession(r)); setError('') })
-      .catch((e: Error) => setError(e.message))
+      .then(([o, r]) => {
+        if (request !== latest.current) return
+        setOpen(o)
+        setSessions(groupBySession(r))
+        setError('')
+      })
+      .catch((e: Error) => { if (request === latest.current) setError(e.message) })
   }, [])
 
-  useEffect(() => { load() }, [load])
-  useRealtimeRooms(areaIds.map((id) => `area:${id}`))
-  const reload = useCallback(() => { load() }, [load])
+  useEffect(() => {
+    if (selected) return
+    void load()
+    const timer = window.setInterval(load, 15000)
+    return () => window.clearInterval(timer)
+  }, [load, selected])
+  // BR-C01: line.served chỉ phát vào phòng phiên. Khi mở chi tiết, ServePanel tự đăng ký.
+  useRealtimeRooms([
+    ...areaIds.map((id) => `area:${id}`),
+    ...(selected ? [] : sessions ?? []).map((s) => `session:${s.sessionId}`),
+  ])
+  const reload = useCallback(() => { if (!selected) void load() }, [load, selected])
   useRealtimeEvent('line.ready', reload)
+  useRealtimeEvent('line.served', reload)
+  useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
   const addSoldOut = useCallback((e: SoldOutLine) => {
     setSoldOut((list) => [...list.filter((x) => x.lineId !== e.lineId), e])
@@ -242,8 +260,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           title={tableLabel(selected.tables)}
           showIssues={!selected.lines.length}
           soldOutLineId={soldOutLineId}
-          onClose={() => { setSelected(null); setSoldOutLineId(undefined); load() }}
-          onServed={reload}
+          onClose={() => { setSelected(null); setSoldOutLineId(undefined) }}
         />
       </>
     )

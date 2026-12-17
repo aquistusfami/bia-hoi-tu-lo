@@ -229,7 +229,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .app:has(.order) { height: 100dvh; }
 .workspace:has(> .order) { min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .order { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.menu-browser { flex: 1; min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; }
+.menu-browser { flex: 1; min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
 .cart { flex: none; max-height: 44dvh; overflow-y: auto; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(17, 24, 39, 0.18); }
 .cart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cart-head button, .cart-lines button { flex: none; padding: 6px 10px; }

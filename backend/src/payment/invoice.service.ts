@@ -93,6 +93,7 @@ export interface InvoiceView {
 }
 
 export interface SessionInvoices {
+  settledTotal: number; // BR-E09: phần phân bổ của các hóa đơn đã trả đủ, không nằm trong invoices.
   sessionId: number;
   lineVersion: number;
   invoices: InvoiceView[]; // các hóa đơn chưa trả xong; có thể hai hóa đơn khi gọi thêm sau trả một phần (BR-B01)
@@ -374,7 +375,7 @@ export class InvoiceService {
       throw new ConflictException({
         code: 'SPLIT_TOTAL_DECREASED',
         message: 'Tổng tiền món đã chia giảm, vui lòng tách lại hóa đơn trước khi thu.',
-        invoices: (await this.sessionInvoices(share.sessionId, snap, priced, tx)).invoices,
+        ...await this.sessionInvoices(share.sessionId, snap, priced, tx),
       });
   }
 
@@ -547,7 +548,10 @@ export class InvoiceService {
       const pool = uncoveredLines(priced.billed, snap.lines, coverage(all.filter((i) => !isShare(i))));
       share.splitPool = this.lineViews(pool, snap, priced);
     }
-    return { sessionId, lineVersion: snap.lineVersion, invoices };
+    const settled = await Promise.all(
+      all.filter((i) => i.status === 'PAID').map((i) => this.payments.sumAllocated(i.id, tx)),
+    );
+    return { sessionId, lineVersion: snap.lineVersion, invoices, settledTotal: settled.reduce((sum, amount) => sum + amount, 0) };
   }
 
   /**

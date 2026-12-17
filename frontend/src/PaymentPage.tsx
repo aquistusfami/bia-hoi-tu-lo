@@ -6,7 +6,7 @@ import { CashierCancel, type Supervisor, SupervisorFields } from './Cancel'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
 import { ReturnEntryPanel } from './Returns'
 import { SplitEditor } from './SplitBill'
-import { mergeInvoices, splittable } from './split-bill'
+import { mergeInvoices, type SessionInvoices, splittable } from './split-bill'
 
 // UC-E01 Kiểm đồ, tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
 interface Session { id: number; lineVersion: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
@@ -160,6 +160,12 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [checked, setChecked] = useState(false)
   const [bill, setBill] = useState<PreBill | null>(null)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
+  const [settledTotal, setSettledTotal] = useState(0)
+  function showInvoices(result: SessionInvoices<Invoice>) {
+    setSelectedId(undefined)
+    setSettledTotal(result.settledTotal ?? 0)
+    setInvoices(result.invoices)
+  }
   const [selectedId, setSelectedId] = useState<number>()
   const [splitting, setSplitting] = useState(false) // UC-E03
   const [limit, setLimit] = useState<DiscountLimit | null>(null) // P05
@@ -272,10 +278,10 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   // UC-E02 bước 1–2.
   const openInvoices = () => run(async () => {
     try {
-      setInvoices((await api<{ invoices: Invoice[] }>(`/sessions/${session.id}/invoice`, { method: 'POST' })).invoices)
+      showInvoices(await api<SessionInvoices<Invoice>>(`/sessions/${session.id}/invoice`, { method: 'POST' }))
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SPLIT_TOTAL_DECREASED') {
-        setInvoices((err.details as { invoices: Invoice[] }).invoices)
+        showInvoices(err.details as SessionInvoices<Invoice>)
       }
       throw err
     }
@@ -286,7 +292,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   }
   // UC-E03: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới tách, gộp được (A3).
   const canSplit = invoices ? splittable(invoices) : []
-  const merge = () => run(async () => setInvoices(await mergeInvoices(session.id, canSplit)))
+  const merge = () => run(async () => showInvoices(await mergeInvoices(session.id, canSplit)))
   // BR-E16: số còn phải trả nếu khách bỏ về; backend tính lại và từ chối khi khác (WRITE_OFF_AMOUNT_CHANGED).
   const owed = invoices
     ? invoices.filter((i) => i.status === 'OPEN' || i.status === 'PARTIALLY_PAID').reduce((s, i) => s + i.remaining, 0)
@@ -345,7 +351,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
         <SplitEditor
           sessionId={session.id}
           invoices={canSplit}
-          onDone={(list) => { setInvoices(list); setSplitting(false) }}
+          onDone={(result) => { showInvoices(result); setSplitting(false) }}
           onCancel={() => { setSplitting(false); void openInvoices() }}
         />
       )}
@@ -354,8 +360,8 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
         <div className="checkout-grid">
           <aside className="checkout-summary" aria-label="Thanh toán cả bàn">
             <dl aria-live="polite">
-              <div><dt>Tổng cả bàn</dt><dd>{vnd(invoices.reduce((sum, i) => sum + i.amountDue, 0))}</dd></div>
-              <div><dt>Đã thu</dt><dd>{vnd(invoices.reduce((sum, i) => sum + i.paid, 0))}</dd></div>
+              <div><dt>Tổng cả bàn</dt><dd>{vnd(invoices.reduce((sum, i) => sum + i.amountDue, settledTotal))}</dd></div>
+              <div><dt>Đã thu</dt><dd>{vnd(invoices.reduce((sum, i) => sum + i.paid, settledTotal))}</dd></div>
               <div><dt>Còn lại</dt><dd>{vnd(owed)}</dd></div>
             </dl>
             {pending > 0 && <strong className="pending-total">Chờ xác nhận {vnd(pending)}</strong>}

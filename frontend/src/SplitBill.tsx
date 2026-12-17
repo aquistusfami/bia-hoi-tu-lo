@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, ApiError } from './api'
-import { amountSplit, equalSplit, type SplitInvoice, type SplitLine } from './split-bill'
+import { amountSplit, equalSplit, type SessionInvoices, type SplitInvoice, type SplitLine } from './split-bill'
 
 // UC-E03 Tách hóa đơn theo món / chia đều / theo số tiền (BR-E07), A4 gộp lại. API: POST /sessions/{id}/invoices/split, /invoices/merge.
 // Backend kiểm lại mọi điều kiện; màn hình chỉ giúp gán số lượng / số tiền và xem trước.
@@ -27,7 +27,7 @@ type Mode = 'BY_ITEM' | 'EQUAL' | 'BY_AMOUNT'
 export function SplitEditor<T extends SplitInvoice>({ sessionId, invoices, onDone, onCancel }: {
   sessionId: number
   invoices: T[] // hóa đơn Mở đang xem, từ splittable()
-  onDone: (invoices: T[]) => void
+  onDone: (result: SessionInvoices<T>) => void
   onCancel: () => void
 }) {
   const pool = poolOf(invoices)
@@ -93,11 +93,11 @@ export function SplitEditor<T extends SplitInvoice>({ sessionId, invoices, onDon
           : mode === 'EQUAL'
             ? { mode, invoices: refs, count: n }
             : { mode, invoices: refs, amounts: entered.map(Number) }
-      const r = await api<{ invoices: T[] }>(`/sessions/${sessionId}/invoices/split`, {
+      const r = await api<SessionInvoices<T>>(`/sessions/${sessionId}/invoices/split`, {
         method: 'POST',
         body: JSON.stringify(body),
       })
-      onDone(r.invoices)
+      onDone(r)
     } catch (err) {
       setError((err as Error).message)
       // BR-E12, BR-E05: hóa đơn hoặc món vừa đổi thì về danh sách hóa đơn để tải số mới.
