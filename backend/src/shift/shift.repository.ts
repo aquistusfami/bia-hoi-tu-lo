@@ -107,6 +107,10 @@ export class ShiftRepository {
     return shift && this.lockShift(shift.id, tx);
   }
 
+  async statusOf(shiftId: number, db: DbTx = this.prisma) {
+    return (await db.shift.findUnique({ where: { id: shiftId }, select: { status: true } }))?.status ?? null;
+  }
+
   markHandedOver(shiftId: number, endedAt: Date, tx: DbTx) {
     return tx.shift.update({ where: { id: shiftId }, data: { status: 'HANDED_OVER', endedAt } });
   }

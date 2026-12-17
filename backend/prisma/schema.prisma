@@ -524,12 +524,16 @@ model Payment {
   reference          String?       @unique // mã giao dịch; trùng mã bị chặn (BR-E12)
   requestKey         String        @unique @map("request_key") // mã chống trùng do client sinh mỗi lần ghi giao dịch, gửi lại cùng mã thì bị chặn (BR-E12)
   paidAt             DateTime      @default(now()) @map("paid_at") @db.Timestamptz
+  settledShiftId     Int?          @map("settled_shift_id") // ca tính tiền khi khác ca tạo: chuyển khoản xác nhận ở ca khác, ghi vào ca đó như điều chỉnh (BR-F09)
+  resolvedAt         DateTime?     @map("resolved_at") @db.Timestamptz // lúc chuyển khoản rời Chờ xác nhận (thành công hoặc thất bại); null với giao dịch ghi xong ngay
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id])
-  shift   Shift   @relation(fields: [shiftId], references: [id])
+  invoice      Invoice @relation(fields: [invoiceId], references: [id])
+  shift        Shift   @relation("PaymentShift", fields: [shiftId], references: [id])
+  settledShift Shift?  @relation("PaymentSettledShift", fields: [settledShiftId], references: [id])
 
   @@index([invoiceId])
   @@index([shiftId])
+  @@index([settledShiftId])
   @@map("payment")
 }
 
@@ -558,13 +562,14 @@ model Shift {
   endedAt      DateTime?   @map("ended_at") @db.Timestamptz
   status       ShiftStatus @default(OPEN)
 
-  staff        Account      @relation("ShiftStaff", fields: [staffId], references: [id])
-  supervisor   Account      @relation("ShiftSupervisor", fields: [supervisorId], references: [id])
-  areas        ShiftArea[]
-  payments     Payment[]
-  handoverFrom Handover?    @relation("HandoverFromShift") // mỗi ca tối đa một biên bản (UC-F02)
-  handoversTo  Handover[]   @relation("HandoverToShift")
-  cashClosing  CashClosing?
+  staff           Account      @relation("ShiftStaff", fields: [staffId], references: [id])
+  supervisor      Account      @relation("ShiftSupervisor", fields: [supervisorId], references: [id])
+  areas           ShiftArea[]
+  payments        Payment[]    @relation("PaymentShift")
+  settledPayments Payment[]    @relation("PaymentSettledShift") // BR-F09
+  handoverFrom    Handover?    @relation("HandoverFromShift") // mỗi ca tối đa một biên bản (UC-F02)
+  handoversTo     Handover[]   @relation("HandoverToShift")
+  cashClosing     CashClosing?
 
   @@unique([staffId], map: "shift_open_staff_key", where: raw("status = 'OPEN'")) // BR-F01
   @@index([staffId])

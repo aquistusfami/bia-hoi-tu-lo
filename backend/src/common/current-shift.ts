@@ -15,4 +15,6 @@ export abstract class CurrentShift {
   abstract require(staffId: number, tx?: DbTx): Promise<OpenShift>;
   // Như require nhưng trả null thay vì ném lỗi (vd. lọc theo khu vực khi có ca, UC-B04).
   abstract findOpen(staffId: number, tx?: DbTx): Promise<OpenShift | null>;
+  // Ca còn Mở không (chưa gửi chốt). Dùng cho BR-F09: chỉ ghi sang ca khác khi ca gốc đã chốt.
+  abstract isOpen(shiftId: number, tx?: DbTx): Promise<boolean>;
 }
