@@ -116,3 +116,21 @@ it('BR-E14: phản hồi cũ không đưa bàn đã đóng trở lại danh sác
   await act(async () => resolve(stale))
   expect(host.textContent).not.toContain('A01')
 })
+
+it('BR-E16: ghi thất thu xong thì bỏ bàn khỏi cả hai danh sách ngay và giữ thông báo', async () => {
+  responses['/accounts/supervisors'] = [{ id: 2, fullName: 'Bình' }]
+  responses['/sessions/1/write-off'] = { writtenOffAmount: 100000, invoices: [{ code: 'HD1', writtenOff: 100000 }] }
+  await requestPayment()
+  await click('Khách bỏ về')
+  host.querySelector<HTMLTextAreaElement>('textarea[name=reason]')!.value = 'Khách đã rời quán'
+  host.querySelector<HTMLSelectElement>('select[name=supervisorId]')!.value = '2'
+  host.querySelector<HTMLInputElement>('input[name=pin]')!.value = '1234'
+  // Giữ yêu cầu tải lại đang chờ để kiểm tra cập nhật ngay trên máy thu ngân.
+  responses['/checkout/sessions'] = new Promise(() => {})
+  await click('Quản ca duyệt thất thu')
+  expect(host.textContent).toContain('Đã đóng phiên thất thu')
+  expect(host.textContent).toContain('HD1')
+  expect(host.querySelector('select[aria-label="Chọn bàn để hủy món"] option[value="1"]')).toBeNull()
+  expect(host.textContent).toContain('Không có bàn đang phục vụ')
+  expect(host.textContent).not.toContain('A01')
+})

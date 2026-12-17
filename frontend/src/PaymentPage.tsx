@@ -59,6 +59,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [selected, setSelected] = useState<Session | null>(null)
   const [error, setError] = useState('')
+  const [writeOff, setWriteOff] = useState<WriteOffResult | null>(null)
   const pending = useRef(initialSessionId)
   const loadVersion = useRef(0)
 
@@ -89,7 +90,8 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   useRealtimeEvent('reconnected', load)
 
   // BR-E14, BR-E16: đóng phiên hoặc ghi thất thu thì bỏ bàn khỏi cả hai danh sách ngay.
-  function onClosed(id: number) {
+  function onClosed(id: number, result?: WriteOffResult) {
+    setWriteOff(result ?? null)
     loadVersion.current++
     setSessions((rows) => rows?.filter((s) => s.id !== id) ?? null)
     setSelected(null)
@@ -102,6 +104,9 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   const overview = (
     <section className="pay">
       <h2>Thanh toán</h2>
+      {writeOff && (
+        <p role="status">Đã đóng phiên thất thu {vnd(writeOff.writtenOffAmount)} ({writeOff.invoices.map((i) => i.code).join(', ')}). Bàn sang Chờ dọn.</p>
+      )}
       {sessions && list.length === 0 && <p className="muted">Không có bàn đang phục vụ.</p>}
       {list.length > 0 && (
         <>
@@ -113,7 +118,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
             <tbody>
               {list.map((s) => (
                 <tr key={s.id} className={s.status === 'AWAITING_PAYMENT' ? 'due-row' : ''}>
-                  <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => setSelected(s)}>{tableNames(s)}</button></td>
+                  <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => { setWriteOff(null); setSelected(s) }}>{tableNames(s)}</button></td>
                   <td>{s.status === 'AWAITING_PAYMENT' ? <strong>Chờ thanh toán</strong> : 'Đang phục vụ'}</td>
                   <td className="num">{s.guestCount}</td>
                   <td className="num">{time(s.openedAt)}</td>
@@ -129,7 +134,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   return (
     <>
       {selected
-        ? <Checkout key={selected.id} session={selected} canCollect={canCollect} isSupervisor={isSupervisor} onBack={() => setSelected(null)} onClosed={() => onClosed(selected.id)} />
+        ? <Checkout key={selected.id} session={selected} canCollect={canCollect} isSupervisor={isSupervisor} onBack={() => setSelected(null)} onClosed={(result) => onClosed(selected.id, result)} />
         : overview}
       {error && <p className="error" role="alert">{error}</p>}
       {canCollect && !isSupervisor && <CashierCancel sessions={sessions ?? []} onRefresh={load} />}
@@ -137,7 +142,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
   )
 }
 
-function Checkout({ session, canCollect, isSupervisor, onBack, onClosed }: { session: Session; canCollect: boolean; isSupervisor: boolean; onBack: () => void; onClosed: () => void }) {
+function Checkout({ session, canCollect, isSupervisor, onBack, onClosed }: { session: Session; canCollect: boolean; isSupervisor: boolean; onBack: () => void; onClosed: (result?: WriteOffResult) => void }) {
   const [requested, setRequested] = useState(session.status === 'AWAITING_PAYMENT')
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
@@ -342,12 +347,11 @@ interface WriteOffResult { writtenOffAmount: number; invoices: { code: string; w
  * UC-F04 A3, UC-E02 A9 (BR-E16): khách bỏ về không trả. Nhân viên báo, quản ca nhập PIN duyệt ngay trên máy này
  * (UC-G04); hóa đơn chưa trả sang Thất thu, phiên đóng, bàn sang Chờ dọn. Không ghi nợ khách.
  */
-function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount: number; onDone: () => void }) {
+function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount: number; onDone: (result: WriteOffResult) => void }) {
   const [open, setOpen] = useState(false)
   const [supervisors, setSupervisors] = useState<Supervisor[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<WriteOffResult | null>(null)
 
   useEffect(() => {
     if (open) api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`))
@@ -362,7 +366,7 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
     setBusy(true)
     setError('')
     try {
-      setDone(await api<WriteOffResult>(`/sessions/${sessionId}/write-off`, {
+      onDone(await api<WriteOffResult>(`/sessions/${sessionId}/write-off`, {
         method: 'POST',
         body: JSON.stringify({ supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), reason: f.get('reason'), expectedAmount: amount }),
       }))
@@ -373,12 +377,6 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
     }
   }
 
-  if (done) return (
-    <div role="status">
-      <p>Đã đóng phiên thất thu {vnd(done.writtenOffAmount)} ({done.invoices.map((i) => i.code).join(', ')}). Bàn sang Chờ dọn.</p>
-      <button onClick={onDone}>Danh sách bàn</button>
-    </div>
-  )
   if (!open) return <button className="secondary" onClick={() => setOpen(true)}>Khách bỏ về không trả…</button>
   return (
     <form className="card" onSubmit={submit}>
