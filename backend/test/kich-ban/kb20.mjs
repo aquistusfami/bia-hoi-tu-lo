@@ -100,13 +100,16 @@ check('Tách theo món: hóa đơn 2 có lẩu + 10 bia; tổng vẫn 1.000.000�
   amounts(invs).join(' + '));
 const qtyOf = (inv, u) => inv.lines.find((l) => l.orderLineId === lineOf(u).id)?.quantity ?? 0;
 check('Mỗi đơn vị thuộc đúng một hóa đơn: bia 10 + 10, lẩu 0 + 1',
-  qtyOf(invs[0], BIA) + qtyOf(invs[1], BIA) === 20 && qtyOf(invs[0], LAU) === 0 && qtyOf(invs[1], LAU) === 1);
+  qtyOf(invs[0], BIA) === 10 && qtyOf(invs[1], BIA) === 10 &&
+  qtyOf(invs[0], LAU) === 0 && qtyOf(invs[1], LAU) === 1 &&
+  qtyOf(invs[0], GA) === 2 && qtyOf(invs[1], GA) === 0 &&
+  qtyOf(invs[0], TRA) === 10 && qtyOf(invs[1], TRA) === 0);
 
 let r = await call(tn, 'POST', `/sessions/${sessionId}/invoices/split`, {
   invoices: refs(invs), mode: 'BY_ITEM',
   parts: [[], [{ orderLineId: lineOf(BIA).id, quantity: 21 }]],
 });
-check('Gán 21 chai bia trong khi chỉ có 20 bị từ chối', r.status === 400, `${r.status} ${r.data?.code ?? ''}`);
+check('Gán 21 chai bia trong khi chỉ có 20 bị từ chối', r.status === 400 && r.data?.code === 'INVALID_SPLIT_QUANTITY', `${r.status} ${r.data?.code ?? ''}`);
 
 invs = (await must(tn, 'POST', `/sessions/${sessionId}/invoices/merge`, { invoices: refs(invs) })).invoices;
 check('Gộp lại một hóa đơn 1.000.000đ', invs.length === 1 && invs[0].amountDue === 1_000_000 && invs[0].splitMode === 'NONE');
@@ -117,7 +120,7 @@ check('Theo số tiền 300.000 + 200.000: hóa đơn cuối nhận 500.000đ',
   invs.length === 3 && amounts(invs).join() === '300000,200000,500000' && invs.every((i) => i.splitMode === 'BY_AMOUNT'),
   amounts(invs).join(' + '));
 r = await call(tn, 'POST', `/sessions/${sessionId}/invoices/split`, { invoices: refs(invs), mode: 'BY_AMOUNT', amounts: [600_000, 400_000] });
-check('Số tiền nhập bằng cả tổng (hóa đơn cuối 0đ) bị từ chối', r.status === 400, `${r.status} ${r.data?.code ?? ''}`);
+check('Số tiền nhập bằng cả tổng (hóa đơn cuối 0đ) bị từ chối', r.status === 400 && r.data?.code === 'INVALID_SPLIT_AMOUNT', `${r.status} ${r.data?.code ?? ''}`);
 invs = (await must(tn, 'POST', `/sessions/${sessionId}/invoices/merge`, { invoices: refs(invs) })).invoices;
 
 // --- Chia đều 3: làm tròn xuống 1.000đ, phần dư vào hóa đơn đầu.
@@ -125,6 +128,11 @@ invs = (await must(tn, 'POST', `/sessions/${sessionId}/invoices/split`, { invoic
 check('Chia đều 3: 334.000 + 333.000 + 333.000 = 1.000.000đ',
   amounts(invs).join() === '334000,333000,333000' && invs.every((i) => i.splitMode === 'EQUAL'),
   amounts(invs).join(' + '));
+
+// BR-H06: chỉ đối chiếu phần doanh thu tăng thêm sau ba lần thu.
+const day = new Date().toLocaleDateString('sv-SE');
+const report = () => must(qc, 'GET', `/reports/revenue-by-tax?from=${day}&to=${day}&format=json`);
+const before = await report();
 
 // Khách 1 trả tiền mặt: thuế phân bổ theo tỷ lệ nhóm thuế của phiên (6:4).
 r = await must(tn, 'POST', `/invoices/${invs[0].id}/payments`, { method: 'CASH', tendered: 334_000, invoiceVersion: invs[0].version, requestKey: key() });
@@ -134,12 +142,16 @@ check('Hóa đơn 1 Đã thanh toán; thuế chia đồ ăn 200.400 / bia rượ
   r.invoice.status === 'PAID' && g(FOOD) + g(ALCOHOL) === 334_000 && Math.abs(g(FOOD) - 200_400) <= 1,
   tax.map((t) => `nhóm ${t.taxGroupId} ${t.rate}%: ${t.taxableAmount}, thuế ${t.taxAmount}`).join('; '));
 
-const list = (await must(tn, 'POST', `/sessions/${sessionId}/invoice`)).invoices;
+const openInvoices = async () => (await must(tn, 'POST', `/sessions/${sessionId}/invoice`)).invoices;
+const list = await openInvoices();
 r = await call(tn, 'POST', `/sessions/${sessionId}/invoices/merge`, { invoices: refs(list) });
+const remaining = await openInvoices();
 check('Đã thu hóa đơn chia: gộp lại bị từ chối, hai hóa đơn còn lại giữ nguyên',
-  r.status === 409 && amounts(list).join() === '333000,333000', `${r.status} ${r.data?.code ?? ''}`);
+  r.status === 409 && r.data?.code === 'INVOICE_HAS_PAYMENT' &&
+  amounts(remaining).join() === '333000,333000' &&
+  remaining.every((i) => i.splitMode === 'EQUAL' && list.some((old) => old.id === i.id && old.version === i.version)), `${r.status} ${r.data?.code ?? ''}`);
 
-for (const i of list) {
+for (const i of remaining) {
   const p = await must(tn, 'POST', `/invoices/${i.id}/payments`, { method: 'CASH', tendered: 333_000, invoiceVersion: i.version, requestKey: key() });
   if (p.invoice.status !== 'PAID') throw new Error(`hóa đơn ${i.code} chưa Đã thanh toán`);
 }
@@ -147,10 +159,14 @@ const after = await must(tn, 'GET', '/checkout/sessions');
 const still = (Array.isArray(after) ? after : after.sessions ?? []).some((s) => (s.id ?? s.sessionId) === sessionId);
 check('Thu đủ hai hóa đơn còn lại: phiên Đã thanh toán, rời danh sách chờ thu', !still);
 
-const day = new Date().toLocaleDateString('sv-SE');
-const rep = await must(qc, 'GET', `/reports/revenue-by-tax?from=${day}&to=${day}&format=json`);
-check('Báo cáo doanh thu theo nhóm thuế trong ngày có đủ 3 hóa đơn của phiên', (rep.total?.invoiceCount ?? 0) >= 3,
-  `tổng ${rep.total?.invoiceCount} hóa đơn, ${rep.total?.grossAmount}đ`);
+const rep = await report();
+const count = rep.total.invoiceCount - before.total.invoiceCount;
+const gross = rep.total.grossAmount - before.total.grossAmount;
+const groupGross = (data, id) => sum(data.rows.filter((row) => row.taxGroupId === id).map((row) => row.grossAmount));
+const added = (id) => groupGross(rep, id) - groupGross(before, id);
+check('Doanh thu tăng 3 hóa đơn, 600.000đ đồ ăn và 400.000đ bia rượu',
+  count === 3 && gross === 1_000_000 && added(FOOD) === 600_000 && added(ALCOHOL) === 400_000,
+  `tăng ${count} hóa đơn, ${gross}đ (đồ ăn ${added(FOOD)}đ, bia rượu ${added(ALCOHOL)}đ)`);
 
 const passed = results.filter((x) => x.ok).length;
 console.log(JSON.stringify({ sessionId, tableId, passed, total: results.length }));
