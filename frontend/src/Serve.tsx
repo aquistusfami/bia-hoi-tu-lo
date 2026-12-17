@@ -1,3 +1,4 @@
+import { ReadyLines, type ReadyLine } from './ReadyLines'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from './api'
 import { CancelPanel } from './Cancel'
@@ -21,14 +22,7 @@ interface ServeLine {
   version: number
 }
 
-/** Một dòng của GET /ready-lines (OrderLineService.findReadyLines), chỉ lấy trường dùng ở đây. */
-interface ReadyLine {
-  id: number
-  sessionId: number
-  tables: { id: number; code: string; areaId: number }[]
-}
-
-interface ReadySession { sessionId: number; tables: string[]; lines: number }
+interface ReadySession { sessionId: number; tables: string[]; lines: ReadyLine[] }
 
 /** Sự kiện menu.sold_out_impacted (dispatch.service.ts): một dòng đã gửi chưa làm của món vừa hết (BR-B10). */
 interface SoldOutLine {
@@ -52,18 +46,19 @@ function groupBySession(lines: ReadyLine[]): ReadySession[] {
   const map = new Map<number, ReadySession>()
   for (const l of lines) {
     const s = map.get(l.sessionId)
-    if (s) s.lines += 1
-    else map.set(l.sessionId, { sessionId: l.sessionId, tables: l.tables.map((t) => t.code), lines: 1 })
+    if (s) s.lines.push(l)
+    else map.set(l.sessionId, { sessionId: l.sessionId, tables: l.tables.map((t) => t.code), lines: [l] })
   }
   return [...map.values()]
 }
 
 /**
- * Khối phục vụ món của một phiên (ServePanel). Export để màn khác (ReadyLines của UC-B04, sơ đồ bàn) mở theo sessionId.
+ * Khối phục vụ món của một phiên (ServePanel). Mở theo sessionId.
  * Nghe phòng session:{id}: máy khác phục vụ (line.served) hoặc bếp/quầy báo xong (line.ready) thì tải lại.
  * Đổi phiên thì truyền key={sessionId} để làm mới trạng thái của khối.
  */
-export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId }: {
+export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId, showIssues }: {
+  showIssues?: boolean
   sessionId: number
   soldOutLineId?: number
   title?: string
@@ -174,7 +169,12 @@ export function ServePanel({ sessionId, title, onClose, onServed, soldOutLineId 
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
-      {!closed && !needShift && <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />}
+      {!closed && !needShift && (
+        <details className="disclosure incidents" open={showIssues || !!soldOutLineId}>
+          <summary>Đổi, hủy món hoặc miễn tiền</summary>
+          <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />
+        </details>
+      )}
     </section>
   )
 }
@@ -222,7 +222,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           <div className="row">
             <button type="button" onClick={() => {
               setSoldOutLineId(a.lineId)
-              setSelected({ sessionId: a.sessionId, tables: a.tableCodes, lines: 0 })
+              setSelected({ sessionId: a.sessionId, tables: a.tableCodes, lines: [] })
               dropSoldOut(a.lineId)
             }}>Xử lý</button>
             <button type="button" className="secondary" onClick={() => dropSoldOut(a.lineId)}>Đã biết</button>
@@ -240,6 +240,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           key={`${selected.sessionId}:${soldOutLineId ?? ''}`}
           sessionId={selected.sessionId}
           title={tableLabel(selected.tables)}
+          showIssues={!selected.lines.length}
           soldOutLineId={soldOutLineId}
           onClose={() => { setSelected(null); setSoldOutLineId(undefined); load() }}
           onServed={reload}
@@ -260,16 +261,17 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
       {sessions?.length === 0 && <p>Chưa có món sẵn sàng chờ mang ra.</p>}
       {sessions?.map((s) => (
         <button key={s.sessionId} type="button" className="secondary pick" onClick={() => setSelected(s)}>
-          {tableLabel(s.tables)}: {s.lines} món sẵn sàng
+          <strong>{tableLabel(s.tables)} · {s.lines.reduce((sum, l) => sum + l.qtyReadyToServe, 0)} phần sẵn sàng</strong>
+          <ReadyLines lines={s.lines} />
         </button>
       ))}
-      {others.length > 0 && <h3>Bàn khác đang phục vụ (hủy món)</h3>}
+      {others.length > 0 && <h3>Bàn khác · Đổi, hủy món hoặc miễn tiền</h3>}
       {others.map((s) => (
         <button
           key={s.id}
           type="button"
           className="secondary pick"
-          onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: 0 })}
+          onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: [] })}
         >
           {tableLabel(s.tables.map((t) => t.code))}
         </button>

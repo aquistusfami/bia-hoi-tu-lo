@@ -1,3 +1,5 @@
+import { allTables, matchesTable } from './table-filter'
+import { TableFilter } from './TableFilter'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent } from './realtime'
@@ -34,6 +36,8 @@ const reasons = {
 
 // onOpenSession: chạm bàn đang có khách để mở phiên đó (phục vụ: gọi món UC-B01, thu ngân/quản ca: thanh toán UC-E01).
 export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; onOpenSession?: (sessionId: number) => void }) {
+  const [filter, setFilter] = useState(allTables)
+  const [onlyFree, setOnlyFree] = useState(false)
   const [areas, setAreas] = useState<Area[]>([])
   const [sessions, setSessions] = useState<MySession[]>([])
   const [busyInfo, setBusyInfo] = useState<BusyInfo[]>([])
@@ -153,6 +157,10 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
 
   const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE' && !heldAt(t.code))
+  const visible = areas.map((area) => ({
+    ...area,
+    tables: area.tables.filter((t) => matchesTable(filter, area.name, t.code) && (!onlyFree || free.includes(t))),
+  })).filter((area) => area.tables.length)
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   // Mỗi phiên chỉ hiện một bàn đại diện khi chọn phiên để gộp.
   const mergeChoices = (() => {
@@ -170,14 +178,24 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   return (
     <section>
-      <h2>Sơ đồ bàn</h2>
+      <div className="floor-title">
+        <h2>Sơ đồ bàn</h2>
+        <label className="inline"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} />Chỉ bàn trống</label>
+      </div>
+      <TableFilter value={filter} onChange={setFilter} areas={areas.map((a) => a.name)} />
       <div className="legend" aria-hidden="true">
         {(['AVAILABLE', 'OCCUPIED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE'] as const).map((st) => (
           <span key={st}><i className={`swatch ${st}`} />{statusText[st]}</span>
         ))}
       </div>
       {areas.length > 0 && free.length === 0 && <p role="status">Không còn bàn phù hợp. Vui lòng báo khách chờ hoặc từ chối nhận khách.</p>}
-      {areas.map((area) => (
+      {!!areas.length && !visible.length && (
+        <div className="row">
+          <span role="status">Không có bàn khớp bộ lọc.</span>
+          <button className="secondary" onClick={() => { setFilter(allTables); setOnlyFree(false) }}>Xóa bộ lọc</button>
+        </div>
+      )}
+      {visible.map((area) => (
         <div key={area.id} className="area">
           <h3>{area.name}</h3>
           <div className="table-grid">

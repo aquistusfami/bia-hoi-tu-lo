@@ -1,4 +1,6 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { allTables, matchesTable } from './table-filter'
+import { TableFilter } from './TableFilter'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 
 // UC-A01–A03 đặt bàn, UC-A04 nhận khách đã đặt. API: backend/src/reservation, backend/src/session/session-lifecycle.controller.ts.
@@ -68,6 +70,8 @@ export function Reservations() {
   const [items, setItems] = useState<Reservation[]>([])
   const [form, setForm] = useState<FormState | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
+  const [filter, setFilter] = useState(allTables)
+  const availabilityRequest = useRef(0)
   const [available, setAvailable] = useState<AvailableTable[]>([])
   const [cancel, setCancel] = useState<{ id: number; reason: CancelReason; note: string } | null>(null)
   const [notice, setNotice] = useState('')
@@ -88,16 +92,21 @@ export function Reservations() {
   }, [load])
 
   async function loadAvailable(arrival: string, excludeId: number | null) {
+    const request = ++availabilityRequest.current
+    setAvailable([])
+    if (!arrival) return
     try {
       const exclude = excludeId ? `&excludeId=${excludeId}` : ''
-      setAvailable(await api<AvailableTable[]>(`/reservations/available?arrivalTime=${encodeURIComponent(new Date(arrival).toISOString())}${exclude}`))
+      const rows = await api<AvailableTable[]>(`/reservations/available?arrivalTime=${encodeURIComponent(new Date(arrival).toISOString())}${exclude}`)
+      if (request === availabilityRequest.current) setAvailable(rows)
     } catch (e) {
-      setAvailable([])
+      if (request !== availabilityRequest.current) return
       setError((e as Error).message)
     }
   }
 
   async function openForm(current?: Reservation) {
+    setFilter(allTables)
     setNotice('')
     setError('')
     if (!current) {
@@ -131,7 +140,7 @@ export function Reservations() {
         guestCount: Number(form.guestCount),
         arrivalTime: new Date(form.arrival).toISOString(),
         note: form.note,
-        tableIds: form.tableIds,
+        tableIds: selected.map((t) => t.id),
       }
       await api(editing ? `/reservations/${editing}` : '/reservations', {
         method: editing ? 'PATCH' : 'POST',
@@ -174,6 +183,7 @@ export function Reservations() {
       options.push({ ...table, areaName: 'Bàn đang giữ' })
     }
   }
+  const visible = options.filter((t) => matchesTable(filter, t.areaName, t.code))
   const selected = form ? options.filter((t) => form.tableIds.includes(t.id)) : []
   const capacity = selected.reduce((sum, t) => sum + t.capacity, 0)
   const short = form ? Math.max(0, Number(form.guestCount || 0) - capacity) : 0
@@ -196,60 +206,62 @@ export function Reservations() {
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <table>
-        <thead>
-          <tr>
-            <th>Giờ</th>
-            <th>Khách</th>
-            <th>Bàn</th>
-            <th>Trạng thái</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((r) => (
-            <tr key={r.id}>
-              <td>{timeText(r.arrivalTime)}</td>
-              <td>
-                {r.customerName} · {r.phone || '—'} · {r.guestCount} khách
-                {r.note && <div className="muted">{r.note}</div>}
-              </td>
-              <td>{r.tables.map((t) => t.code).join(', ')}</td>
-              <td>
-                {statusText[r.status]}
-                {r.overdue && r.status === 'BOOKED' && <div className="error">Quá giờ hẹn</div>}
-              </td>
-              <td>
-                {r.status === 'BOOKED' && (
-                  <div className="row">
-                    <button className="secondary" disabled={busy} onClick={() => void openForm(r)}>Sửa</button>
-                    <button className="ok" disabled={busy} onClick={() => void checkIn(r)}>Nhận khách</button>
-                    {r.overdue && r.canExtend && (
-                      <button className="secondary" disabled={busy} onClick={() => void act(`/reservations/${r.id}/extend`, 'Đã gia hạn giữ bàn.')}>
-                        Gia hạn
-                      </button>
-                    )}
-                    {r.overdue && (
-                      <button className="secondary" disabled={busy} onClick={() => void act(`/reservations/${r.id}/no-show`, 'Đã ghi nhận khách không đến.')}>
-                        Không đến
-                      </button>
-                    )}
-                    <button className="secondary" disabled={busy} onClick={() => setCancel({ id: r.id, reason: 'CUSTOMER_CHANGED_MIND', note: '' })}>
-                      Hủy
-                    </button>
-                  </div>
-                )}
-              </td>
+      <div className="reservation-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Giờ</th>
+              <th>Khách</th>
+              <th>Bàn</th>
+              <th>Trạng thái</th>
+              <th />
             </tr>
-          ))}
-          {items.length === 0 && (
-            <tr><td colSpan={5} className="muted">Không có lượt đặt trong ngày.</td></tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((r) => (
+              <tr key={r.id}>
+                <td>{timeText(r.arrivalTime)}</td>
+                <td>
+                  {r.customerName} · {r.phone || '—'} · {r.guestCount} khách
+                  {r.note && <div className="muted">{r.note}</div>}
+                </td>
+                <td>{r.tables.map((t) => t.code).join(', ')}</td>
+                <td>
+                  {statusText[r.status]}
+                  {r.overdue && r.status === 'BOOKED' && <div className="error">Quá giờ hẹn</div>}
+                </td>
+                <td>
+                  {r.status === 'BOOKED' && (
+                    <div className="row">
+                      <button className="secondary" disabled={busy} onClick={() => void openForm(r)}>Sửa</button>
+                      <button className="ok" disabled={busy} onClick={() => void checkIn(r)}>Nhận khách</button>
+                      {r.overdue && r.canExtend && (
+                        <button className="secondary" disabled={busy} onClick={() => void act(`/reservations/${r.id}/extend`, 'Đã gia hạn giữ bàn.')}>
+                          Gia hạn
+                        </button>
+                      )}
+                      {r.overdue && (
+                        <button className="secondary" disabled={busy} onClick={() => void act(`/reservations/${r.id}/no-show`, 'Đã ghi nhận khách không đến.')}>
+                          Không đến
+                        </button>
+                      )}
+                      <button className="secondary" disabled={busy} onClick={() => setCancel({ id: r.id, reason: 'CUSTOMER_CHANGED_MIND', note: '' })}>
+                        Hủy
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {items.length === 0 && (
+              <tr><td colSpan={5} className="muted">Không có lượt đặt trong ngày.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {form && (
-        <form className="card" onSubmit={save}>
+        <form className="card reservation-form" onSubmit={save}>
           <h3>{editing ? 'Sửa lượt đặt' : 'Lượt đặt mới'}</h3>
           <label>
             Tên khách
@@ -272,7 +284,8 @@ export function Reservations() {
               onChange={(e) => {
                 const arrival = e.target.value
                 setForm({ ...form, arrival })
-                if (arrival) void loadAvailable(arrival, editing)
+                setFilter(allTables)
+                void loadAvailable(arrival, editing)
               }}
             />
           </label>
@@ -282,26 +295,31 @@ export function Reservations() {
           </label>
           <fieldset>
             <legend>Bàn giữ ({capacity} chỗ{short > 0 ? `, thiếu ${short} chỗ` : ''})</legend>
-            {options.map((t) => (
-              <label key={t.id} className="inline">
-                <input
-                  type="checkbox"
-                  checked={form.tableIds.includes(t.id)}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      tableIds: e.target.checked ? [...form.tableIds, t.id] : form.tableIds.filter((id) => id !== t.id),
-                    })
-                  }
-                />
-                {' '}{t.code} · {t.capacity} chỗ · {t.areaName}
-              </label>
-            ))}
+            <TableFilter value={filter} onChange={setFilter} areas={[...new Set(options.map((t) => t.areaName))]} />
+            {!!selected.length && <p className="chosen-tables">Đã chọn {selected.map((t) => t.code).join(', ')}</p>}
+            <div className="reservation-options">
+              {visible.map((t) => (
+                <label key={t.id} className="inline">
+                  <input
+                    type="checkbox"
+                    checked={form.tableIds.includes(t.id)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        tableIds: e.target.checked ? [...form.tableIds, t.id] : form.tableIds.filter((id) => id !== t.id),
+                      })
+                    }
+                  />
+                  {' '}{t.code} · {t.capacity} chỗ · {t.areaName}
+                </label>
+              ))}
+            </div>
+            {!!options.length && !visible.length && <p role="status">Không có bàn khớp bộ lọc.</p>}
             {options.length === 0 && <p className="muted">Không còn bàn trống cho khung giờ này.</p>}
           </fieldset>
           {short > 0 && <p className="error" role="alert">Thiếu {short} chỗ, chọn thêm bàn.</p>}
           <div className="row">
-            <button disabled={busy || short > 0 || form.tableIds.length === 0}>Lưu lượt đặt</button>
+            <button disabled={busy || short > 0 || selected.length === 0}>Lưu lượt đặt</button>
             <button type="button" className="secondary" onClick={() => { setForm(null); setEditing(null) }}>Bỏ qua</button>
           </div>
         </form>

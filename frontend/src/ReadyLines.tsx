@@ -1,25 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api } from './api'
-import { useRealtimeEvent } from './realtime'
+// UC-B04: hiển thị cùng dữ liệu với nút chọn bàn, không tải danh sách thứ hai.
+export interface ReadyLine {
+  id: number
+  sessionId: number
+  tables: { code: string }[]
+  menuItemName: string
+  saleUnitName: string
+  qtyReadyToServe: number
+}
 
-export function ReadyLines() {
-  const [lines, setLines] = useState<Array<{ id: number; sessionId: number; tables: { code: string }[]; menuItemName: string; saleUnitName: string; qtyReadyToServe: number }>>([])
-  const [error, setError] = useState('')
-  const load = useCallback(() => api<typeof lines>('/ready-lines').then(setLines).catch((err) => setError((err as Error).message)), [])
-  useEffect(() => { load() }, [load])
-  useRealtimeEvent('line.ready', load)
-  useRealtimeEvent('reconnected', load)
-
+export function ReadyLines({ lines }: { lines: ReadyLine[] }) {
   return (
-    <section>
-      <h2>Món sẵn sàng</h2>
-      {lines.length === 0 && <p className="muted">Chưa có món chờ mang ra.</p>}
+    <span className="ready-items">
       {lines.map((line) => (
-        <div className="ready-line" key={line.id}>
-          Bàn {line.tables.map((t) => t.code).join(', ')} - {line.qtyReadyToServe} × {line.menuItemName} ({line.saleUnitName})
-        </div>
+        <span key={line.id}>{line.qtyReadyToServe} × {line.menuItemName} ({line.saleUnitName})</span>
       ))}
-      {error && <p className="error" role="alert">{error}</p>}
-    </section>
+    </span>
   )
 }

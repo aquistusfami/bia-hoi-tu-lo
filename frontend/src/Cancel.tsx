@@ -364,11 +364,10 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
     }
   }
 
+  if (!rows?.length && !error) return null
   return (
-    <section aria-label="Yêu cầu hủy món">
-      <h2>Yêu cầu hủy món</h2>
-      {rows === null && !error && <p>Đang tải…</p>}
-      {rows?.length === 0 && <p>Không có yêu cầu hủy.</p>}
+    <section className="station-cancel" aria-label="Yêu cầu hủy món">
+      <h2 aria-live="polite">Yêu cầu hủy món ({rows?.length ?? 0})</h2>
       {rows?.map((r) => (
         <div key={r.id} className="return-line">
           <div>

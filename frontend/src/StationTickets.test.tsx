@@ -101,3 +101,32 @@ describe('StationTickets realtime reload', () => {
     }
   })
 })
+
+it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async () => {
+  let remaining = 4
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') {
+      remaining -= JSON.parse(String(init.body)).qty
+      return {}
+    }
+    if (path.endsWith('/tickets') && remaining) return [{
+      lineId: 4, orderId: 8, status: 'IN_PROGRESS', tableCodes: ['A02'], menuItemName: 'Bia hơi',
+      remainingToPrepare: remaining, effectiveQty: 4, qtyPrepared: 4 - remaining, waitingMinutes: 2,
+    }]
+    return []
+  })
+  await act(async () => root.render(<StationTickets station="BAR" />))
+  const input = host.querySelector<HTMLInputElement>('.acts input')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '3')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const finish = () => host.querySelector<HTMLButtonElement>('.acts .ok')!.click()
+  expect(host.textContent).toContain('Xong 3/4')
+  await act(async () => finish())
+  expect(remaining).toBe(1)
+  expect(host.textContent).toContain('đã xong 3/4')
+  await act(async () => finish())
+  expect(remaining).toBe(0)
+  expect(host.querySelector('.ticket-line')).toBeNull()
+})

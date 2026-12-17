@@ -105,7 +105,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace > section { min-width: 0; }
   .workspace > section:has(table) { overflow-x: auto; }
-  .workspace :is(.cart, .opener) { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .workspace .opener { bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 .appnav button:hover { background: var(--well); color: var(--text); }
 .appnav button[aria-current='page'], .appnav .more-trigger[data-active='true'] { color: var(--accent-strong); background: var(--accent-soft); }
@@ -125,6 +125,13 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 @media (min-width: 1280px) { .workspace { padding: 24px 32px; } }
 
 /* ---------- Sơ đồ bàn (Floor.tsx) ---------- */
+.table-filter { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; max-width: 560px; }
+.table-filter > * { min-width: 0; width: 100%; padding-inline: 8px; }
+.reservation-scroll { overflow-x: auto; }
+.reservation-form { min-width: 0; width: min(100%, 600px); }
+.reservation-form fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--r); }
+.reservation-options { display: grid; max-height: 30dvh; overflow-y: auto; }
+.chosen-tables { margin-top: 8px; color: var(--accent-strong); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.875rem; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; }
@@ -163,7 +170,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 @media (min-width: 1100px) { .table-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .table-tile { min-height: 112px; padding: 12px 14px; } }
 
 /* ---------- Phiếu bếp, quầy bia (StationTickets.tsx) ---------- */
-.tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.tickets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
 .ticket { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 14px 14px; display: grid; gap: 10px; overflow: hidden; }
 .ticket header { display: flex; align-items: baseline; gap: 10px; margin: 0 -14px; padding: 10px 14px; background: #f1f5f9; border-bottom: 1px solid var(--line); }
 .ticket header .code { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
@@ -177,12 +184,29 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .ticket-line .qty { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 .ticket-line .what { line-height: 1.35; padding-top: 3px; }
 .ticket-line .doing { color: var(--accent-strong); font-weight: 600; }
-.ticket-line .acts { grid-column: 2; display: flex; gap: 8px; }
-.ticket-line .acts button { flex: 1; min-height: 48px; }
+.ticket-line .acts { grid-column: 1 / -1; display: flex; align-items: end; gap: 16px; }
+.ticket-line .acts button { min-height: 52px; padding: 8px 10px; }
+.ticket-line .acts form { flex: 1; display: flex; gap: 8px; align-items: end; justify-content: end; }
+.ticket-line .acts input { width: 4em; min-height: 52px; font-size: 1rem; padding: 6px; }
+.ticket-line .acts .ok { flex: 1; max-width: 13em; }
+.ticket-line .acts .secondary { color: var(--accent-strong); border-color: currentColor; }
+.station-title, .floor-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.station-title strong, .stock-item strong { color: var(--error); }
+.station-cancel { background: var(--warn-soft); color: var(--text); border: 1px solid #fcd34d; padding: 14px; border-radius: var(--r); }
+.station-cancel h2 { color: var(--warn); }
+.disclosure { min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 0 14px; }
+.disclosure summary { cursor: pointer; min-height: 48px; padding: 12px 0; font-weight: 600; }
+.disclosure[open] { padding-bottom: 14px; }
+.stock-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 6px 20px; max-height: 34dvh; overflow-y: auto; margin-top: 10px; }
+.stock-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.stock-item button { flex: none; }
+.incidents { margin-top: 16px; }
+.incidents summary { color: var(--warn); }
+.incidents h3:first-child { display: none; }
 .ticket .note { color: var(--error); font-weight: 600; }
 
 /* ---------- Gọi món, mang món, trả đồ ---------- */
-.ready-line { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); font-weight: 500; }
+.ready-items { display: grid; gap: 4px; margin-top: 6px; color: var(--muted); font-weight: 400; }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .chip { flex: none; min-width: 64px; background: var(--surface); color: var(--text); border-color: var(--line-strong); font-weight: 700; }
 .chip:hover { background: var(--well); }
@@ -202,13 +226,23 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .menu-tile .unit { font-size: 0.875rem; color: var(--muted); }
 .menu-tile .price { font-weight: 600; margin-top: auto; }
 .menu-tile .in-cart { position: absolute; top: 8px; right: 8px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: var(--accent); color: #fff; font-size: 0.875rem; font-weight: 700; display: grid; place-items: center; }
-.cart { position: sticky; bottom: 72px; z-index: 2; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(17, 24, 39, 0.18); }
-.cart-head { display: flex; justify-content: space-between; gap: 8px; }
+.app:has(.order) { height: 100dvh; }
+.workspace:has(> .order) { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.order { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.menu-browser { flex: 1; min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; }
+.cart { flex: none; max-height: 44dvh; overflow-y: auto; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(17, 24, 39, 0.18); }
+.cart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cart-head button, .cart-lines button { flex: none; padding: 6px 10px; }
+.cart .row[hidden] { display: none; }
 .cart-head span { color: var(--muted); }
-.cart-lines { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 30dvh; overflow-y: auto; }
+.cart-lines { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: clamp(64px, 22dvh, 240px); overflow-y: auto; }
 .cart-lines li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cart .row { justify-content: space-between; }
-@media (min-width: 700px) { .cart { bottom: 16px; } }
+@media (min-width: 960px) {
+  .order:has(.cart) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 32%); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+  .order .cart { align-self: start; max-height: 100%; }
+  .order .cart-lines { max-height: 50dvh; }
+}
 .serve-line { display: grid; grid-template-columns: 1fr 5.5em auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .serve-line input { width: 100%; }
 button.pick { text-align: left; }
@@ -253,3 +287,22 @@ button.pick { text-align: left; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+@media (width < 700px) {
+  .reservation-form { padding: 14px; }
+  .reservation-form :is(input, select, textarea, label) { min-width: 0; }
+  .reservation-form .table-filter { grid-template-columns: 1fr; }
+  .serve-line { grid-template-columns: 1fr auto; }
+  .serve-line > div { grid-column: 1 / -1; }
+  .serve-line input { max-width: 7rem; }
+  .serve-line button { min-width: 9rem; }
+  .order .menu-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+  .cart-head { font-size: 0.94rem; }
+  .cart-head > span { text-align: center; }
+  .order .chips { min-width: 0; }
+  .order .chip { padding-inline: 10px; }
+  .ticket-line .acts { flex-wrap: wrap; }
+  .ticket-line .acts form { flex-wrap: wrap; }
+  .table-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .table-tile { padding: 10px 8px; }
+}

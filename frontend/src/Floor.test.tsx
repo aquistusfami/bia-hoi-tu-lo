@@ -109,7 +109,7 @@ describe('FloorPlan UC-D02', () => {
     await flush()
     clickTable('A1')
     clickButton('Ghép bàn')
-    const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const checkbox = host.querySelector<HTMLInputElement>('.transfer input[type="checkbox"]')!
     act(() => { checkbox.click() })
     clickButton('Ghép bàn')
     await flush()
@@ -133,7 +133,7 @@ describe('FloorPlan UC-D02', () => {
     clickTable('A1')
     clickButton('Gộp với phiên khác')
 
-    const select = host.querySelector<HTMLSelectElement>('select')!
+    const select = host.querySelector<HTMLSelectElement>('.transfer select')!
     act(() => {
       select.value = '2'
       select.dispatchEvent(new Event('change', { bubbles: true }))
@@ -142,7 +142,7 @@ describe('FloorPlan UC-D02', () => {
     expect(host.textContent).toContain('2 order')
     expect(host.textContent).toContain('150.000đ')
 
-    const confirm = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const confirm = host.querySelector<HTMLInputElement>('.transfer input[type="checkbox"]')!
     expect(button('Gộp phiên').disabled).toBe(true)
     act(() => { confirm.click() })
     expect(button('Gộp phiên').disabled).toBe(false)
@@ -162,15 +162,33 @@ describe('FloorPlan UC-D02', () => {
     await flush()
     clickTable('A1')
     clickButton('Gộp với phiên khác')
-    const select = host.querySelector<HTMLSelectElement>('select')!
+    const select = host.querySelector<HTMLSelectElement>('.transfer select')!
     act(() => {
       select.value = '2'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await flush()
-    act(() => { host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click() })
+    act(() => { host.querySelector<HTMLInputElement>('.transfer input[type="checkbox"]')!.click() })
 
     expect(host.textContent).toContain('Mất kết nối')
     expect(button('Gộp phiên').disabled).toBe(true)
   })
+})
+
+it('lọc mã bàn không phân biệt hoa thường, giữ lựa chọn khi đổi bộ lọc', async () => {
+  mockFloor(() => undefined)
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  clickTable('A3')
+  const query = host.querySelector<HTMLInputElement>('[aria-label="Tìm mã bàn"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(query, 'a1')
+    query.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(host.querySelectorAll('.table-tile')).toHaveLength(1)
+  expect(host.querySelector('.table-tile')?.textContent).toContain('A1')
+  expect(host.querySelector('.opener')?.textContent).toContain('A3')
+  act(() => host.querySelector<HTMLInputElement>('.floor-title input')!.click())
+  expect(host.querySelectorAll('.table-tile')).toHaveLength(0)
+  clickButton('Xóa bộ lọc')
+  expect(button('A3').getAttribute('aria-pressed')).toBe('true')
 })

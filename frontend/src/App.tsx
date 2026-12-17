@@ -11,7 +11,6 @@ import { ReturnConfirmPanel } from './Returns'
 import { ServeScreen } from './Serve'
 import { TableAdmin } from './TableAdmin'
 import { MenuAdmin } from './MenuAdmin'
-import { ReadyLines } from './ReadyLines'
 import { StationTickets } from './StationTickets'
 import { WaiterOrder } from './WaiterOrder'
 import { QrTracking } from './QrTracking'
@@ -246,16 +245,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
         {current === 'reservations' && <Reservations />}
         {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
-        {current === 'serve' && (
-          <>
-            <ServeScreen areaIds={areaIds} />
-            {user.role === 'PHUC_VU' && <ReadyLines />}
-          </>
-        )}
+        {current === 'serve' && <ServeScreen areaIds={areaIds} />}
         {current === 'station' && (
           <>
-            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
             <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
+            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
           </>
         )}
         {current === 'returns' && <ReturnConfirmPanel />}

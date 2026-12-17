@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { ServeScreen } from './Serve'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ClosureStatus } from './Handover'
 import { PaymentPage } from './PaymentPage'
@@ -71,4 +72,21 @@ it.each([
   await act(async () => { events.get('shift.changed')!() })
   expect(host.textContent).toContain(message)
   expect(host.textContent).not.toContain('Chờ quản ca')
+})
+
+it('UC-B04: gom phần chờ mang theo bàn và bỏ món đã mang khi cập nhật', async () => {
+  const tables = [{ code: 'A02' }]
+  const beer = { id: 3, sessionId: 7, tables, menuItemName: 'Bia hơi', saleUnitName: 'cốc', qtyReadyToServe: 2 }
+  const water = { ...beer, id: 4, menuItemName: 'Nước suối', saleUnitName: 'chai', qtyReadyToServe: 1 }
+  let lines = [beer, water]
+  api.mockImplementation(async (path: string) => path === '/ready-lines' ? lines : [{ id: 7, tables }])
+  await act(async () => root.render(<ServeScreen areaIds={[1]} />))
+  expect(host.querySelectorAll('button.pick')).toHaveLength(1)
+  expect(host.textContent).toContain('Bàn A02 · 3 phần sẵn sàng')
+  expect(host.textContent).toContain('2 × Bia hơi')
+  lines = [water]
+  await act(async () => { events.get('line.ready')!() })
+  expect(host.textContent).toContain('Bàn A02 · 1 phần sẵn sàng')
+  expect(host.textContent).toContain('1 × Nước suối')
+  expect(host.textContent).not.toContain('Bia hơi')
 })

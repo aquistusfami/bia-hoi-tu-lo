@@ -289,3 +289,18 @@ describe('WaiterOrder tìm món', () => {
     expect(tiles()).toEqual(['Lạc rang'])
   })
 })
+
+it('BR-B04: thu gọn giỏ giữ nháp, muốn gửi phải mở lại và xác nhận', async () => {
+  apiMock.mockImplementation(async (path: string) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    return { orders: [makeDraftOrder(101)] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  clickButton('Thu gọn')
+  expect(host.querySelector('.cart-lines')).toBeNull()
+  expect(host.textContent).not.toContain('Gửi bếp/quầy')
+  clickButton('Xem giỏ')
+  expect(host.querySelector('.cart-lines')?.textContent).toContain('Lạc rang')
+  expect(host.querySelector<HTMLInputElement>('.cart input')?.checked).toBe(false)
+})
