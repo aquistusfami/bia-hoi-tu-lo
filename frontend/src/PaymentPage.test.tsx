@@ -159,3 +159,32 @@ it('BR-E09: mở lại bàn cộng hóa đơn đã trả đủ vào tổng bàn 
   expect(host.querySelector('.checkout-summary')?.textContent).toContain('Tổng cả bàn235.000đĐã thu135.000đCòn lại100.000đ')
   expect(host.textContent).toContain('Khách đưa đủ 100.000đ')
 })
+
+it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi có mạng và theo định kỳ', async () => {
+  vi.useFakeTimers()
+  try {
+    responses['/sessions/1/prebill'] = { ...bill, at: new Date().toISOString(), lineVersion: 1 }
+    await requestPayment()
+    expect(host.textContent).toContain('Tạm tính lúc')
+
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(api).toHaveBeenCalledWith('/checkout/sessions', expect.anything())
+    expect(host.textContent).toContain('Tạm tính lúc')
+    expect(host.textContent).not.toContain('không còn dùng được')
+
+    const session = { id: 1, tables: ['A01'], status: 'AWAITING_PAYMENT', lineVersion: 1 }
+    responses['/checkout/sessions'] = [session]
+    api.mockClear()
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('Tạm tính lúc')
+
+    responses['/checkout/sessions'] = [{ ...session, lineVersion: 2 }]
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(host.textContent).toContain('Phiếu tạm tính trước đó không còn dùng được')
+    expect(host.textContent).not.toContain('Tạm tính lúc')
+  } finally {
+    vi.useRealTimers()
+  }
+})

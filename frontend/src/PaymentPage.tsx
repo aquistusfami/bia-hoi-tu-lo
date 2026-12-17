@@ -178,13 +178,16 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     if (!bill || invoices || busy) return
     const controller = new AbortController()
     const verify = async () => {
+      let rows: Session[]
       try {
-        const rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
-        const latest = rows.find((s) => s.id === session.id)
-        if (!controller.signal.aborted && (latest?.status !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion)) onStale()
+        rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
       } catch {
-        if (!controller.signal.aborted) onStale()
+        // BR-E05: chưa xác minh được thì giữ phiếu, thử lại khi có mạng hoặc ở lần kiểm tra kế tiếp.
+        return
       }
+      if (controller.signal.aborted) return
+      const latest = rows.find((s) => s.id === session.id)
+      if (latest?.status !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion) onStale()
     }
     const timer = window.setInterval(verify, 10000)
     window.addEventListener('online', verify)
