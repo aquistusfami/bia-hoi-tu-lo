@@ -24,28 +24,44 @@ package "payment (NestJS)" as payment {
     + record(user, invoiceId, body : RecordPaymentInput) : PaymentResult
     + confirm(user, paymentId, receivedAmount : number) : PaymentResult
     + fail(user, paymentId) : PaymentResult
+    + split(user, sessionId, body : SplitInput) : SessionInvoices
+    + merge(user, sessionId, invoices) : SessionInvoices
+    + discount(user, invoiceId, body : DiscountInput) : InvoiceView
+    + removeDiscount(user, invoiceId, body) : InvoiceView
   }
   class PaymentPolicy {
     + before(user) : boolean | undefined
     + collect(user) : boolean
     + prebill(user) : boolean
     + manageTax(user) : boolean
+    + discount(user) : boolean
   }
   class InvoiceService <<control>> {
     + openForSession(user, sessionId : number) : Promise<InvoiceView>
     + refresh(invoice : Invoice, snap : BillingSnapshot, tx : DbTx) : Promise<Invoice>
     + billedLines(invoice : Invoice, snap : BillingSnapshot) : Promise<BilledLine[]>
+    + split(user, sessionId, input : SplitInput) : Promise<SessionInvoices>
+    + mergeSplit(user, sessionId, invoices) : Promise<SessionInvoices>
+    + freezeLines(invoice : Invoice, snap, priced, tx : DbTx) : Promise<void>
+  }
+  class DiscountService <<control>> {
+    + apply(user, invoiceId : number, input : DiscountInput) : Promise<InvoiceView>
+    + remove(user, invoiceId : number, input) : Promise<InvoiceView>
+    + limit() : Promise<DiscountLimit>
+    - editable(invoice : Invoice, tx : DbTx) : Promise<void>
+    - amountOf(gross : number, paid : number, input : DiscountInput) : number
   }
   class PaymentService <<control>> {
     + record(user, invoiceId : number, input : RecordPaymentInput) : Promise<PaymentResult>
     + confirmTransfer(user, paymentId : number, received : number) : Promise<PaymentResult>
     + markFailed(user, paymentId : number) : Promise<PaymentResult>
     + flagOverdueTransfers() : Promise<void>
-    - finalizeIfPaid(invoice : Invoice, allocatedTotal : number, tx : DbTx) : Promise<void>
+    + finalize(invoice : Invoice, amountDue : number, allocatedTotal : number, now : Date, snap, priced, tx : DbTx) : Promise<InvoiceStatus>
     .. export cho module shift ..
     + getUnpaidInvoicesForSessions(sessionIds : number[], tx? : DbTx)
     + getPendingExcess(shiftId : number, tx? : DbTx)
     + getCollectedOnBehalf(shiftId : number, staffId : number, tx? : DbTx)
+    + getShiftLedger(shift : LedgerShift, tx? : DbTx)
   }
   class TaxRateService <<control>> {
     + list() : Promise<TaxRate[]>
@@ -58,6 +74,7 @@ package "payment (NestJS)" as payment {
     + taxByGroup(billed : BilledLine[], discount : number, rates : TaxRate[]) : TaxLine[]
     + allocate(received : number, remaining : number) : Allocation
     + statusFor(allocatedTotal : number, amountDue : number) : InvoiceStatus
+    + taxByAssigned(billed : BilledLine[], assigned : number, rates : TaxRate[]) : TaxLine[]
   }
   class InvoiceRepository {
     + findById(id : number, tx? : DbTx) : Promise<Invoice | null>
@@ -67,14 +84,17 @@ package "payment (NestJS)" as payment {
     + bumpVersion(id : number, tx : DbTx) : Promise<void>
     + setStatus(id : number, status : InvoiceStatus, issuedAt : Date | null, tx : DbTx) : Promise<void>
     + allPaidForSession(sessionId : number, tx : DbTx) : Promise<boolean>
+    + setDiscount(id : number, data, tx : DbTx) : Promise<Invoice>
+    + freezeLines(invoiceId : number, lines, tx : DbTx) : Promise<void>
   }
   class PaymentRepository {
     + findByRequestKey(key : string) : Promise<Payment | null>
     + findByIdForUpdate(id : number, tx : DbTx) : Promise<Payment>
     + sumAllocated(invoiceId : number, tx : DbTx) : Promise<number>
     + create(data, tx : DbTx) : Promise<Payment>
-    + markSucceeded(id : number, amount : number, alloc : Allocation, tx : DbTx) : Promise<Payment>
-    + markFailed(id : number, tx : DbTx) : Promise<Payment>
+    + markSucceeded(id : number, amount : number, alloc : Allocation, paidAt : Date, settledShiftId : number | null, tx : DbTx) : Promise<Payment>
+    + markFailed(id : number, resolvedAt : Date, tx : DbTx) : Promise<Payment>
+    + findForShiftLedger(shiftId : number, tx? : DbTx) : Promise<Payment[]>
     + findPendingBefore(time : Date) : Promise<Payment[]>
   }
   class TaxRateRepository {
@@ -87,7 +107,10 @@ package "payment (NestJS)" as payment {
     sessionId : number
     status : InvoiceStatus
     splitMode : SplitMode
+    assignedAmount : number | null
     discountAmount : number
+    discountReason : string | null
+    discountApprovedById : number | null
     issuedAt : Date | null
     version : number
     basedOnLineVersion : number
@@ -96,6 +119,9 @@ package "payment (NestJS)" as payment {
     invoiceId : number
     orderLineId : number
     quantity : number
+    amount : number | null
+    taxGroupId : number | null
+    name : string | null
   }
   class Payment <<entity>> {
     id : number
@@ -112,6 +138,8 @@ package "payment (NestJS)" as payment {
     reference : string | null
     requestKey : string
     paidAt : Date
+    settledShiftId : number | null
+    resolvedAt : Date | null
   }
   class TaxRate <<entity>> {
     taxGroupId : number
@@ -163,6 +191,7 @@ package "module khác (gọi qua service export)" as other {
   }
   abstract class CurrentShift <<common>> {
     + {abstract} require(staffId : number, tx? : DbTx) : Promise<OpenShift>
+    + {abstract} isOpen(shiftId : number, tx? : DbTx) : Promise<boolean>
   }
   class AuditService <<audit>> {
     + record(entry : AuditEntry, tx? : DbTx) : Promise<void>
@@ -181,6 +210,13 @@ package "module khác (gọi qua service export)" as other {
 PaymentPage --> PaymentController : HTTPS /api
 PaymentController --> InvoiceService
 PaymentController --> PaymentService
+PaymentController --> DiscountService
+DiscountService --> InvoiceService
+DiscountService --> PaymentService : finalize (A6)
+DiscountService --> InvoiceRepository
+DiscountService --> PaymentRepository
+DiscountService --> CurrentShift
+DiscountService --> AuditService
 PaymentController ..> PaymentPolicy : @Can
 PaymentService --> InvoiceService
 InvoiceService --> BillingCalculator
