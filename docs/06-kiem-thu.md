@@ -17,6 +17,10 @@ Kịch bản và kết quả mong đợi: [`01-tong-quan-nghiep-vu.md`](01-tong-
 - **KB23 (#102)** — Trên `main` tại `29abb49`, `backend/test/kich-ban/kb23.mjs` đạt 19/19 bước. Bổ sung kiểm tra API VietQR thì đạt 20/20. Với hóa đơn 130.000đ đã thu 50.000đ, mã DEMO theo P20 ghi đúng 80.000đ và mã hóa đơn. Khi chuyển khoản còn chờ, hệ thống chặn đóng thất thu. Sau khi giao dịch thất bại, quản ca duyệt thất thu 80.000đ, giữ nguyên tiền mặt đã thu và bàn trở về Trống sau khi dọn. Chưa quét bằng ứng dụng ngân hàng.
 - **KB1–5, 14–16 (#33, #36)** — Sau khi #139 và #140 vào `main` tại `a5dd229`, cả tám kịch bản đạt trên PostgreSQL 17.12 vừa seed. Để chạy lại, dùng CSDL riêng vì bài kiểm thử thay đổi dữ liệu. Từ `backend`, đặt `SEED_PASSWORD` theo lần seed và `TV2_ISOLATED=1`, rồi chạy `npm run test:e2e -- tv2`.
 
+### TV4 chạy lại ngày 17/12/2026
+
+- **KB20 (#34, #141)** — Trên `main` tại `4c7ae18`, `backend/test/kich-ban/kb20.mjs` đạt 15/15 bước trên PostgreSQL 17.10 vừa seed. Phiên 1.000.000đ (đồ ăn 600.000đ, bia rượu 400.000đ): tách theo món 550.000 + 450.000, mỗi chai bia thuộc đúng một hóa đơn, gán quá số lượng thì 400; gộp lại; theo số tiền 300.000 + 200.000 thì hóa đơn cuối nhận 500.000, nhập bằng cả tổng thì 400; chia đều 3 ra 334.000 + 333.000 + 333.000. Hóa đơn 1 thuế chia 200.400 (8%, thuế 14.844) và 133.600 (10%, thuế 12.145) theo tỷ lệ 6:4; đã thu thì gộp lại bị 409; thu đủ thì phiên Đã thanh toán, báo cáo thuế trong ngày có đủ 3 hóa đơn. Unit test cùng commit: `src/payment` 152/152, toàn backend 568/568. Chưa chạy trên giao diện thu ngân.
+
 ## 2. Phân công
 
 | Người | Kịch bản |
@@ -52,7 +56,7 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 | 17 | Một nhóm tách thành hai nhóm | Mở rộng | TV2 | Đặc tả | 15/12/2026 | db2d468 | Chỉ đặc tả | Thuộc phạm vi tầng Mở rộng, chỉ nêu trong báo cáo |
 | 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Bắt buộc | TV4 | Unit, API | 13/12/2026 | 62cfbce | Đạt | API trên CSDL thật 17/17 bước đạt (`backend/test/kich-ban/kb18.mjs`): yêu cầu thanh toán → Chờ thanh toán, trả dòng chưa phục vụ; tạm tính bị chặn khi còn món chưa phục vụ (409 `UNSERVED_LINES`) cho tới khi hủy món, và khi đồ trả chờ quầy bia (409 `RETURN_PENDING`); kiểm đồ chỉ có chai/lon/két, két nhập theo chai, trả quá số phục vụ → 400; phục vụ không xác nhận thay quầy (403); tạm tính theo số quầy xác nhận (380.000đ), lập lại không đổi gì; gọi thêm → phiên về Đang phục vụ, phiên bản dòng món tăng, tạm tính mới 390.000đ = hóa đơn (BR-E01–E05). Màn thanh toán gắn kiểm đồ từ #94 |
 | 19 | Một khách thanh toán trước rồi rời bàn | Nên có | TV4 | Unit | 15/12/2026 | db2d468 | Đạt | `payment.services.spec.ts` A3: thu một phần, phiên không đóng (BR-E08); tách hóa đơn theo món chờ #95. Chạy lại 15/12 (`db2d468`): `vitest` payment, shift, order.service 146/146. |
-| 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 | Unit | 13/12/2026 | 62cfbce | Chưa làm | Tách theo món đã đạt (#95): `invoice-math.spec.ts`, `payment.services.spec.ts` (BR-E07, BR-H06). Chia đều chưa làm (#34) |
+| 20 | Chia đều hoặc tách bill theo món | Nên có | TV4 | Unit, API | 17/12/2026 | 4c7ae18 | Đạt | API trên CSDL thật 15/15 bước (`backend/test/kich-ban/kb20.mjs`): tách theo món, theo số tiền, chia đều 334.000 + 333.000 + 333.000, thuế chia theo tỷ lệ nhóm 6:4, đã thu thì không gộp lại, báo cáo thuế đủ hóa đơn (BR-E07, BR-H06). Unit: `invoice-math.spec.ts`, `billing-calculator.spec.ts`, `payment.services.spec.ts`. Lần 13/12 Chưa làm (chia đều chờ #34, cài ở #141) |
 | 21 | Thanh toán kết hợp tiền mặt và chuyển khoản | Nên có | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `payment.services.spec.ts` V7, `billing-calculator.spec.ts` (BR-E09, BR-E11) |
 | 22 | Khách gọi thêm sau khi nhận phiếu tạm tính | Bắt buộc | TV4 | Unit | 12/12/2026 | 06d4af3 | Đạt | `order.service.spec.ts` (BR-B01, BR-E05) |
 | 23 | Chuyển khoản chưa thành công; khách bỏ về | Bắt buộc | TV4 | Unit, API | 16/12/2026 | 29abb49 | Đạt | Chạy lại trên main sau #110 và #116, CSDL seed mới. Đóng phiên thất thu: `backend/test/kich-ban/kb23.mjs` 19/19 bước đạt, 20/20 sau khi TV2 bổ sung kiểm tra VietQR (#102) (chuyển khoản Chờ xác nhận chưa tính vào đã thu, chặn thất thu khi còn chuyển khoản chờ, Thất bại, quản ca duyệt PIN, hóa đơn Thất thu giữ 50.000đ đã thu, bàn Chờ dọn rồi Trống; UC-F04 A3, BR-E16). Mã QR: thu ngân lấy được mã VietQR có số tiền và nội dung là mã hóa đơn (tài khoản thử theo P20), phục vụ bị chặn 403, giao dịch đã xác nhận thì không cấp mã nữa (409) |
@@ -79,16 +83,16 @@ Theo BR-F08, các khoản thu lấy theo mã ca thu ngân. Mục hủy và miễ
 
 ## 4. Tổng hợp
 
-Ngày 16/12/2026, TV2 cập nhật KB1–5 và 14–16 trên `a5dd229`, KB23 trên `29abb49`. Các dòng khác giữ kết quả của nhóm trong #134.
+Ngày 16/12/2026, TV2 cập nhật KB1–5 và 14–16 trên `a5dd229`, KB23 trên `29abb49`. Ngày 17/12/2026, TV4 cập nhật KB20 trên `4c7ae18`. Các dòng khác giữ kết quả của nhóm trong #134.
 
 | Tầng | Số kịch bản | Đạt | Không đạt | Chưa làm | Chỉ đặc tả |
 | --- | --- | --- | --- | --- | --- |
 | Bắt buộc | 20 | 20 | 0 | 0 | – |
-| Nên có | 9 | 8 | 0 | 1 | – |
+| Nên có | 9 | 9 | 0 | 0 | – |
 | Mở rộng | 2 | – | – | – | 2 |
 
 Kịch bản 31 tính vào Bắt buộc (phần nhật ký); phần chốt ca ghi trong cột Ghi chú.
 
-Còn KB20 (chia đều, #34) chưa làm. KB29 đạt ở mức API, phần giao diện ghi riêng tại bảng kết quả.
+KB29 đạt ở mức API, phần giao diện ghi riêng tại bảng kết quả.
 
 TV5 chạy bù ngày 15/12. Kết quả E2E sau khi merge thay thế các dòng TV2 của lần chạy đó.
