@@ -158,6 +158,8 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
   const [checked, setChecked] = useState(false)
+  // BR-E05: chưa xác minh được phiếu tạm tính; 'login' khi máy chủ báo hết phiên đăng nhập (401).
+  const [verifyWarning, setVerifyWarning] = useState<'unverified' | 'login' | null>(null)
   const [bill, setBill] = useState<PreBill | null>(null)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
   const [settledTotal, setSettledTotal] = useState(0)
@@ -177,19 +179,30 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   useEffect(() => {
     if (!bill || invoices || busy) return
     const controller = new AbortController()
+    const scheduleWarning = () => window.setTimeout(() => setVerifyWarning((w) => w ?? 'unverified'), 30_000)
+    let warningTimer = scheduleWarning()
     const verify = async () => {
+      let rows: Session[]
       try {
-        const rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
-        const latest = rows.find((s) => s.id === session.id)
-        if (!controller.signal.aborted && (latest?.status !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion)) onStale()
-      } catch {
-        if (!controller.signal.aborted) onStale()
+        rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
+      } catch (err) {
+        // BR-E05: chưa xác minh được thì giữ phiếu, thử lại khi có mạng hoặc ở lần kiểm tra kế tiếp.
+        // Lỗi mạng thường tự hết nên chỉ cảnh báo sau 30 giây; máy chủ đã trả lỗi (401, 403, 5xx) thì cảnh báo ngay.
+        if (!controller.signal.aborted && err instanceof ApiError) setVerifyWarning(err.status === 401 ? 'login' : 'unverified')
+        return
       }
+      if (controller.signal.aborted || !Array.isArray(rows)) return
+      const latest = rows.find((s) => s.id === session.id)
+      if (latest?.status !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion) return onStale()
+      window.clearTimeout(warningTimer)
+      setVerifyWarning(null)
+      warningTimer = scheduleWarning()
     }
     const timer = window.setInterval(verify, 10000)
     window.addEventListener('online', verify)
     return () => {
       controller.abort()
+      window.clearTimeout(warningTimer)
       window.clearInterval(timer)
       window.removeEventListener('online', verify)
     }
@@ -230,6 +243,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const prebill = useCallback(async () => {
     try {
       setBill(await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST' }))
+      setVerifyWarning(null)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'RETURN_PENDING') {
         setChecked(false)
@@ -331,6 +345,12 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
 
       {bill && !invoices && (
         <>
+          {verifyWarning === 'login' && (
+            <p className="error" role="alert">Phiên đăng nhập đã hết hạn nên chưa xác minh được phiếu tạm tính. Hãy đăng nhập lại rồi tính lại trước khi báo khách.</p>
+          )}
+          {verifyWarning === 'unverified' && (
+            <p className="error" role="alert">Chưa xác minh được phiếu tạm tính. Số tiền có thể đã thay đổi. Hãy tính lại trước khi báo khách.</p>
+          )}
           <p>Tạm tính lúc {dateTime(bill.at)}, chưa thu tiền.</p>
           <BillTable bill={bill} />
           <div className="row">
