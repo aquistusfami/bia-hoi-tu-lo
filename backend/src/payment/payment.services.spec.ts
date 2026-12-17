@@ -980,6 +980,15 @@ describe('DiscountService (UC-E04, BR-E13)', () => {
     expect(small.db.invoices[0].discountApprovedById).toBe(9);
   });
 
+  it('P05: đúng 5% của tổng không tròn nghìn vẫn trong mức thu ngân tự áp (làm tròn xuống)', async () => {
+    const odd = setup();
+    odd.db.session.lines = [line(1, 10, 10_010, 1)];
+    await odd.invoices.openForSession(cashier, SESSION);
+    const v = await odd.discounts.apply(cashier, 1, { invoiceVersion: 0, mode: 'PERCENT', value: 5, reason: 'x' });
+    expect(v).toMatchObject({ discountAmount: 500, amountDue: 9_510 });
+    expect(odd.db.invoices[0].discountApprovedById).toBeNull();
+  });
+
   it('A2, A3: thiếu lý do; số giảm ≤ 0 hoặc vượt số phải trả thì 400, chưa ghi gì', async () => {
     const { db, invoices, discounts } = setup();
     await invoices.openForSession(cashier, SESSION);

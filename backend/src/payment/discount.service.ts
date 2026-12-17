@@ -246,9 +246,11 @@ export class DiscountService {
 
   /** Quy % hoặc số tiền ra đồng; A3: phải > 0 và không vượt số phải trả trước giảm. */
   private amountOf(gross: number, input: DiscountInput): number {
-    const amount = Math.round(
-      input.mode === 'PERCENT' ? (gross * input.value) / 100 : input.value,
-    );
+    // % làm tròn xuống: làm tròn lên thì đúng 5% của tổng lẻ (10.010đ → 501đ) lại vượt P05 và đòi PIN.
+    const amount =
+      input.mode === 'PERCENT'
+        ? Math.floor((gross * input.value) / 100)
+        : input.value;
     if (!Number.isInteger(amount) || amount <= 0)
       throw new BadRequestException({
         code: 'INVALID_DISCOUNT',
