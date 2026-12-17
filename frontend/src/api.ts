@@ -23,10 +23,12 @@ export function setToken(token: string | null) {
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
-  constructor(message: string, status: number, code?: string) {
+  readonly details?: unknown
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -38,7 +40,7 @@ async function request<T>(path: string, init: RequestInit, token: string | null)
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const msg = Array.isArray(body.message) ? body.message[0].replace(/^\w+: /, '') : body.message
-    throw new ApiError(msg ?? `Lỗi ${res.status}`, res.status, body.code)
+    throw new ApiError(msg ?? `Lỗi ${res.status}`, res.status, body.code, body)
   }
   return body as T
 }
