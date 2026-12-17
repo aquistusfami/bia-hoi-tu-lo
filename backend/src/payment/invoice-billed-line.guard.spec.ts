@@ -17,7 +17,7 @@ describe('InvoiceBilledLineGuard (BR-E08)', () => {
     return { guard, calls, db };
   }
 
-  it('trả các dòng thuộc hóa đơn Trả một phần, Đã thanh toán hoặc có giao dịch thành công', async () => {
+  it('trả các dòng thuộc hóa đơn Trả một phần, Đã thanh toán, có giao dịch thành công hoặc chuyển khoản chờ xác nhận (BR-E08, BR-E11)', async () => {
     const { guard, calls } = setup([{ orderLineId: 2 }]);
     expect(await guard.lockedLineIds([1, 2, 3])).toEqual([2]);
     expect(calls).toEqual([
@@ -27,7 +27,7 @@ describe('InvoiceBilledLineGuard (BR-E08)', () => {
           invoice: {
             OR: [
               { status: { in: ['PARTIALLY_PAID', 'PAID'] } },
-              { payments: { some: { status: 'SUCCEEDED' } } },
+              { payments: { some: { status: { in: ['SUCCEEDED', 'PENDING'] } } } },
             ],
           },
         },

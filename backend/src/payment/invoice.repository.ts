@@ -9,7 +9,7 @@ export type InvoiceWithLines = Invoice & { lines: InvoiceLineQty[] };
 
 const withLines = {
   lines: {
-    select: { orderLineId: true, quantity: true },
+    select: { orderLineId: true, quantity: true, amount: true, taxGroupId: true, name: true },
     orderBy: { orderLineId: 'asc' },
   },
 } as const;
@@ -72,7 +72,13 @@ export class InvoiceRepository {
 
   /** Lập hóa đơn Mở với dòng hóa đơn; basedOnLineVersion = lineVersion đang dùng (BR-E05). */
   create(
-    data: { code: string; sessionId: number; basedOnLineVersion: number; splitMode?: SplitMode },
+    data: {
+      code: string;
+      sessionId: number;
+      basedOnLineVersion: number;
+      splitMode?: SplitMode;
+      assignedAmount?: number | null; // UC-E03 A1, A2: số phải trả của hóa đơn chia đều / theo số tiền
+    },
     billed: BilledLine[],
     tx: DbTx,
   ): Promise<InvoiceWithLines> {
@@ -97,12 +103,15 @@ export class InvoiceRepository {
     lineVersion: number,
     tx: DbTx,
     splitMode?: SplitMode, // UC-E03: đổi kiểu tách khi tách, gộp lại; bỏ trống thì giữ nguyên
+    assignedAmount?: number | null,
   ): Promise<InvoiceWithLines> {
     await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
     return tx.invoice.update({
       where: { id },
       data: {
-        ...(splitMode ? { splitMode } : {}),
+        ...(splitMode
+          ? { splitMode, assignedAmount: assignedAmount ?? null }
+          : {}),
         basedOnLineVersion: lineVersion,
         version: { increment: 1 },
         lines: {
@@ -140,6 +149,19 @@ export class InvoiceRepository {
     });
   }
 
+  /** BR-E15, BR-G09: chốt thành tiền, nhóm thuế, tên từng dòng khi hóa đơn sang Đã thanh toán (#120). */
+  async freezeLines(
+    invoiceId: number,
+    lines: { orderLineId: number; amount: number; taxGroupId: number; name: string | null }[],
+    tx: DbTx,
+  ): Promise<void> {
+    for (const l of lines)
+      await tx.invoiceLine.update({
+        where: { invoiceId_orderLineId: { invoiceId, orderLineId: l.orderLineId } },
+        data: { amount: l.amount, taxGroupId: l.taxGroupId, name: l.name },
+      });
+  }
+
   /** issuedAt chỉ ghi khi sang Đã thanh toán: thời điểm chọn thuế suất (BR-H02). */
   async setStatus(
     id: number,
@@ -153,16 +175,52 @@ export class InvoiceRepository {
     });
   }
 
+  /** UC-E04, BR-E13: ghi hoặc bỏ giảm giá của hóa đơn Mở; tăng version để màn hình khác tải lại (BR-E12). */
+  setDiscount(
+    id: number,
+    data: { amount: number; reason: string | null; approvedById: number | null },
+    tx: DbTx,
+  ): Promise<InvoiceWithLines> {
+    return tx.invoice.update({
+      where: { id },
+      data: {
+        discountAmount: data.amount,
+        discountReason: data.reason,
+        discountApprovedById: data.approvedById,
+        version: { increment: 1 },
+      },
+      include: withLines,
+    });
+  }
+
   /**
-   * BR-E08: trong orderLineIds, các dòng thuộc hóa đơn đã có giao dịch thành công (Trả một phần, Đã thanh toán,
-   * hoặc có giao dịch SUCCEEDED, kể cả hóa đơn thất thu đã thu được một phần).
+   * Hóa đơn chia đều / theo số tiền giữ số tiền đã chốt khi phiên có dòng mới (BR-E07): chỉ dời mốc dòng món
+   * để hóa đơn không còn "cũ" (BR-E05), không lập lại dòng.
    */
+  setBasedOnLineVersion(
+    id: number,
+    lineVersion: number,
+    tx: DbTx,
+  ): Promise<InvoiceWithLines> {
+    return tx.invoice.update({
+      where: { id },
+      data: { basedOnLineVersion: lineVersion, version: { increment: 1 } },
+      include: withLines,
+    });
+  }
+
   /** BR-E11, BR-E16: phiên có giao dịch thành công hoặc chuyển khoản Chờ xác nhận ở bất kỳ hóa đơn nào. */
   async hasPaymentActivity(sessionId: number, tx: DbTx = this.prisma): Promise<boolean> {
     const n = await tx.payment.count({ where: { invoice: { sessionId }, status: { in: ['PENDING', 'SUCCEEDED'] } } });
     return n > 0;
   }
 
+  /**
+   * BR-E08: trong orderLineIds, các dòng thuộc hóa đơn đã có giao dịch thành công (Trả một phần, Đã thanh toán,
+   * hoặc có giao dịch SUCCEEDED, kể cả hóa đơn thất thu đã thu được một phần).
+   * BR-E11: cả hóa đơn đang có chuyển khoản Chờ xác nhận, vì số khách chuyển phải khớp số phải trả; xác nhận
+   * hoặc báo thất bại trước rồi mới hủy, miễn được (tránh kẹt hóa đơn chia, review #141).
+   */
   async findBilledLineIds(orderLineIds: number[], tx: DbTx = this.prisma): Promise<number[]> {
     if (!orderLineIds.length) return [];
     const rows = await tx.invoiceLine.findMany({
@@ -171,7 +229,7 @@ export class InvoiceRepository {
         invoice: {
           OR: [
             { status: { in: ['PARTIALLY_PAID', 'PAID'] } },
-            { payments: { some: { status: 'SUCCEEDED' } } },
+            { payments: { some: { status: { in: ['SUCCEEDED', 'PENDING'] } } } },
           ],
         },
       },

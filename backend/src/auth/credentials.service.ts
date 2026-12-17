@@ -5,15 +5,17 @@ import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { type LockoutParam, ParamService } from '../common/param.service.js';
 import { AccountRepository } from './account.repository.js';
+import type { Account } from '../generated/prisma/client.js';
 import type { AuthUser } from './auth-user.js';
 
 export type LoginResult =
   | { outcome: 'SUCCESS'; user: AuthUser }
   | { outcome: 'INVALID_CREDENTIALS' }
   | { outcome: 'LOCKED'; lockedUntil: Date }
-  | { outcome: 'DISABLED' };
+  | { outcome: 'DISABLED' }
+  | { outcome: 'NO_PIN' };
 
-// UC-G01 Đăng nhập, theo docs/04-mau-use-case-dang-nhap.md (luồng chính, A2–A4).
+// UC-G01 Đăng nhập, theo docs/04-mau-use-case-dang-nhap.md (luồng chính, A2–A4) và docs/dac-ta/nhom-fg.md (A6, A7).
 @Injectable()
 export class CredentialsService {
   constructor(
@@ -30,10 +32,22 @@ export class CredentialsService {
     const found = await this.accounts.findByUsername(name);
     // Không có tài khoản vẫn so một bản băm giả: thời gian trả lời không lộ tên nào tồn tại (A2).
     const passwordOk = await this.hasher.verify(password, found?.passwordHash);
-    const now = this.clock.now();
+    return this.finish(found, name, passwordOk, device);
+  }
 
+  // A6: đăng nhập nhanh bằng PIN trên thiết bị dùng chung. Lần sai tính chung với mật khẩu (A1–A5, P11).
+  async loginWithPin(username: string, pin: string, device?: string): Promise<LoginResult> {
+    const name = username.trim().toLowerCase();
+    const found = await this.accounts.findByUsername(name);
+    const pinOk = await this.hasher.verify(pin, found?.pinHash ?? undefined);
+    if (found && !found.pinHash && found.status === 'ACTIVE') return { outcome: 'NO_PIN' }; // A7: không tính lần sai
+    return this.finish(found, name, pinOk, device);
+  }
+
+  private async finish(found: Account | null, name: string, secretOk: boolean, device?: string): Promise<LoginResult> {
+    const now = this.clock.now();
     const fail = async (result: Exclude<LoginResult, { outcome: 'SUCCESS' }>) => {
-      // BR-G05: đăng nhập sai ghi nhật ký; không bao giờ ghi mật khẩu.
+      // BR-G05: đăng nhập sai ghi nhật ký; không bao giờ ghi mật khẩu hay PIN.
       await this.audit.record({ action: 'LOGIN_FAILED', actorId: found?.id, device, target: name, reason: result.outcome });
       return result;
     };
@@ -42,7 +56,7 @@ export class CredentialsService {
     if (found.status === 'DISABLED') return fail({ outcome: 'DISABLED' }); // A4
     if (found.lockedUntil && found.lockedUntil > now) return fail({ outcome: 'LOCKED', lockedUntil: found.lockedUntil }); // A3
 
-    if (!passwordOk) {
+    if (!secretOk) {
       // A2 + BR-G03/P11: sai đủ số lần thì khóa tạm.
       const p11 = await this.params.get<LockoutParam>('P11');
       const updated = await this.accounts.incrementFailures(found.id);
@@ -56,6 +70,11 @@ export class CredentialsService {
 
     if (found.failedAttempts > 0 || found.lockedUntil) await this.accounts.resetFailures(found.id);
     return { outcome: 'SUCCESS', user: { id: found.id, username: found.username, fullName: found.fullName, role: found.role } };
+  }
+
+  // P10: số phút không thao tác thì giao diện tự khóa màn hình (BR-G03, UC-G01 A8).
+  async idleLockMinutes(): Promise<number> {
+    return (await this.params.get<{ minutes: number }>('P10')).minutes;
   }
 
   // UC-G04 bước 3: kiểm PIN quản ca trong cùng yêu cầu với thao tác gốc (BR-G01). Gọi ngoài giao dịch của thao tác gốc

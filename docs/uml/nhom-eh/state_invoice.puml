@@ -13,6 +13,8 @@ Mo --> TraMotPhan : giao dịch thành công [Σ phân bổ < số phải trả]
 Mo --> DaThanhToan : giao dịch thành công [Σ phân bổ = số phải trả]\n/ issuedAt = now: chốt thuế suất theo ngày này
 TraMotPhan --> TraMotPhan : giao dịch thành công [Σ phân bổ < số phải trả]\n/ version++
 TraMotPhan --> DaThanhToan : giao dịch thành công [Σ phân bổ = số phải trả]\n/ issuedAt = now: chốt thuế suất theo ngày này
+TraMotPhan --> TraMotPhan : giảm giá / bỏ giảm giá [còn phải trả > 0]\n/ tính lại số phải trả, version++
+TraMotPhan --> DaThanhToan : giảm giá [số giảm = còn phải trả]\n/ issuedAt = now
 TraMotPhan --> TraMotPhan : dòng món đổi (khách gọi thêm) [đã có giao dịch thành công]\n/ giữ nguyên dòng món, thu tiếp còn phải trả;\nlập hóa đơn mới (Mở) cho dòng chưa thuộc hóa đơn nào,\nkhông trả 409 LINES_CHANGED
 Mo --> ThatThu : đóng phiên thất thu (khách bỏ về)\n[quản ca duyệt PIN] / thất thu = còn phải trả,\nghi ở phiên, ghi nhật ký
 TraMotPhan --> ThatThu : đóng phiên thất thu (khách bỏ về)\n[quản ca duyệt PIN] / như trên
@@ -33,7 +35,8 @@ end note
 note left of Mo
   Mỗi lần ghi hóa đơn: version++,
   ghi kèm điều kiện version cũ.
-  Giảm giá (Nên có) chỉ áp khi
-  chưa có giao dịch thành công.
+  Giảm giá (UC-E04) áp ở Mở và Trả một phần,
+  không vượt còn phải trả, không có
+  chuyển khoản chờ xác nhận.
 end note
 @enduml

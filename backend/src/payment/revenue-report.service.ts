@@ -1,6 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service.js';
-import { BillingCalculator } from './billing-calculator.js';
 import { InvoiceRepository, type InvoiceWithLines } from './invoice.repository.js';
 import { groupsOf, InvoiceService, type Priced } from './invoice.service.js';
 import { type BillingSnapshot, SESSION_BILLING, type SessionBilling } from './ports.js';
@@ -25,7 +24,6 @@ export class RevenueReportService {
     private readonly invoices: InvoiceRepository,
     private readonly invoiceService: InvoiceService,
     private readonly taxRates: TaxRateService,
-    private readonly calc: BillingCalculator,
     @Inject(SESSION_BILLING) private readonly session: SessionBilling,
   ) {}
 
@@ -55,7 +53,8 @@ export class RevenueReportService {
         const rates = await this.taxRates.effectiveRates(groupsOf(billed), inv.issuedAt!);
         taxes.push({
           invoiceId: inv.id,
-          taxLines: this.calc.taxByGroup(billed, inv.discountAmount, rates),
+          // BR-H06: hóa đơn tách theo món tính theo dòng, chia đều / theo số tiền phân bổ theo tỷ lệ nhóm.
+          taxLines: this.invoiceService.taxFor(inv, billed, rates),
         });
       }
     }

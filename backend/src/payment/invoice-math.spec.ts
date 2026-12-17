@@ -1,7 +1,9 @@
 import { BillingError, type BillableLine, type BilledLine } from './billing-calculator.js';
 import {
   billedForInvoice,
+  byAmountSplit,
   coverage,
+  equalSplit,
   invoiceCode,
   nextInvoiceSeq,
   portion,
@@ -134,6 +136,36 @@ describe('splitByItem (UC-E03 theo món, BR-E07)', () => {
     expect(codeOf(() => splitByItem(all, kegLines, [[], []]))).toBe('EMPTY_SPLIT_PART');
     const everything = all.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity }));
     expect(codeOf(() => splitByItem(all, kegLines, [[], everything]))).toBe('EMPTY_SPLIT_PART'); // hóa đơn đầu rỗng
+  });
+});
+
+describe('equalSplit / byAmountSplit (UC-E03 A1, A2, BR-E07)', () => {
+  const codeOf1 = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      expect(e).toBeInstanceOf(SplitError);
+      return (e as SplitError).code;
+    }
+    throw new Error('không ném lỗi');
+  };
+
+  it('chia đều làm tròn xuống 1.000đ, phần dư vào hóa đơn đầu, tổng bằng số phải trả', () => {
+    expect(equalSplit(1_000_000, 3)).toEqual([334_000, 333_000, 333_000]);
+    expect(equalSplit(1_000_000, 3).reduce((a, b) => a + b)).toBe(1_000_000);
+    expect(equalSplit(100_500, 2)).toEqual([50_500, 50_000]);
+    expect(codeOf1(() => equalSplit(1_000_000, 1))).toBe('SPLIT_TOO_FEW');
+    expect(codeOf1(() => equalSplit(1_500, 2))).toBe('INVALID_SPLIT_AMOUNT'); // mỗi hóa đơn 0đ
+  });
+
+  it('theo số tiền: hóa đơn cuối nhận phần còn lại; tổng sai hoặc có hóa đơn ≤ 0 thì 400', () => {
+    expect(byAmountSplit(1_000_000, [300_000, 200_000])).toEqual([300_000, 200_000, 500_000]);
+    expect(codeOf1(() => byAmountSplit(1_000_000, []))).toBe('INVALID_SPLIT_AMOUNT');
+    expect(codeOf1(() => byAmountSplit(1_000_000, [1_000_000]))).toBe('INVALID_SPLIT_AMOUNT');
+    expect(codeOf1(() => byAmountSplit(1_000_000, [600_000, 600_000]))).toBe('INVALID_SPLIT_AMOUNT');
+    expect(codeOf1(() => byAmountSplit(1_000_000, [0]))).toBe('INVALID_SPLIT_AMOUNT');
+    expect(codeOf1(() => byAmountSplit(1_000_000, [-1_000]))).toBe('INVALID_SPLIT_AMOUNT');
+    expect(codeOf1(() => byAmountSplit(1_000_000, [100_000.5]))).toBe('INVALID_SPLIT_AMOUNT');
   });
 });
 

@@ -6,11 +6,29 @@ import {
 
 // Dòng hóa đơn ↔ dòng món (BR-E07, BR-B01). Hàm thuần như BillingCalculator: không đọc CSDL.
 // Hóa đơn chỉ lưu phần số lượng (invoice_line.quantity); thành tiền tính lại từ ảnh chụp phiên
-// (/amountDue không lưu, docs/05 mục 2).
+// (/amountDue không lưu, docs/05 mục 2). Riêng hóa đơn Đã thanh toán: thành tiền, nhóm thuế, tên dòng được chốt
+// lúc sang Đã thanh toán (BR-E15, BR-G09, #120), đọc lại bằng frozenBilled.
 
 export interface InvoiceLineQty {
   orderLineId: number;
   quantity: number;
+  amount?: number | null; // chốt khi Đã thanh toán
+  taxGroupId?: number | null;
+  name?: string | null;
+}
+
+/**
+ * BR-E15, BR-G09: dòng đã chốt của hóa đơn Đã thanh toán; null nếu chưa chốt đủ (hóa đơn chưa trả xong,
+ * hoặc trả trước khi có cột chốt) để tính lại từ danh mục như cũ.
+ */
+export function frozenBilled(invoiceLines: InvoiceLineQty[]): BilledLine[] | null {
+  if (!invoiceLines.length || invoiceLines.some((l) => l.amount == null || l.taxGroupId == null)) return null;
+  return invoiceLines.map((l) => ({
+    orderLineId: l.orderLineId,
+    quantity: l.quantity,
+    amount: l.amount!,
+    taxGroupId: l.taxGroupId!,
+  }));
 }
 
 /**
@@ -101,6 +119,46 @@ export class SplitError extends Error {
   ) {
     super(message);
   }
+}
+
+/**
+ * UC-E03 A1: chia đều tổng số phải trả thành `parts` hóa đơn (BR-E07). Mỗi hóa đơn làm tròn XUỐNG 1.000đ,
+ * phần dư dồn vào hóa đơn đầu; tổng luôn bằng total.
+ */
+export function equalSplit(total: number, parts: number): number[] {
+  if (!Number.isInteger(parts) || parts < 2)
+    throw new SplitError('SPLIT_TOO_FEW', 'Chia thành ít nhất 2 hóa đơn');
+  if (!Number.isInteger(total) || total <= 0)
+    throw new BillingError('Không có tiền để chia (BR-E07)');
+  const each = Math.floor(total / parts / 1000) * 1000;
+  if (each <= 0)
+    throw new SplitError(
+      'INVALID_SPLIT_AMOUNT',
+      `Chia ${total}đ cho ${parts} hóa đơn thì mỗi hóa đơn dưới 1.000đ; giảm số hóa đơn`,
+    );
+  const out = new Array<number>(parts).fill(each);
+  out[0] += total - each * parts;
+  return out;
+}
+
+/**
+ * UC-E03 A2: số tiền thu ngân nhập cho n−1 hóa đơn, hóa đơn cuối nhận phần còn lại (BR-E07).
+ * Tổng đã nhập phải nhỏ hơn tổng tiền để phần còn lại > 0.
+ */
+export function byAmountSplit(total: number, amounts: number[]): number[] {
+  if (!amounts.length)
+    throw new SplitError('INVALID_SPLIT_AMOUNT', 'Nhập số tiền của ít nhất một hóa đơn');
+  if (amounts.length + 1 > 20)
+    throw new SplitError('SPLIT_TOO_FEW', 'Tách thành ít nhất 2 hóa đơn và nhiều nhất 20 hóa đơn');
+  if (amounts.some((a) => !Number.isInteger(a) || a <= 0))
+    throw new SplitError('INVALID_SPLIT_AMOUNT', 'Mỗi hóa đơn phải có số tiền là số nguyên lớn hơn 0');
+  const sum = amounts.reduce((s, a) => s + a, 0);
+  if (sum >= total)
+    throw new SplitError(
+      'INVALID_SPLIT_AMOUNT',
+      `Các hóa đơn đã nhập ${sum}đ, phải nhỏ hơn tổng ${total}đ để hóa đơn cuối còn phần còn lại`,
+    );
+  return [...amounts, total - sum];
 }
 
 /**

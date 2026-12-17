@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
 import { BillingErrorFilter } from './billing-error.filter.js';
 import { CheckoutService } from './checkout.service.js';
+import { DiscountService } from './discount.service.js';
 import { InvoiceService } from './invoice.service.js';
 import { PaymentPolicy } from './payment.policy.js';
 import { PaymentService } from './payment.service.js';
@@ -41,11 +42,12 @@ const recordSchema = z.discriminatedUnion('method', [
 
 const confirmSchema = z.object({ receivedAmount: money });
 
-// UC-E03: các hóa đơn Mở client đang xem kèm phiên bản (BR-E12).
+// UC-E03: các hóa đơn Mở client đang xem kèm phiên bản (BR-E12). mode: theo món (mặc định), chia đều, theo số tiền.
 const invoiceRefs = z
   .array(z.object({ id: z.number().int().positive(), version: z.number().int().min(0) }))
   .min(1);
 const splitSchema = z.object({
+  mode: z.enum(['BY_ITEM', 'EQUAL', 'BY_AMOUNT']).optional(),
   invoices: invoiceRefs,
   parts: z
     .array(
@@ -57,9 +59,30 @@ const splitSchema = z.object({
       ),
     )
     .min(2, 'Tách thành ít nhất 2 hóa đơn')
-    .max(20),
+    .max(20)
+    .optional(),
+  count: z.number().int().min(2, 'Chia thành ít nhất 2 hóa đơn').max(20).optional(),
+  amounts: z
+    .array(z.number().int('Số tiền là số nguyên đồng').positive('Số tiền phải lớn hơn 0'))
+    .min(1)
+    .max(19)
+    .optional(),
 });
 const mergeSchema = z.object({ invoices: invoiceRefs });
+
+// UC-E04, BR-E13: giảm giá hóa đơn Mở; vượt P05 kèm quản ca duyệt PIN (UC-G04) như màn thất thu.
+const discountSchema = z.object({
+  invoiceVersion: z.number().int().min(0),
+  mode: z.enum(['PERCENT', 'AMOUNT']),
+  value: z.number().positive('Nhập mức giảm lớn hơn 0'),
+  reason: z.string().trim().min(1, 'Nhập lý do giảm giá').max(500),
+  supervisorId: z.number().int().positive().optional(),
+  pin: z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số').optional(),
+});
+const removeDiscountSchema = z.object({
+  invoiceVersion: z.number().int().min(0),
+  reason: z.string().trim().max(500).optional(),
+});
 
 // UC-F04 A3, BR-E16: quản ca duyệt bằng PIN (UC-G04, BR-G02); lý do bắt buộc (BR-G05).
 const writeOffSchema = z.object({
@@ -78,6 +101,7 @@ export class PaymentController {
     private readonly payments: PaymentService,
     private readonly checkout: CheckoutService,
     private readonly writeOffs: WriteOffService,
+    private readonly discounts: DiscountService,
   ) {}
 
   @Post('sessions/:sessionId/invoice')
@@ -91,7 +115,7 @@ export class PaymentController {
     return this.invoices.openForSession(user, sessionId, device);
   }
 
-  // UC-E03 tách theo món (BR-E07). Quyền "Tách hóa đơn, thu tiền" (BR-G01).
+  // UC-E03 tách theo món, chia đều, theo số tiền (BR-E07). Quyền "Tách hóa đơn, thu tiền" (BR-G01).
   @Post('sessions/:sessionId/invoices/split')
   @HttpCode(200)
   @Can(PaymentPolicy, 'collect')
@@ -101,7 +125,7 @@ export class PaymentController {
     @Body({ schema: splitSchema }) body: z.infer<typeof splitSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.invoices.splitByItem(user, sessionId, body, device);
+    return this.invoices.split(user, sessionId, body, device);
   }
 
   // UC-E03 A4: gộp lại.
@@ -134,6 +158,39 @@ export class PaymentController {
   @Can(PaymentPolicy, 'collect')
   getInvoice(@Param('id', ParseIntPipe) id: number) {
     return this.invoices.view(id);
+  }
+
+  // UC-E04: giảm giá hóa đơn Mở (BR-E13). Quyền "Giảm giá trong P05": thu ngân, quản ca (BR-G01).
+  @Post('invoices/:id/discount')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'discount')
+  discount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body({ schema: discountSchema }) body: z.infer<typeof discountSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.discounts.apply(user, id, body, device);
+  }
+
+  // UC-E04 A4: bỏ giảm giá của hóa đơn còn Mở.
+  @Post('invoices/:id/discount/remove')
+  @HttpCode(200)
+  @Can(PaymentPolicy, 'discount')
+  removeDiscount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body({ schema: removeDiscountSchema }) body: z.infer<typeof removeDiscountSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.discounts.remove(user, id, body, device);
+  }
+
+  // P05: mức thu ngân được tự áp, màn hình dùng để biết khi nào phải nhập PIN quản ca.
+  @Get('discount-limit')
+  @Can(PaymentPolicy, 'discount')
+  discountLimit() {
+    return this.discounts.limit();
   }
 
   @Post('invoices/:id/payments')

@@ -490,9 +490,14 @@ model Invoice {
 
 // Lớp kết hợp OrderLine–Invoice: phần số lượng của một dòng món thuộc hóa đơn (BR-E07, BR-H06).
 model InvoiceLine {
-  invoiceId   Int @map("invoice_id")
-  orderLineId Int @map("order_line_id")
+  invoiceId   Int     @map("invoice_id")
+  orderLineId Int     @map("order_line_id")
   quantity    Int
+  // Chốt khi hóa đơn sang Đã thanh toán (BR-E15, BR-G09): sửa danh mục sau đó không đổi hóa đơn đã thu và báo cáo thuế.
+  // null: hóa đơn chưa trả xong, hoặc đã trả trước khi có cột này (tính lại từ danh mục như cũ).
+  amount      Int? // thành tiền dòng trước giảm giá, đã trừ giá hoàn vỏ (BR-E04)
+  taxGroupId  Int?    @map("tax_group_id") // nhóm thuế lúc thu; không khóa ngoại sang bảng của module danh mục
+  name        String? // tên đơn vị bán hiển thị trên hóa đơn
 
   invoice   Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   orderLine OrderLine @relation(fields: [orderLineId], references: [id])

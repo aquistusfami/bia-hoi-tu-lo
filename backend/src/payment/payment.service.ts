@@ -362,7 +362,7 @@ export class PaymentService {
   }
 
   /** Thông báo 27–34: đủ thì Đã thanh toán, chốt issuedAt (BR-H02) và có thể chuyển phiên (BR-E14). */
-  private async finalize(
+  async finalize(
     inv: InvoiceWithLines,
     amountDue: number,
     allocatedTotal: number,
@@ -373,6 +373,7 @@ export class PaymentService {
   ): Promise<InvoiceStatus> {
     const status = this.calc.statusFor(allocatedTotal, amountDue);
     if (status === 'PAID') {
+      await this.invoiceService.freezeLines(inv, snap, priced, tx); // BR-E15, BR-G09 (#120)
       await this.invoices.setStatus(inv.id, 'PAID', now, tx);
       if (await this.sessionSettled(inv.sessionId, snap, priced, tx))
         await this.session.markPaid(inv.sessionId, tx);

@@ -435,7 +435,7 @@ export class ReturnRequestService {
     if ((await this.billedLines.lockedLineIds([line.id], tx)).includes(line.id))
       throw conflict(
         'LINE_BILLED',
-        `${lineName(line)} thuộc hóa đơn đã thu tiền, không nhận trả nữa (BR-E15).${hint}`,
+        `${lineName(line)} thuộc hóa đơn đã thu tiền hoặc đang chờ xác nhận chuyển khoản, không nhận trả nữa (BR-E15).${hint}`,
       );
   }
 
