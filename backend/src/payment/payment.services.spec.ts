@@ -68,6 +68,7 @@ function setup() {
     pendingReturns: false,
     shiftOpen: true,
     shiftId: 7, // ca đang mở của người thao tác
+    closedShifts: [] as number[], // ca đã gửi chốt (BR-F09)
     notified: [] as { role: Role; event: RealtimeEvent }[],
     closedWrittenOff: null as { sessionId: number; amount: number } | null,
     // P20 theo prisma/seed.ts (tài khoản thử, #102)
@@ -198,6 +199,7 @@ function setup() {
     async findOpen(staffId: number) {
       return db.shiftOpen ? { id: db.shiftId, staffId, supervisorId: 9, areaIds: [] } : null;
     },
+    isOpen: async (id: number) => !db.closedShifts.includes(id),
     async require(staffId: number) {
       const shift = await this.findOpen(staffId);
       if (!shift) throw new ForbiddenException('Bạn chưa nhận ca');
@@ -693,6 +695,7 @@ describe('PaymentService – chuyển khoản (A1, A4, BR-E09, BR-E11)', () => {
 
     // Ca 7 chốt; thu ngân khác ở ca 8 xác nhận một khoản, đánh dấu thất bại khoản kia.
     db.now = new Date(db.now.getTime() + 10 * 60_000);
+    db.closedShifts.push(7);
     db.shiftId = 8;
     await payments.confirmTransfer(cashier, t.payment.id, 30_000);
     await payments.markFailed(cashier, lost.payment.id);
@@ -708,6 +711,20 @@ describe('PaymentService – chuyển khoản (A1, A4, BR-E09, BR-E11)', () => {
     expect(shift8.pendingTransfers).toEqual([]);
     expect(shift8.lateTransfers).toMatchObject([{ paymentId: t.payment.id, amount: 30_000, fromShiftId: 7 }]);
     expect(db.audit.at(-2)).toMatchObject({ action: 'TRANSFER_CONFIRMED', after: { shiftId: 7, settledShiftId: 8 } });
+  });
+
+  it('BR-F09: ca tạo còn Mở, quản ca hay thu ngân khác xác nhận hộ thì vẫn tính cho ca tạo, không ghi điều chỉnh (review #147)', async () => {
+    const { db, payments } = await invoiceOf(100_000);
+    const t = await payments.record(cashier, 1, transfer(0, 30_000));
+    db.shiftId = 9; // ca của người xác nhận hộ; ca 7 vẫn Mở
+    await payments.confirmTransfer(cashier, t.payment.id, 30_000);
+    expect(db.payments[0]).toMatchObject({ shiftId: 7, settledShiftId: null });
+    const l7 = await payments.getShiftLedger({ id: 7 });
+    expect(l7.byMethod.BANK_TRANSFER).toBe(30_000);
+    expect(l7.pendingTransfers).toEqual([]);
+    const l9 = await payments.getShiftLedger({ id: 9 });
+    expect(l9.byMethod.BANK_TRANSFER).toBe(0);
+    expect(l9.lateTransfers).toEqual([]);
   });
 
   it('BR-F09: xác nhận trong chính ca tạo thì tính vào ca đó như cũ, không ghi điều chỉnh', async () => {

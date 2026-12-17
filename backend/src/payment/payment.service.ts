@@ -52,13 +52,13 @@ export interface PaymentResult {
   qr: { amount: number; content: string } | null; // chuyển khoản Chờ xác nhận: nội dung = mã hóa đơn (BR-E11)
 }
 
-/** Mã QR của một chuyển khoản Chờ xác nhận (BR-E11); demo = true khi P20 còn là tài khoản thử. */
 /** Ca cần sổ thu: endedAt có khi ca đã chốt, để báo cáo giữ đúng như lúc chốt (BR-F09). */
 export interface LedgerShift {
   id: number;
   endedAt?: Date | null;
 }
 
+/** Mã QR của một chuyển khoản Chờ xác nhận (BR-E11); demo = true khi P20 còn là tài khoản thử. */
 export interface TransferQrView {
   paymentId: number;
   invoiceCode: string;
@@ -144,9 +144,10 @@ export class PaymentService {
       // Hóa đơn đã đủ (thu bằng cách khác trong lúc chờ) thì cả khoản là phần dư Chờ hoàn.
       const alloc = this.calc.allocate(received, Math.max(0, amountDue - paid));
       const now = this.clock.now();
-      // BR-F09: xác nhận ở ca khác ca tạo (ca tạo có thể đã chốt) thì tiền tính vào ca người xác nhận như một điều chỉnh,
-      // bản chốt ca tạo không đổi.
-      const settledShiftId = shift.id !== p.shiftId ? shift.id : null;
+      // BR-F09: ca tạo đã chốt thì tiền tính vào ca người xác nhận như một điều chỉnh, bản chốt ca tạo không đổi.
+      // Ca tạo còn Mở (quản ca hay thu ngân khác xác nhận hộ) thì vẫn tính cho ca tạo, để không lọt khỏi bản chốt nào.
+      const settledShiftId =
+        shift.id !== p.shiftId && !(await this.currentShift!.isOpen(p.shiftId, tx)) ? shift.id : null;
       const payment = await this.payments.markSucceeded(p.id, received, alloc, now, settledShiftId, tx);
       await this.invoices.bumpVersion(inv.id, tx);
       if (inv.status !== 'PAID')

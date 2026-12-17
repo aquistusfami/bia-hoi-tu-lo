@@ -16,6 +16,10 @@ export class CurrentShiftProvider extends CurrentShift {
     return shift;
   }
 
+  async isOpen(shiftId: number, tx?: DbTx): Promise<boolean> {
+    return (await this.shifts.statusOf(shiftId, tx)) === 'OPEN';
+  }
+
   async findOpen(staffId: number, tx?: DbTx): Promise<OpenShift | null> {
     const shift = await this.shifts.findOpenByStaff(staffId, tx);
     if (!shift) return null;
