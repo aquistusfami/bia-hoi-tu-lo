@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
+import { CurrentShift } from '../common/current-shift.js';
 import { type DbTx, isUniqueViolation, PrismaService } from '../common/prisma.service.js';
 import type { AccountStatus, Role } from '../generated/prisma/client.js';
 import { AccountRepository } from './account.repository.js';
@@ -22,14 +23,20 @@ export class AccountService {
     private readonly accounts: AccountRepository,
     private readonly credentials: CredentialsService,
     private readonly audit: AuditService,
+    private readonly currentShift: CurrentShift,
   ) {}
 
   list() {
     return this.accounts.list();
   }
 
-  listSupervisors() {
-    return this.accounts.listSupervisors();
+  async listSupervisors(onDuty = false) {
+    const supervisors = await this.accounts.listSupervisors();
+    if (!onDuty) return supervisors;
+
+    // BR-F01, BR-E13: chỉ gợi ý quản ca đã nhận ca. Khi duyệt PIN vẫn kiểm tra lại.
+    const shifts = await Promise.all(supervisors.map(({ id }) => this.currentShift.findOpen(id)));
+    return supervisors.filter((_, index) => shifts[index] !== null);
   }
 
   listReceivers(exceptId: number, tx?: DbTx) {

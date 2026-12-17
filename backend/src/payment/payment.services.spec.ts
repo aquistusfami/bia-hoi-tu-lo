@@ -327,6 +327,7 @@ describe('CheckoutService.requestPayment (UC-E01 bước 1–3)', () => {
     db.session.status = 'SERVING';
     db.unserved = [pending];
     expect((await checkout.requestPayment(cashier, SESSION)).unserved).toEqual([pending]);
+    expect(db.session.status).toBe('AWAITING_PAYMENT');
     await rejects(invoices.prebill(SESSION), ConflictException, 'UNSERVED_LINES');
     await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'UNSERVED_LINES');
     expect(db.invoices).toEqual([]);

@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api, getToken, type LoginResponse, recentUsers, rememberUser, roleName, setToken, type User } from './api'
-import { CashierCancel, StationCancelPanel } from './Cancel'
+import { StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
 import { FloorPlan } from './Floor'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, PinApproval } from './Handover'
@@ -238,7 +238,6 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
         {current === 'returns' && <ReturnConfirmPanel />}
         {current === 'payment' && <PaymentPage key={orderSession} canCollect={user.role !== 'PHUC_VU'} isSupervisor={user.role === 'QUAN_CA'} initialSessionId={views.includes('order') ? undefined : orderSession} />}
-        {current === 'payment' && user.role === 'THU_NGAN' && <CashierCancel />}
         {current === 'menu' && <MenuAdmin />}
         {current === 'tables' && <TableAdmin />}
         {current === 'accounts' && <Accounts />}
