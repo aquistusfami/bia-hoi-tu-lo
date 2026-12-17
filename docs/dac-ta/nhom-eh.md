@@ -174,29 +174,32 @@ Quy ước chung cho cả nhóm:
 | Tác nhân chính | Thu ngân (quản ca cùng quyền) |
 | Tác nhân phụ | Quản ca (duyệt bằng PIN qua UC-G04 khi vượt P05) |
 | Mục đích | Giảm tiền cho khách trên một hóa đơn, có lý do và đúng thẩm quyền |
-| Tiền điều kiện | Hóa đơn đang Mở, chưa có giao dịch thành công hoặc đang chờ xác nhận |
-| Hậu điều kiện (thành công) | Hóa đơn ghi số giảm, lý do, người duyệt (nếu có); số phải trả và thuế tính lại; nhật ký ghi thao tác |
+| Tiền điều kiện | Hóa đơn đang Mở hoặc Trả một phần (BR-E08), không có giao dịch chuyển khoản đang chờ xác nhận |
+| Hậu điều kiện (thành công) | Hóa đơn ghi số giảm, lý do, người duyệt (nếu có); số phải trả, còn phải trả và thuế tính lại; còn phải trả về 0 thì hóa đơn sang Đã thanh toán; nhật ký ghi thao tác |
 | Hậu điều kiện (thất bại) | Hóa đơn không đổi |
 
 #### Luồng sự kiện chính
 
 1. Thu ngân chọn "Giảm giá" trên hóa đơn, nhập mức giảm (theo % hoặc số tiền) và lý do.
-2. Hệ thống quy ra số tiền giảm và kiểm tra số tiền giảm > 0, số phải trả sau giảm không âm (BR-E06).
+2. Hệ thống quy ra số tiền giảm và kiểm tra số tiền giảm > 0, số phải trả sau giảm không nhỏ hơn số đã thu (BR-E06, BR-E08). Hóa đơn Mở chưa thu đồng nào thì số đã thu bằng 0.
 3. Hệ thống kiểm tra số giảm nằm trong P05 (≤ 5% tổng tiền hàng của hóa đơn **và** ≤ 50.000đ).
-4. Trong P05: hệ thống ghi giảm giá vào hóa đơn với lý do (BR-E13), phân bổ số giảm vào từng dòng theo tỷ lệ thành tiền để tính thuế từng nhóm (BR-H05), tính lại số phải trả.
+4. Trong P05: hệ thống ghi giảm giá vào hóa đơn với lý do (BR-E13), phân bổ số giảm vào từng dòng theo tỷ lệ thành tiền để tính thuế từng nhóm (BR-H05), tính lại số phải trả và còn phải trả (= số phải trả − đã thu).
 5. Hệ thống ghi nhật ký "giảm giá" với số trước/sau và lý do (BR-G05). Use case kết thúc.
 
 #### Luồng thay thế
 
 - **A1 – Vượt P05** (bước 3): tại điểm mở rộng *giảm giá vượt P05*, quản ca duyệt bằng PIN (UC-G04) hoặc tự thao tác khi đang đăng nhập với vai trò quản ca. Duyệt thì tiếp bước 4, ghi người duyệt vào hóa đơn và nhật ký (BR-G04); từ chối thì quay lại bước 1.
 - **A2 – Thiếu lý do** (bước 1): hệ thống không cho lưu.
-- **A3 – Số giảm không hợp lệ** (bước 2): số tiền giảm ≤ 0 hoặc lớn hơn số phải trả trước giảm thì hệ thống báo lỗi, quay lại bước 1.
-- **A4 – Bỏ giảm giá**: thu ngân xóa giảm giá trên hóa đơn còn Mở chưa có giao dịch; hệ thống tính lại và ghi nhật ký.
+- **A3 – Số giảm không hợp lệ** (bước 2): số tiền giảm ≤ 0, hoặc lớn hơn số phải trả trước giảm trừ số đã thu (giảm thêm sẽ phải hoàn tiền, UC-E05 thuộc tầng Mở rộng), thì hệ thống báo lỗi, quay lại bước 1.
+- **A4 – Bỏ giảm giá**: thu ngân xóa giảm giá trên hóa đơn Mở hoặc Trả một phần; hệ thống tính lại số phải trả, còn phải trả và ghi nhật ký.
+- **A5 – Hóa đơn đang có chuyển khoản chờ xác nhận**: hệ thống không cho giảm hay bỏ giảm giá, vì số tiền khách đang chuyển phải khớp số phải trả (BR-E11). Thu ngân xác nhận hoặc hủy giao dịch đó trước.
+- **A6 – Giảm hết phần còn phải trả** (bước 4): số giảm bằng số phải trả trước giảm trừ số đã thu thì còn phải trả về 0. Áp dụng cho cả hóa đơn Trả một phần lẫn hóa đơn Mở chưa thu đồng nào (giảm 100%, số phải trả về 0đ). Hệ thống chuyển hóa đơn sang Đã thanh toán như khi nhận giao dịch thành công cuối (chốt thuế suất theo thời điểm này, BR-H02) và kiểm đóng phiên (BR-E14).
 
 #### Yêu cầu đặc biệt
 
 - Quyền: giảm trong P05 – thu ngân, quản ca; vượt P05 – quản ca duyệt (ma trận nhóm G). Kiểm PIN và quyền ở backend trong cùng yêu cầu (BR-G01).
 - Giảm giá là giảm giá của quán, không phải khoản giảm thuế; thuế tính trên thành tiền sau giảm (BR-H03, BR-H05).
+- Ngưỡng P05 luôn tính trên tổng tiền hàng của hóa đơn (chia đều / theo số tiền thì là số đã chốt cho hóa đơn), kể cả khi hóa đơn đã thu một phần.
 
 **Thuật ngữ chính:** Giảm giá, Ngưỡng P05, Phê duyệt bằng PIN, Phân bổ giảm giá.
 
@@ -372,3 +375,4 @@ Cập nhật 07/12: TV1 chốt điểm 1–3, 5–7, 9, 10 như ghi ở từng �
 9. **Phục vụ "thu hộ nếu được cấp"**: cấp quyền ở đâu (cờ trên tài khoản, UC-G02)? Chưa có trong ma trận; cần TV1 chốt. Đến lúc đó bản cài đặt chỉ cho thu ngân và quản ca thu tiền. **Đã chốt:** bản Bắt buộc không cài thu hộ, chỉ thu ngân và quản ca thu tiền. Khi làm thì cấp bằng cờ trên `Account` (UC-G02); `Handover.collectedOnBehalf` giữ, mặc định 0.
 10. **Khách bỏ về** (BR-E16, A9 của UC-E02): ghi khoản thất thu ở phiên (lý do đóng phiên) hay ở hóa đơn? Cần TV2 (UC-F04) thống nhất. **Đã chốt:** ghi ở phiên, vì khách có thể bỏ về trước khi có hóa đơn (hóa đơn lập khi bắt đầu thanh toán, điểm 2). `closeReason` thành enum (đã gộp, thất thu), thêm số tiền thất thu trên phiên; hóa đơn chưa trả xong chuyển trạng thái Thất thu. Luồng duy nhất là UC-F04 A3; A9 chuyển sang đó. TV5 cập nhật mô hình miền và schema.
 11. **Đánh dấu "Đã hoàn ngoài hệ thống"** cho phần chuyển khoản dư khi UC-E05 chưa cài (UC-E02 A1.3): đã chốt (TV1 đồng ý ở review #53, BR-E09 đã cập nhật). Quản ca có thao tác này; đưa phần dư Chờ hoàn vào biên bản bàn giao (BR-F05), báo cáo chốt ca (BR-F08).
+12. **Giảm giá hóa đơn Trả một phần** (BR-E08 và UC-E04 mâu thuẫn, TV1 nêu ở review #141): BR-E08 cho bớt tiền hóa đơn đã thu bằng giảm giá, nhưng tiền điều kiện UC-E04 chỉ nhận hóa đơn Mở chưa có giao dịch, nên khách đã trả một phần không có cách nào được bớt. **Đã chốt (TV4, 17/12):** mở rộng UC-E04 cho hóa đơn Trả một phần, giữ BR-E08. Số giảm không vượt phần còn phải trả (không phát sinh hoàn tiền); còn chuyển khoản chờ xác nhận thì chưa giảm được (A5); giảm hết phần còn lại thì hóa đơn sang Đã thanh toán (A6).
