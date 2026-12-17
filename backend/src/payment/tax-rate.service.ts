@@ -101,7 +101,7 @@ export class TaxRateService {
               before: t ? { truncated: { id: t.id, validTo: t.oldValidTo } } : {},
               after: {
                 truncated: t ? { id: t.id, validTo: t.newValidTo } : null,
-                created: created.map(({ taxGroupId: _, ...r }) => r),
+                created: created.map(({ id, rate, validFrom, validTo }) => ({ id, rate, validFrom, validTo })),
               },
               reason: input.reason,
             },

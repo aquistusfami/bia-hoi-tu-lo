@@ -382,7 +382,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const overdue = await this.orderLines.findOverdueLines(cutoff);
 
     const activeIds = new Set(overdue.map((l) => l.id));
-    for (const id of [...this.alertedOverdueIds]) {
+    for (const id of this.alertedOverdueIds) {
       if (!activeIds.has(id)) this.alertedOverdueIds.delete(id);
     }
 

@@ -140,18 +140,13 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const load = useCallback(async () => {
-    try {
-      const [o, r] = await Promise.all([
-        api<{ orders: { lines: Line[] }[] }>(`/sessions/${sessionId}/orders`),
-        api<CancelRequest[]>(`/sessions/${sessionId}/cancel-requests`),
-      ])
-      setLines(o.orders.flatMap((x) => x.lines))
-      setRequests(r)
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }, [sessionId])
+  const load = useCallback(() => Promise.all([
+    api<{ orders: { lines: Line[] }[] }>(`/sessions/${sessionId}/orders`),
+    api<CancelRequest[]>(`/sessions/${sessionId}/cancel-requests`),
+  ]).then(([o, r]) => {
+    setLines(o.orders.flatMap((x) => x.lines))
+    setRequests(r)
+  }).catch((e: Error) => setError(e.message)), [sessionId])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => { api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`)) }, [])

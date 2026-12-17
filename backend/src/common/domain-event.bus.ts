@@ -76,7 +76,9 @@ export class DomainEventBus implements OnModuleDestroy {
     const set = this.listeners.get(event);
     if (!set || set.size === 0) return;
 
-    for (const fn of [...set]) {
+    // Handler có thể đăng ký hoặc hủy đăng ký trong lúc phát sự kiện.
+    const listeners = [...set];
+    for (const fn of listeners) {
       try {
         const result = (fn as DomainEventHandler<K>)(payload);
         if (result && typeof (result as Promise<void>).then === 'function') {

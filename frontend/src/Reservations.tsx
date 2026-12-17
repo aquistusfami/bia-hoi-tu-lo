@@ -63,7 +63,7 @@ const blankForm = (): FormState => ({
 })
 
 export function Reservations() {
-  const [date, setDate] = useState(dateInput(new Date()))
+  const [date, setDate] = useState(() => dateInput(new Date()))
   const [q, setQ] = useState('')
   const [items, setItems] = useState<Reservation[]>([])
   const [form, setForm] = useState<FormState | null>(null)
@@ -74,14 +74,10 @@ export function Reservations() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      const query = new URLSearchParams({ date })
-      if (q.trim()) query.set('q', q.trim())
-      setItems(await api<Reservation[]>(`/reservations?${query}`))
-    } catch (e) {
-      setError((e as Error).message)
-    }
+  const load = useCallback(() => {
+    const query = new URLSearchParams({ date })
+    if (q.trim()) query.set('q', q.trim())
+    return api<Reservation[]>(`/reservations?${query}`).then(setItems).catch((e: Error) => setError(e.message))
   }, [date, q])
 
   // BR-A07: tải lại mỗi 15 giây để lượt đặt vừa quá giờ hẹn hiện cảnh báo mà không phải tải lại trang.
