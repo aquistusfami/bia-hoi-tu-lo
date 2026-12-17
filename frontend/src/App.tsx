@@ -168,7 +168,6 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const wsStatus = useRealtimeStatus()
 
   useEffect(() => {
-    setLoadError('')
     api<{ shift: Shift | null }>('/shifts/current')
       .then((r) => setShift(r.shift))
       .catch((e: Error) => setLoadError(e.message || 'Không tải được ca hiện tại'))
@@ -185,7 +184,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
     return (
       <div className="card">
         <p role="alert">Không tải được ca hiện tại: {loadError}</p>
-        <button onClick={() => setAttempt((n) => n + 1)}>Thử lại</button> {logout}
+        <button onClick={() => { setLoadError(''); setAttempt((n) => n + 1) }}>Thử lại</button> {logout}
       </div>
     )
   if (shift === undefined) return null
@@ -326,7 +325,10 @@ function readLocked() {
   try { return sessionStorage.getItem(LOCKED) === '1' } catch { return false }
 }
 function writeLocked(v: boolean) {
-  try { v ? sessionStorage.setItem(LOCKED, '1') : sessionStorage.removeItem(LOCKED) } catch { /* bỏ qua */ }
+  try {
+    if (v) sessionStorage.setItem(LOCKED, '1')
+    else sessionStorage.removeItem(LOCKED)
+  } catch { /* bỏ qua */ }
 }
 
 function AuthenticatedApp() {

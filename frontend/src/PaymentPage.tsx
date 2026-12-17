@@ -129,7 +129,7 @@ function Checkout({ session, canCollect, isSupervisor, onBack }: { session: Sess
   const [limit, setLimit] = useState<DiscountLimit | null>(null) // P05
   const [seller, setSeller] = useState<Seller | null>(null)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(session.status === 'AWAITING_PAYMENT')
 
   async function closeSession() {
     setBusy(true)
@@ -176,17 +176,29 @@ function Checkout({ session, canCollect, isSupervisor, onBack }: { session: Sess
   }, [session.id])
 
   // UC-E01 bước 1–3: sang Chờ thanh toán; hết món chưa phục vụ và đã kiểm đồ thì tính tạm tính.
-  const request = useCallback((afterCheck = checked) => run(async () => {
-    const r = await api<{ unserved: Unserved[] }>(`/sessions/${session.id}/request-payment`, { method: 'POST' })
-    setRequested(true)
-    setUnserved(r.unserved)
-    if (r.unserved.length || !afterCheck) setBill(null)
-    else await prebill()
-  }), [run, session.id, checked, prebill])
+  const requestPayment = useCallback(() =>
+    api<{ unserved: Unserved[] }>(`/sessions/${session.id}/request-payment`, { method: 'POST' })
+      .then(({ unserved }) => {
+        setRequested(true)
+        setUnserved(unserved)
+        return unserved
+      }), [session.id])
 
-  // Chỉ chạy khi mở bàn: request đổi theo checked, không để effect gọi lại.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (session.status === 'AWAITING_PAYMENT') void request() }, [session.status])
+  function request() {
+    return run(async () => {
+      const pending = await requestPayment()
+      if (pending.length || !checked) setBill(null)
+      else await prebill()
+    })
+  }
+
+  // BR-E01: mở lại bàn đang chờ thì kiểm tra món trước khi hiện bước kiểm đồ.
+  useEffect(() => {
+    if (session.status !== 'AWAITING_PAYMENT') return
+    void requestPayment()
+      .catch((err: Error) => { setRequested(false); setError(err.message) })
+      .finally(() => setBusy(false))
+  }, [session.status, requestPayment])
 
   const onChecked = useCallback(() => {
     setChecked(true)
@@ -242,7 +254,7 @@ function Checkout({ session, canCollect, isSupervisor, onBack }: { session: Sess
         </div>
       )}
 
-      {requested && unserved.length === 0 && !checked && !invoices && (
+      {requested && !busy && unserved.length === 0 && !checked && !invoices && (
         <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} />
       )}
 

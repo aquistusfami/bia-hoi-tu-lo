@@ -89,7 +89,7 @@ export class RealtimeGateway implements OnModuleInit, OnModuleDestroy {
       }
       this.boundServer = null;
     }
-    for (const client of [...this.clients]) {
+    for (const client of this.clients) {
       this.closeClient(client, 1001, 'Server shutting down');
     }
     this.tickets.clear();
@@ -360,7 +360,7 @@ export class RealtimeGateway implements OnModuleInit, OnModuleDestroy {
 
   private pingClients(): void {
     const pingFrame = encodeWsFrame(WS_OPCODE.PING);
-    for (const client of [...this.clients]) {
+    for (const client of this.clients) {
       if (!client.alive) {
         this.removeClient(client);
         client.socket.destroy();
@@ -388,7 +388,7 @@ export class RealtimeGateway implements OnModuleInit, OnModuleDestroy {
 
   private removeClient(client: WsClient): void {
     if (!this.clients.delete(client)) return;
-    for (const room of [...client.rooms]) {
+    for (const room of client.rooms) {
       this.leaveRoom(client, room);
     }
   }

@@ -136,7 +136,7 @@ export function equalSplit(total: number, parts: number): number[] {
       'INVALID_SPLIT_AMOUNT',
       `Chia ${total}đ cho ${parts} hóa đơn thì mỗi hóa đơn dưới 1.000đ; giảm số hóa đơn`,
     );
-  const out = new Array<number>(parts).fill(each);
+  const out = Array.from({ length: parts }, () => each);
   out[0] += total - each * parts;
   return out;
 }

@@ -30,7 +30,10 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null) {
-  try { token ? sessionStorage.setItem(TOKEN, token) : sessionStorage.removeItem(TOKEN) } catch { /* bỏ qua */ }
+  try {
+    if (token) sessionStorage.setItem(TOKEN, token)
+    else sessionStorage.removeItem(TOKEN)
+  } catch { /* bỏ qua */ }
 }
 
 // status, code (mã lỗi nghiệp vụ, ví dụ INVOICE_CHANGED) để màn hình biết cách xử lý tiếp.

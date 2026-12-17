@@ -198,6 +198,7 @@ describe('WaiterOrder BR-B06 idempotency-key', () => {
     // 4) Đổi sang bàn A2 (session 2, orderId 202) -> phải dùng khóa mới key-4.
     clickButton('A2')
     await flush()
+    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false)
     checkConfirm()
     clickButton('Gửi bếp/quầy')
     await flush()

@@ -49,15 +49,14 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
-      // BR-A04: cập nhật sơ đồ và danh sách giữ bàn cùng lúc.
-      const [plan, mine, heldTables] = await Promise.all([
-        api<Area[]>('/floor-plan'),
-        api<MySession[]>('/sessions/open').catch(() => []),
-        api<HeldTable[]>('/reservations/held-tables'),
-      ])
+  const load = useCallback(() => {
+    // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
+    // BR-A04: cập nhật sơ đồ và danh sách giữ bàn cùng lúc.
+    return Promise.all([
+      api<Area[]>('/floor-plan'),
+      api<MySession[]>('/sessions/open').catch(() => []),
+      api<HeldTable[]>('/reservations/held-tables'),
+    ]).then(async ([plan, mine, heldTables]) => {
       setAreas(plan)
       setSessions(mine)
       setHeld(heldTables)
@@ -74,9 +73,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       ])
       setBusyInfo(info.status === 'fulfilled' ? info.value : [])
       setReady(lines.status === 'fulfilled' ? lines.value : [])
-    } catch (e) {
-      setError((e as Error).message)
-    }
+    }).catch((e: Error) => setError(e.message))
   }, [])
   // Backend chưa phát sự kiện khi bàn đổi trạng thái nên tải lại mỗi 15 giây, như danh sách thu ngân (PaymentPage).
   useEffect(() => {
