@@ -23,7 +23,7 @@ npx prisma db seed                           # dữ liệu mẫu, chạy lại n
 
 CSDL đã có migration `init` thì `migrate dev` chỉ áp thêm migration mới. Môi trường chạy thật dùng `npx prisma migrate deploy`.
 
-Tài khoản mẫu (mật khẩu `Bia@2026` hoặc biến `SEED_PASSWORD`): `phucvu01`, `phucvu02`, `bep01`, `quaybia01`, `thungan01`, `quanca01`. Quản ca có PIN `2468` (hoặc `SEED_PIN`) để thử UC-G04. Seed không sửa tài khoản đã có, nên CSDL tạo trước ngày 05/12 cần xóa `quanca01` rồi seed lại nếu muốn có PIN.
+Tài khoản mẫu (mật khẩu `Bia@2026` hoặc biến `SEED_PASSWORD`): `phucvu01`, `phucvu02`, `bep01`, `quaybia01`, `thungan01`, `quanca01`. Quản ca có PIN `2468` (hoặc `SEED_PIN`) để thử UC-G04; các nhân viên khác có PIN `1357` (hoặc `SEED_STAFF_PIN`) để thử đăng nhập nhanh bằng PIN (UC-G01 A6). Seed không sửa tài khoản đã có, nên CSDL tạo trước ngày 05/12 cần xóa `quanca01` rồi seed lại nếu muốn có PIN.
 
 Đã chạy thử trên PostgreSQL 16: áp các migration lên CSDL trống, seed hai lần (lần hai không tạo trùng), kiểm tra các ràng buộc ở mục 4 bằng câu lệnh vi phạm (đều bị chặn).
 
