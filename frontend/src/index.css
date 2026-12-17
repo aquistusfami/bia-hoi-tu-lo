@@ -168,6 +168,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.8125rem; }
 .chip { flex: none; min-width: 64px; background: var(--surface); color: var(--text); border-color: var(--line-strong); font-weight: 700; }
 .chip:hover { background: var(--well); }
 .chip[aria-pressed='true'] { background: var(--text); color: #fff; border-color: var(--text); }
+.menu-search { width: 100%; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .menu-tile { position: relative; display: grid; align-content: start; justify-items: start; gap: 2px; min-height: 84px; padding: 10px 12px; text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); font-weight: 400; }
 .menu-tile:hover { background: var(--accent-soft); border-color: var(--accent); }
