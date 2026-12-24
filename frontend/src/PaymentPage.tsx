@@ -511,6 +511,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const requestKey = useRef<string | null>(null)
+  const requestContent = useRef('') // phương thức và số tiền đã gửi với requestKey
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
   const [discounting, setDiscounting] = useState(false)
   const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
@@ -575,6 +576,11 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    // BR-E12: chỉ gửi lại đúng nội dung cũ mới dùng lại mã. Đổi phương thức hoặc số tiền là lần thu khác: dùng mã cũ thì
+    // máy chủ trả lại giao dịch trước và khoản mới không được ghi. Lần trước đã ghi thì invoiceVersion cũ bị chặn 409.
+    const content = `${method}:${value}`
+    if (requestContent.current !== content) requestKey.current = null
+    requestContent.current = content
     requestKey.current ??= createIdempotencyKey()
     const common = { invoiceVersion: invoice.version, requestKey: requestKey.current }
     const r = await send(`/invoices/${invoice.id}/payments`, method === 'CASH' ? { method, tendered: value, ...common } : { method, amount: value, ...common })

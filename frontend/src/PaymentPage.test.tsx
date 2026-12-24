@@ -6,6 +6,7 @@ import { PaymentPage } from './PaymentPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 const api = vi.hoisted(() => vi.fn())
+const newKey = vi.hoisted(() => vi.fn())
 const ApiError = vi.hoisted(() => class ApiError extends Error {
   readonly status: number
   readonly code?: string
@@ -16,7 +17,7 @@ const ApiError = vi.hoisted(() => class ApiError extends Error {
   }
 })
 vi.mock('./api', () => ({ api, ApiError }))
-vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: () => 'k1' }))
+vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: newKey }))
 
 let host: HTMLDivElement
 let root: Root
@@ -39,6 +40,8 @@ beforeEach(() => {
     '/sessions/1/invoice': { invoices: [invoice] },
     [supervisorPath]: [{ id: 2, fullName: 'Bình' }],
   }
+  let keys = 0
+  newKey.mockReset().mockImplementation(() => `k${++keys}`)
   api.mockReset().mockImplementation(async (path: string) => responses[path])
 })
 
@@ -312,4 +315,58 @@ it('BR-E04: tờ in ghi riêng tiền chai trả lại từ két', async () => {
   await click('In hóa đơn')
   expect(document.querySelector('.receipt')!.textContent).toContain('1 × 380.000380.000Trừ chai trả lại-95.000')
   vi.unstubAllGlobals()
+})
+
+// Lần gửi đầu tới máy chủ nhưng mất phản hồi; trả về nội dung các lần gửi thu tiền.
+async function loseFirstPayment() {
+  const pending = { ...invoice, version: 2, payments: [{ id: 9, method: 'BANK_TRANSFER', status: 'PENDING', amount: 100000, excessAmount: 0 }] }
+  responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, version: 1 }] }
+  responses['/invoices/1'] = pending
+  const sent: { method: string; requestKey: string; invoiceVersion: number; amount?: number; tendered?: number }[] = []
+  api.mockImplementation(async (path: string, init?: { body: string }) => {
+    if (path !== '/invoices/1/payments') return responses[path]
+    const body = JSON.parse(init!.body)
+    sent.push(body)
+    if (sent.length === 1) throw new TypeError('Failed to fetch')
+    // Như máy chủ: cùng mã thì trả giao dịch cũ, mã mới kèm phiên bản cũ thì 409.
+    if (body.requestKey === sent[0].requestKey) return { invoice: pending, change: 0 }
+    throw new ApiError('Hóa đơn vừa được cập nhật', 409, 'INVOICE_CHANGED')
+  })
+  await requestPayment()
+  await click('Thanh toán ')
+  await click('Chuyển khoản')
+  await click('Tạo yêu cầu chuyển khoản')
+  expect(host.querySelector('.invoice [role=alert]')?.textContent).toContain('Chưa nhận được phản hồi')
+  return sent
+}
+
+it('BR-E12: mất phản hồi rồi bấm lại y nguyên thì giữ mã chống trùng', async () => {
+  const sent = await loseFirstPayment()
+  await click('Tạo yêu cầu chuyển khoản')
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toEqual(sent[0])
+})
+
+it('BR-E12: mất phản hồi chuyển khoản rồi đổi sang tiền mặt thì dùng mã mới và báo hóa đơn đã đổi (#163)', async () => {
+  const sent = await loseFirstPayment()
+  await click('Tiền mặt')
+  await click('Khách đưa đủ')
+  await click('Xác nhận thu tiền')
+  expect(sent[1]).toMatchObject({ method: 'CASH', tendered: 100000, invoiceVersion: 1 })
+  expect(sent[1].requestKey).not.toBe(sent[0].requestKey)
+  expect(host.querySelector('.invoice [role=alert]')?.textContent).toContain('Hóa đơn vừa được cập nhật')
+  expect(host.querySelector('.invoice')?.textContent).toContain('Chuyển khoản 100.000đ')
+  expect(host.textContent).not.toContain('Tiền thừa trả khách')
+})
+
+it('BR-E12: mất phản hồi rồi đổi số tiền thì dùng mã mới', async () => {
+  const sent = await loseFirstPayment()
+  const money = host.querySelector<HTMLInputElement>('.money')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(money, '50.000')
+    money.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click('Tạo yêu cầu chuyển khoản')
+  expect(sent[1].amount).toBe(50000)
+  expect(sent[1].requestKey).not.toBe(sent[0].requestKey)
 })
