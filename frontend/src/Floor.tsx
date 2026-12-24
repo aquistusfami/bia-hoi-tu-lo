@@ -1,5 +1,4 @@
 import { allTables, matchesTable } from './table-filter'
-import { TableFilter } from './TableFilter'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent } from './realtime'
@@ -12,11 +11,13 @@ interface Area { id: number; name: string; tables: Table[] }
 interface MySession { id: number; status: string; tables: { id: number; code: string }[] }
 // /checkout/sessions (phục vụ, thu ngân, quản ca) cho số khách, giờ vào; /ready-lines (phục vụ) cho món chờ mang.
 interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[] }
-interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number }
+interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number; qtyOrdered: number; qtyCancelled: number; qtyServed: number }
 interface MergePreview { sessionId: number; status: string; orderCount: number; paidAmount: number }
 interface HeldTable { tableId: number; code: string; arrivalTime: string }
 
 const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+// qtyReadyToServe chưa trừ phần hủy sau khi làm xong (BR-C01), tính như màn Mang món.
+const readyQty = (l: ReadyLine) => Math.max(0, Math.min(l.qtyReadyToServe, l.qtyOrdered - l.qtyCancelled - l.qtyServed))
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 
 const statusText: Record<TableStatus, string> = {
@@ -25,6 +26,20 @@ const statusText: Record<TableStatus, string> = {
   NEEDS_CLEANING: 'Chờ dọn',
   OUT_OF_SERVICE: 'Ngừng sử dụng',
 }
+const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
+const guestChoices = [1, 2, 3, 4, 5, 6, 7, 8]
+
+/** Khung ghép, gộp, chuyển bàn nằm dưới sơ đồ: cuộn tới khi vừa mở để không phải tự tìm. */
+const reveal = (el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'start' }) }
+
+/** Cốc bia vàng: chỉ dùng cho món đã xong, chờ mang ra. */
+const BeerGlass = () => (
+  <svg viewBox="0 0 24 28" width="17" height="20" aria-hidden="true">
+    <path fill="#e08a00" stroke="#2a1b00" strokeWidth="1.6" d="M4.6 7h14.8l-1.7 18.5H6.3z" />
+    <path fill="#fff" stroke="#2a1b00" strokeWidth="1.6" d="M5.6 11.2a3.3 3.3 0 0 1-1.3-6.3 4 4 0 0 1 6-2.7 4.2 4.2 0 0 1 6.3.5 3.6 3.6 0 0 1 2.4 8.2c-1 .7-2.4.6-3.2-.2-.6 1.7-2.8 1.8-3.6.3-1.2 1.7-3.6 1.6-4.2-.1-.6.6-1.6.7-2.4.3z" />
+  </svg>
+)
+
 // BR-G05: lý do chuyển bàn chọn từ danh sách (session-transfer.service.ts).
 const reasons = {
   CUSTOMER_CHANGED_MIND: 'Khách đổi ý',
@@ -152,15 +167,40 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))
   const mineOf = (id: number) => sessions.find((s) => s.tables.some((t) => t.id === id))
-  const readyAt = (code: string) => ready.filter((l) => l.tables.some((t) => t.code === code)).reduce((n, l) => n + l.qtyReadyToServe, 0)
+  const readyAt = (code: string) => ready.filter((l) => l.tables.some((t) => t.code === code)).reduce((n, l) => n + readyQty(l), 0)
   const heldAt = (code: string) => held.find((h) => h.code === code)
-  const sessionText: Record<string, string> = { AWAITING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán' }
+  // mine có cả phiên Đã thanh toán (BR-B01); info (/checkout/sessions) có phiên của mọi người (BR-B07).
+  const statusOf = (t: Table) => (t.status === 'OCCUPIED' ? mineOf(t.id)?.status ?? infoOf(t.code)?.status : undefined)
 
-  const free = areas.flatMap((a) => a.tables).filter((t) => t.status === 'AVAILABLE' && !heldAt(t.code))
+  const tables = areas.flatMap((a) => a.tables)
+  const free = tables.filter((t) => t.status === 'AVAILABLE' && !heldAt(t.code))
+  const paying = tables.filter((t) => statusOf(t) === 'AWAITING_PAYMENT').length
+  const counts = [
+    { cls: 'AVAILABLE', text: 'Trống', n: free.length },
+    { cls: 'OCCUPIED', text: 'Có khách', n: tables.filter((t) => t.status === 'OCCUPIED').length - paying },
+    { cls: 'pay', text: 'Chờ thanh toán', n: paying },
+    { cls: 'NEEDS_CLEANING', text: 'Chờ dọn', n: tables.filter((t) => t.status === 'NEEDS_CLEANING').length },
+    { cls: 'booked', text: 'Đã đặt', n: tables.filter((t) => t.status === 'AVAILABLE').length - free.length },
+    { cls: 'OUT_OF_SERVICE', text: 'Ngừng sử dụng', n: tables.filter((t) => t.status === 'OUT_OF_SERVICE').length },
+  ].filter((c, i) => i < 4 || c.n > 0)
+  const readyTotal = ready.reduce((n, l) => n + readyQty(l), 0)
+  const pickedTables = tables.filter((t) => picked.includes(t.id))
+  const seats = pickedTables.reduce((n, t) => n + t.capacity, 0)
   const visible = areas.map((area) => ({
     ...area,
     tables: area.tables.filter((t) => matchesTable(filter, area.name, t.code) && (!onlyFree || free.includes(t))),
   })).filter((area) => area.tables.length)
+  const activeMine = active && sessions.find((s) => s.id === active.sessionId)
+  const startMove = (s: MySession, from = s.tables[0]?.id ?? 0) => {
+    setAttaching(null)
+    setMerging(null)
+    setMoving({ sessionId: s.id, from, to: '', reason: 'CUSTOMER_CHANGED_MIND', note: '' })
+  }
+  // BR-A11: khách đông thì thêm bàn liền kề, nên bàn cùng khu vực đứng trước.
+  const nearFirst = (code: string) => {
+    const near = areas.find((a) => a.tables.some((t) => t.code === code))?.tables ?? []
+    return [...free.filter((t) => near.includes(t)), ...free.filter((t) => !near.includes(t))]
+  }
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   // Mỗi phiên chỉ hiện một bàn đại diện khi chọn phiên để gộp.
   const mergeChoices = (() => {
@@ -180,12 +220,16 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
     <section>
       <div className="floor-title">
         <h2>Sơ đồ bàn</h2>
-        <label className="inline"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} />Chỉ bàn trống</label>
+        <label className="choice"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} />Chỉ bàn trống</label>
       </div>
-      <TableFilter value={filter} onChange={setFilter} areas={areas.map((a) => a.name)} />
-      <div className="legend" aria-hidden="true">
-        {(['AVAILABLE', 'OCCUPIED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE'] as const).map((st) => (
-          <span key={st}><i className={`swatch ${st}`} />{statusText[st]}</span>
+      <div className="legend">
+        {counts.map((c) => <span key={c.cls}><i className={`swatch ${c.cls}`} />{c.text} <strong>{c.n}</strong></span>)}
+        {readyTotal > 0 && <span><span className="flag"><BeerGlass />{readyTotal}</span>phần chờ mang ra</span>}
+      </div>
+      <input className="find-table" type="search" aria-label="Tìm mã bàn" placeholder="Tìm mã bàn" value={filter.code} onChange={(e) => setFilter({ ...filter, code: e.target.value })} />
+      <div className="chips" role="group" aria-label="Khu vực">
+        {['', ...areas.map((a) => a.name)].map((name) => (
+          <button key={name} type="button" className="chip" aria-pressed={filter.area === name} onClick={() => setFilter({ ...filter, area: name })}>{name || 'Tất cả'}</button>
         ))}
       </div>
       {areas.length > 0 && free.length === 0 && <p role="status">Không còn bàn phù hợp. Vui lòng báo khách chờ hoặc từ chối nhận khách.</p>}
@@ -202,15 +246,14 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             {area.tables.map((t) => {
               const info = t.status === 'OCCUPIED' ? infoOf(t.code) : undefined
               const mine = t.status === 'OCCUPIED' ? mineOf(t.id) : undefined
-              // mine có cả phiên Đã thanh toán (BR-B01); info (/checkout/sessions) có phiên của mọi người (BR-B07).
               const sid = mine?.id ?? info?.id
-              const st = mine?.status ?? info?.status
+              const st = statusOf(t)
               const waiting = t.status === 'OCCUPIED' ? readyAt(t.code) : 0
               const booked = t.status === 'AVAILABLE' ? heldAt(t.code) : undefined
               return (
                 <button
                   key={t.id}
-                  className={`table-tile ${t.status}${st && sessionText[st] ? ' pay' : ''}`}
+                  className={`table-tile ${t.status}${st === 'AWAITING_PAYMENT' ? ' pay' : ''}`}
                   disabled={busy || !!booked || !(t.status === 'AVAILABLE' || t.status === 'NEEDS_CLEANING' || (!!onOpenSession && !!sid))}
                   aria-pressed={t.status === 'AVAILABLE' ? picked.includes(t.id) : undefined}
                   onClick={() => {
@@ -227,9 +270,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
                       : info ? `${info.guestCount} khách · ${minutesSince(info.openedAt)} phút`
                       : `${t.capacity} chỗ`}
                   </span>
-                  {waiting > 0 && <span className="flag">{waiting} món chờ</span>}
+                  {waiting > 0 && <span className="flag" role="img" aria-label={`${waiting} phần chờ mang ra`}><BeerGlass />{waiting}</span>}
                   {booked && (
-                    <span className="flag">Đã đặt {new Date(booked.arrivalTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="held">Đã đặt {new Date(booked.arrivalTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
                   )}
                 </button>
               )
@@ -248,21 +291,32 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
       {picked.length > 0 && (
         <div className="opener">
-          <span className="opener-title">Mở phiên {areas.flatMap((a) => a.tables).filter((t) => picked.includes(t.id)).map((t) => t.code).join(', ')}</span>
-          <label>
-            Số khách
-            <input type="number" min={1} inputMode="numeric" value={guests} onChange={(e) => setGuests(e.target.value)} />
-          </label>
-          <button disabled={busy || !guests} onClick={() => void open()}>Mở phiên</button>
+          <span className="opener-title">Mở bàn {pickedTables.map((t) => t.code).join(', ')} · {seats} chỗ</span>
+          <div className="guests" role="group" aria-label="Chọn số khách">
+            <span>Số khách</span>
+            {guestChoices.map((n) => (
+              <button key={n} type="button" className="chip" aria-pressed={guests === String(n)} aria-label={`${n} khách`} onClick={() => setGuests(String(n))}>{n}</button>
+            ))}
+            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guestChoices.includes(Number(guests)) ? '' : guests} onChange={(e) => setGuests(e.target.value)} />
+          </div>
+          {/* BR-A11: chỉ nhắc, nhân viên vẫn quyết định. */}
+          {Number(guests) > seats && <span className="opener-title" role="status">Quá số chỗ, có thể chạm thêm bàn trống bên cạnh.</span>}
+          <button disabled={busy || !(Number(guests) >= 1)} onClick={() => void open()}>{Number(guests) >= 1 ? `Mở bàn, ${guests} khách` : 'Chọn số khách'}</button>
           <button className="secondary" onClick={() => setPicked([])}>Bỏ chọn</button>
         </div>
       )}
 
       {active && (
         <div className="opener">
-          <span className="opener-title">Bàn {active.code}</span>
+          <span className="opener-title">Bàn {active.code}{activeMine && ` · ${sessionText[activeMine.status] ?? 'Đang phục vụ'}`}</span>
           {onOpenSession && (
             <button disabled={busy} onClick={() => { const id = active.sessionId; setActive(null); onOpenSession(id) }}>Mở phiên</button>
+          )}
+          {activeMine?.status === 'PAID' && (
+            <button disabled={busy} onClick={() => { setActive(null); void run(`/sessions/${activeMine.id}/close`, { guestsLeft: true }) }}>Khách đã rời</button>
+          )}
+          {activeMine && (
+            <button className="secondary" disabled={busy || free.length === 0} onClick={() => { startMove(activeMine, activeMine.tables.find((t) => t.code === active.code)?.id); setActive(null) }}>Chuyển bàn</button>
           )}
           <button
             className="secondary"
@@ -270,6 +324,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             onClick={() => {
               setAttaching({ sessionId: active.sessionId, code: active.code, tableIds: [], reason: 'PARTY_GREW', note: '' })
               setMerging(null)
+              setMoving(null)
               setActive(null)
             }}
           >
@@ -281,6 +336,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             onClick={() => {
               setMerging({ sessionId: active.sessionId, code: active.code, otherTableId: 0, otherSessionId: 0, preview: null, confirmed: false })
               setAttaching(null)
+              setMoving(null)
               setActive(null)
             }}
           >
@@ -290,22 +346,22 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
         </div>
       )}
 
-      {sessions.length > 0 && <h3>Phiên tôi phụ trách</h3>}
+      {sessions.length > 0 && <h3>Bàn tôi phụ trách</h3>}
       {sessions.map((s) => (
         <div key={s.id} className="row session-row">
-          <span>Phiên {s.id} · bàn {s.tables.map((t) => t.code).join(', ')} · {s.status === 'PAID' ? 'Đã thanh toán' : s.status === 'AWAITING_PAYMENT' ? 'Chờ thanh toán' : 'Đang phục vụ'}</span>
-          <button className="secondary" disabled={busy} onClick={() => setMoving({ sessionId: s.id, from: s.tables[0]?.id ?? 0, to: '', reason: 'CUSTOMER_CHANGED_MIND', note: '' })}>
+          <span><strong>Bàn {s.tables.map((t) => t.code).join(', ')}</strong> · {sessionText[s.status] ?? 'Đang phục vụ'}</span>
+          <button className="secondary" disabled={busy} onClick={() => startMove(s)}>
             Chuyển bàn
           </button>
           {s.status === 'PAID' && (
-            <button disabled={busy} onClick={() => void run(`/sessions/${s.id}/close`, { guestsLeft: true })}>Khách đã rời, đóng phiên</button>
+            <button disabled={busy} onClick={() => void run(`/sessions/${s.id}/close`, { guestsLeft: true })}>Khách đã rời</button>
           )}
         </div>
       ))}
 
       {moving && (
-        <div className="transfer">
-          <h3>Chuyển bàn phiên {moving.sessionId}</h3>
+        <div className="transfer" ref={reveal}>
+          <h3>Chuyển bàn {sessions.find((s) => s.id === moving.sessionId)?.tables.map((t) => t.code).join(', ')}</h3>
           <label>
             Từ bàn
             <select value={moving.from} onChange={(e) => setMoving({ ...moving, from: Number(e.target.value) })}>
@@ -332,18 +388,19 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             </label>
           )}
           <div className="row">
-            <button disabled={busy || !moving.to} onClick={() => void transfer()}>Chuyển</button>
+            <button disabled={busy || !moving.to || (moving.reason === 'OTHER' && !moving.note.trim())} onClick={() => void transfer()}>Chuyển</button>
             <button className="secondary" onClick={() => setMoving(null)}>Hủy</button>
           </div>
         </div>
       )}
 
       {attaching && (
-        <div className="transfer">
-          <h3>Ghép thêm bàn vào phiên bàn {attaching.code}</h3>
+        <div className="transfer" ref={reveal}>
+          <h3>Ghép thêm bàn vào bàn {attaching.code}</h3>
           {free.length === 0 && <p>Không còn bàn trống để ghép.</p>}
-          {free.map((t) => (
-            <label key={t.id}>
+          <div className="row pick-tables">
+          {nearFirst(attaching.code).map((t) => (
+            <label key={t.id} className="choice">
               <input
                 type="checkbox"
                 checked={attaching.tableIds.includes(t.id)}
@@ -355,6 +412,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
               {t.code} ({t.capacity} chỗ)
             </label>
           ))}
+          </div>
           <label>
             Lý do
             <select value={attaching.reason} onChange={(e) => setAttaching({ ...attaching, reason: e.target.value as keyof typeof reasons })}>
@@ -380,7 +438,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       )}
 
       {merging && (
-        <div className="transfer">
+        <div className="transfer" ref={reveal}>
           <h3>Gộp phiên khác vào phiên bàn {merging.code}</h3>
           <label>
             Phiên sẽ gộp vào phiên này
@@ -397,7 +455,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
               phiên kia đóng lại.
             </p>
           )}
-          <label>
+          <label className="inline">
             <input type="checkbox" checked={merging.confirmed} onChange={(e) => setMerging({ ...merging, confirmed: e.target.checked })} />
             Hai nhóm khách đã đồng ý gộp bàn
           </label>

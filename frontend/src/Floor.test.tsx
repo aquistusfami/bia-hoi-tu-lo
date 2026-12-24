@@ -192,3 +192,32 @@ it('lọc mã bàn không phân biệt hoa thường, giữ lựa chọn khi đ�
   clickButton('Xóa bộ lọc')
   expect(button('A3').getAttribute('aria-pressed')).toBe('true')
 })
+
+it('BR-A10: chạm bàn, chọn số khách một chạm rồi mở bàn; quá số chỗ thì nhắc (BR-A11)', async () => {
+  const bodies: unknown[] = []
+  mockFloor(async (path, init) => { if (path === '/sessions') { bodies.push(JSON.parse(String(init?.body))); return {} } })
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  clickTable('A3')
+  expect(button('Chọn số khách').disabled).toBe(true)
+  const guests = (n: number) => act(() => host.querySelector<HTMLButtonElement>(`[aria-label="${n} khách"]`)!.click())
+  guests(4)
+  expect(host.textContent).toContain('Quá số chỗ')
+  guests(2)
+  expect(host.textContent).not.toContain('Quá số chỗ')
+  clickButton('Mở bàn, 2 khách')
+  await flush()
+  expect(bodies).toEqual([{ guestCount: 2, tableIds: [3] }])
+})
+
+it('đếm bàn theo trạng thái, món chờ mang không tính phần đã hủy', async () => {
+  mockFloor(() => undefined)
+  const base = apiMock.getMockImplementation()!
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) =>
+    path === '/ready-lines' ? [{ tables: [{ code: 'A1' }], qtyReadyToServe: 3, qtyOrdered: 3, qtyCancelled: 1, qtyServed: 0 }]
+      : path === '/checkout/sessions' ? [busy[0], { ...busy[1], status: 'AWAITING_PAYMENT' }] : base(path, init))
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  await flush()
+  const legend = host.querySelector('.legend')!.textContent
+  for (const part of ['Trống 1', 'Có khách 1', 'Chờ thanh toán 1', 'Chờ dọn 0', '2phần chờ mang ra']) expect(legend).toContain(part)
+  expect(host.querySelector('.table-tile [aria-label="2 phần chờ mang ra"]')).not.toBeNull()
+})
