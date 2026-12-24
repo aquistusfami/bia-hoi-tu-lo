@@ -48,7 +48,7 @@ Quy ước chung cho cả nhóm:
 6. Hệ thống gửi yêu cầu xác nhận tới màn hình quầy bia.
 7. Quầy bia nhận lại đồ, xác nhận đúng số lượng. Hệ thống cộng số đã trả của dòng món (BR-C08): đơn vị thường cộng vào số đã trả `qtyReturned` (đếm theo đơn vị bán), dòng két cộng vào số chai đã trả `bottlesReturned`; nếu dòng không còn số lượng tính tiền (đơn vị thường trả hết phần chưa miễn, hoặc dòng két trả hết số chai đã phục vụ chưa miễn) thì chuyển sang **Đã trả**.
 8. Hệ thống tính **tạm tính** theo mục 2: từng dòng (món, đơn vị bán, số lượng tính tiền, đơn giá đã chốt lúc gọi, thành tiền), tổng tiền hàng, giảm giá (nếu đã có hóa đơn Mở/Trả một phần), thuế theo nhóm (tham khảo), số đã thu và **còn phải trả** (BR-E03, BR-E04, BR-E06, BR-H03).
-9. Hệ thống hiện phiếu tạm tính; nhân viên in hoặc đưa màn hình cho khách xem. Phiếu ghi rõ "Tạm tính – chưa thu tiền" và thời điểm lập (BR-E05). Use case kết thúc; thu tiền theo UC-E02.
+9. Hệ thống hiện phiếu tạm tính; nhân viên in hoặc đưa màn hình cho khách xem. Màn hình ghi rõ chưa thu tiền và thời điểm lập; bản in ghi "PHIẾU TẠM TÍNH", "CHƯA THANH TOÁN", thời điểm lập và "Giá đã gồm thuế GTGT", không in số thuế (BR-E05, BR-H03). Use case kết thúc; thu tiền theo UC-E02.
 
 #### Luồng thay thế
 
@@ -67,7 +67,7 @@ Quy ước chung cho cả nhóm:
 - Quyền "Kiểm đồ, tạm tính": phục vụ, thu ngân, quản ca; "Xác nhận đồ trả": quầy bia, quản ca (ma trận nhóm G, BR-G01).
 - Phiếu tạm tính chỉ để xem, không thu tiền, không tạo hóa đơn (BR-E05).
 - Đơn giá lấy theo giá chốt trên dòng món lúc gọi (BR-B02), không theo bảng giá hiện tại.
-- Thuế trên phiếu tạm tính tính theo thuế suất tại thời điểm lập phiếu, chỉ để tham khảo; thuế chính thức chốt khi lập hóa đơn (BR-H02).
+- Thuế tạm tính lấy theo thuế suất tại thời điểm lập phiếu, chỉ hiện trên màn hình để tham khảo; thuế chính thức chốt khi hóa đơn sang Đã thanh toán (BR-H02).
 - Yêu cầu xác nhận đồ trả tới quầy bia theo thời gian thực; thao tác phản hồi ≤ 1 giây (NFR02).
 - Chữ ≥ 16px, nút ≥ 44px (NFR09).
 
