@@ -16,7 +16,7 @@ const ApiError = vi.hoisted(() => class ApiError extends Error {
   }
 })
 vi.mock('./api', () => ({ api, ApiError }))
-vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn() }))
+vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: () => 'k1' }))
 
 let host: HTMLDivElement
 let root: Root
@@ -240,4 +240,34 @@ it('BR-E05: hết phiên đăng nhập khi kiểm tra thì báo đăng nhập l�
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('BR-E09: bấm bàn phím số nhập tiền khách đưa, hiện tiền thừa, gửi đúng số tiền', async () => {
+  const paid = { ...invoice, status: 'PAID', paid: 100000, remaining: 0 }
+  responses['/invoices/1/payments'] = { invoice: paid, change: 50000 }
+  await requestPayment()
+  await click('Thanh toán ')
+  for (const key of ['1', '5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+  expect(host.querySelector<HTMLInputElement>('.money')!.value).toBe('150.000')
+  expect(host.querySelector('.change')?.textContent).toContain('50.000đ')
+  await click('Xác nhận thu tiền')
+  const [, init] = api.mock.calls.find(([path]) => path === '/invoices/1/payments')!
+  expect(JSON.parse(init.body)).toMatchObject({ method: 'CASH', tendered: 150000 })
+})
+
+it('UC-E02: tờ in hóa đơn có số hóa đơn, bàn, thuế và tiền thừa', async () => {
+  vi.stubGlobal('print', vi.fn())
+  responses['/sessions/1/invoice'] = { invoices: [{
+    ...invoice, status: 'PAID', paid: 100000, remaining: 0, issuedAt: new Date().toISOString(),
+    lines: [{ orderLineId: 1, name: 'Nem (Đĩa)', quantity: 2, unitPrice: 50000, amount: 100000 }],
+    taxLines: [{ taxGroupId: 1, rate: 8, taxAmount: 7407, netAmount: 92593 }],
+    payments: [{ id: 3, method: 'CASH', status: 'SUCCEEDED', amount: 100000, tenderedAmount: 150000, changeAmount: 50000, excessAmount: 0 }],
+  }] }
+  await requestPayment()
+  await click('Thanh toán ')
+  await click('In hóa đơn')
+  const paper = document.querySelector('.receipt')!.textContent
+  for (const text of ['HÓA ĐƠN THANH TOÁN', 'HD1', 'A01', '2 × 50.000', 'Thuế 8% trên 92.593đ7.407đ', 'Tiền mặt150.000đ', 'Tiền thừa trả khách50.000đ']) expect(paper).toContain(text)
+  expect(paper).not.toContain('CHƯA THANH TOÁN')
+  vi.unstubAllGlobals()
 })

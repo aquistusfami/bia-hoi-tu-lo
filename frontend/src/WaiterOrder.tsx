@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from './api'
 import type { MenuItem } from './MenuAdmin'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
+import { Stepper } from './Stepper'
 
 interface OpenSession {
   id: number
@@ -27,17 +28,22 @@ interface SessionOrder {
   lines: DraftLine[]
 }
 
+// Màn hẹp thì giỏ thu thành một thanh để nhường chỗ cho thực đơn; màn rộng giỏ nằm cột bên, luôn mở.
+const narrow = () => window.matchMedia?.('(width < 960px)').matches ?? false
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
+
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
 export function WaiterOrder({ userId, initialSessionId }: { userId: number; initialSessionId?: number }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
   const [sessionId, setSessionId] = useState(initialSessionId ? String(initialSessionId) : '')
-  const [group, setGroup] = useState<'ALL' | 'BAR' | 'KITCHEN'>('ALL')
+  const [group, setGroup] = useState<'ALL' | 'BAR' | 'KITCHEN' | 'FAST'>('ALL')
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [query, setQuery] = useState('')
   const [orders, setOrders] = useState<SessionOrder[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [compact, setCompact] = useState(false)
+  const [compact, setCompact] = useState(narrow)
+  const [noteFor, setNoteFor] = useState<number | null>(null) // dòng nháp đang ghi chú
   const [confirmed, setConfirmed] = useState(false)
   const [sent, setSent] = useState('')
   const pendingSubmitRef = useRef<{ orderId: number; key: string } | null>(null)
@@ -73,7 +79,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [cartSessionId, setCartSessionId] = useState(sessionId)
   if (cartSessionId !== sessionId) {
     setCartSessionId(sessionId)
-    setCompact(false)
+    setCompact(narrow())
+    setNoteFor(null)
     setOrders([])
     setConfirmed(false)
     setSent('')
@@ -92,7 +99,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   useRealtimeEvent('menu.availability_changed', useCallback(() => { void load() }, [load]))
   const selectedSession = sessions.find((session) => String(session.id) === sessionId)
 
-  // BR-B07: mỗi nhân viên một order nháp; giỏ và Bớt 1 chỉ đụng dòng của chính mình.
+  // BR-B07: mỗi nhân viên một order nháp; giỏ chỉ đụng dòng của chính mình.
   const draftOrder = orders.find((o) => !o.sentAt && o.createdById === userId)
   const draftLines = draftOrder?.lines ?? []
 
@@ -151,7 +158,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
 
     pendingSubmitRef.current = null
     setConfirmed(false)
-    setCompact(false)
+    setCompact(narrow())
     setSent(`Đã gửi ${draftLines.reduce((n, l) => n + l.qtyOrdered, 0)} phần tới bếp/quầy`)
     setOrders((prev) => prev.filter((o) => o.id !== draftOrder.id))
 
@@ -166,13 +173,16 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     }
   }
 
-  async function removeDraft(line: DraftLine) {
+  // BR-B04: chưa gửi thì sửa, xóa tự do; sửa xong phải đọc lại cho khách.
+  async function editDraft(line: DraftLine, change: { qtyOrdered?: number; note?: string | null }) {
     setBusy(true)
+    setError('')
     try {
-      if (line.qtyOrdered > 1) await api(`/order-lines/${line.id}`, { method: 'PATCH', body: JSON.stringify({ qtyOrdered: line.qtyOrdered - 1 }) })
-      else await api(`/order-lines/${line.id}`, { method: 'DELETE' })
+      if (change.qtyOrdered !== undefined && change.qtyOrdered < 1) await api(`/order-lines/${line.id}`, { method: 'DELETE' })
+      else await api(`/order-lines/${line.id}`, { method: 'PATCH', body: JSON.stringify(change) })
       pendingSubmitRef.current = null
       setConfirmed(false)
+      setNoteFor(null)
       const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
       setOrders(r.orders)
     } catch (err) {
@@ -182,25 +192,38 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     }
   }
 
-  // Mỗi lần chạm thêm một dòng số lượng 1; giỏ gộp theo đơn vị bán cho dễ đọc lại với khách.
-  const byUnit = new Map<number, DraftLine[]>()
-  for (const l of draftLines) byUnit.set(l.saleUnit.id, [...(byUnit.get(l.saleUnit.id) ?? []), l])
-  const cart = [...byUnit.values()].map((lines) => ({
+  // Giỏ gộp theo đơn vị bán và ghi chú cho dễ đọc lại với khách; món có ghi chú riêng thì đứng riêng.
+  const byUnit = new Map<string, DraftLine[]>()
+  for (const l of draftLines) {
+    const key = `${l.saleUnit.id}|${l.note ?? ''}`
+    byUnit.set(key, [...(byUnit.get(key) ?? []), l])
+  }
+  const cart = [...byUnit].map(([key, lines]) => ({
+    key,
     unit: lines[0].saleUnit,
+    note: lines[0].note,
     qty: lines.reduce((n, l) => n + l.qtyOrdered, 0),
-    removable: lines.filter((l) => l.status === 'NOT_SENT'),
+    editable: lines.filter((l) => l.status === 'NOT_SENT').at(-1),
   }))
-  const qtyInCart = (unitId: number) => cart.find((c) => c.unit.id === unitId)?.qty ?? 0
-  const groups = { ALL: 'Tất cả', BAR: 'Bia, đồ uống', KITCHEN: 'Món bếp' } as const
+  const cartQty = cart.reduce((n, c) => n + c.qty, 0)
+  const cartTotal = cart.reduce((n, c) => n + c.qty * c.unit.price, 0)
+  const qtyInCart = (unitId: number) => cart.reduce((n, c) => n + (c.unit.id === unitId ? c.qty : 0), 0)
+  // Món bàn này đã gọi, mới nhất trước: bia hơi thường gọi thêm nhiều lượt.
+  const units = menu.filter((m) => m.active && !m.soldOut).flatMap((m) => m.saleUnits.map((u) => ({ ...u, item: m.name })))
+  const sentIds = orders.filter((o) => o.sentAt).sort((a, b) => b.id - a.id).flatMap((o) => o.lines).filter((l) => l.status !== 'CANCELLED').map((l) => l.saleUnit.id)
+  const again = [...new Set(sentIds)].flatMap((id) => units.find((u) => u.id === id) ?? []).slice(0, 6)
+  const groups = { ALL: 'Tất cả', BAR: 'Bia, đồ uống', KITCHEN: 'Món bếp', FAST: 'Ra nhanh' } as const
   const q = fold(query.trim())
-  // Đang tìm thì tìm trong mọi nhóm, khỏi phải đổi nhóm trước.
-  const shown = menu.filter((m) => m.active && !m.soldOut && (q ? fold(m.name).includes(q) : group === 'ALL' || m.station === group))
+  // Đang tìm thì tìm trong mọi nhóm, khỏi phải đổi nhóm trước. Món hết vẫn hiện mờ ở cuối để trả lời khách (BR-B03).
+  const shown = menu
+    .filter((m) => m.active && (q ? fold(m.name).includes(q) : group === 'ALL' || (group === 'FAST' ? m.quickServe : m.station === group)))
+    .sort((a, b) => Number(a.soldOut) - Number(b.soldOut))
 
   return (
     <section className="order">
       <div className="menu-browser">
         <h2>Gọi món</h2>
-        {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở phiên ở Sơ đồ bàn trước.</p>}
+        {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở bàn ở Sơ đồ bàn trước.</p>}
         <div className="chips" role="group" aria-label="Bàn">
           {sessions.map((s) => (
             <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => { setSessionId(String(s.id)); setSent('') }}>
@@ -208,6 +231,16 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
             </button>
           ))}
         </div>
+        {selectedSession?.status === 'AWAITING_PAYMENT' && <p className="hint">Bàn đang chờ thanh toán. Gọi thêm thì bàn quay lại Đang phục vụ và phải lập tạm tính lại.</p>}
+        {selectedSession?.status === 'PAID' && <p className="hint">Bàn này đã thanh toán. Món gọi thêm sẽ vào hóa đơn mới.</p>}
+        {selectedSession && again.length > 0 && (
+          <div className="again">
+            <h3>Bàn này đã gọi, chạm để thêm</h3>
+            <div className="row">
+              {again.map((u) => <button key={u.id} type="button" className="secondary" disabled={busy} onClick={() => void addLine(u.id)}>+1 {u.item} {u.name.toLowerCase()}</button>)}
+            </div>
+          </div>
+        )}
         {selectedSession && (
           <details className="qr-share">
             <summary>Mã QR cho khách theo dõi món</summary>
@@ -230,14 +263,14 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {q && shown.length === 0 && <p className="muted">Không có món nào khớp “{query.trim()}”, hoặc món đó đang hết.</p>}
+        {q && shown.length === 0 && <p className="muted">Không có món nào khớp “{query.trim()}”.</p>}
         {sessions.length > 0 && !sessionId && <p className="hint">Chọn bàn ở trên để gọi món.</p>}
         <div className="menu-grid">
           {shown.flatMap((item) => item.saleUnits.map((unit) => (
-            <button key={unit.id} type="button" className="menu-tile" disabled={busy || !sessionId} onClick={() => void addLine(unit.id)}>
+            <button key={unit.id} type="button" className="menu-tile" disabled={busy || !sessionId || item.soldOut} onClick={() => void addLine(unit.id)}>
               <span className="name">{item.name}</span>
               <span className="unit">{unit.name}</span>
-              <span className="price">{unit.price.toLocaleString('vi-VN')}đ</span>
+              <span className="price">{item.soldOut ? 'Hết món' : vnd(unit.price)}</span>
               {qtyInCart(unit.id) > 0 && <span className="in-cart" aria-label={`Đã chọn ${qtyInCart(unit.id)}`}>{qtyInCart(unit.id)}</span>}
             </button>
           )))}
@@ -248,20 +281,37 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
         <div className="cart">
           <div className="cart-head">
             <strong>Bàn {selectedSession.tables.map((t) => t.code).join(', ')}</strong>
-            <span>{cart.length === 0 ? 'Chưa chọn món' : `${cart.reduce((n, c) => n + c.qty, 0)} phần chưa gửi`}</span>
+            <span>{cart.length === 0 ? 'Chưa chọn món' : `${cartQty} phần · ${vnd(cartTotal)}`}</span>
             {cart.length > 0 && (
-              <button type="button" className="secondary" aria-expanded={!compact} onClick={() => setCompact(!compact)}>
-                {compact ? 'Xem giỏ' : 'Thu gọn'}
+              <button type="button" className={compact ? '' : 'secondary'} aria-expanded={!compact} onClick={() => setCompact(!compact)}>
+                {compact ? 'Đọc lại, gửi' : 'Thu gọn'}
               </button>
             )}
           </div>
           {!compact && cart.length > 0 && (
             <ul className="cart-lines">
               {cart.map((c) => (
-                <li key={c.unit.id}>
-                  <span><b>{c.qty}</b> × {c.unit.menuItem.name} ({c.unit.name})</span>
-                  {c.removable.length > 0 && (
-                    <button type="button" className="secondary" disabled={busy} onClick={() => void removeDraft(c.removable[c.removable.length - 1])}>Bớt 1</button>
+                <li key={c.key}>
+                  <div>
+                    <b>{c.unit.menuItem.name}</b> ({c.unit.name})
+                    <div className="muted">{vnd(c.unit.price * c.qty)}{c.note && ` · ${c.note}`}</div>
+                  </div>
+                  {c.editable ? (
+                    <div className="cart-edit">
+                      <button type="button" className="secondary" disabled={busy} aria-expanded={noteFor === c.editable.id} aria-label={`Ghi chú cho ${c.unit.menuItem.name}`}
+                        onClick={() => setNoteFor(noteFor === c.editable!.id ? null : c.editable!.id)}>Ghi chú</button>
+                      <Stepper label={`Số lượng ${c.unit.menuItem.name}`} value={c.qty} min={0} max={999} typed={false} disabled={busy}
+                        onChange={(n) => void editDraft(c.editable!, { qtyOrdered: c.editable!.qtyOrdered + n - c.qty })} />
+                    </div>
+                  ) : <b>{c.qty}</b>}
+                  {c.editable && noteFor === c.editable.id && (
+                    <form className="cart-note" onSubmit={(e) => {
+                      e.preventDefault()
+                      void editDraft(c.editable!, { note: String(new FormData(e.currentTarget).get('note') ?? '').trim() || null })
+                    }}>
+                      <input name="note" maxLength={250} autoFocus defaultValue={c.note ?? ''} aria-label={`Ghi chú cho bếp, quầy: ${c.unit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
+                      <button disabled={busy}>Lưu</button>
+                    </form>
                   )}
                 </li>
               ))}
@@ -269,7 +319,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           )}
           {error && <p className="error" role="alert">{error}</p>}
           {sent && !error && <p className="notice" role="status">{sent}</p>}
-          {!compact && <div className="row" hidden={!cart.length}>
+          {!compact && noteFor === null && <div className="row" hidden={!cart.length}>
             <label className="inline">
               <input type="checkbox" disabled={!cart.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               Đã đọc lại order cho khách

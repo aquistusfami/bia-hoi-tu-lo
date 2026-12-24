@@ -279,14 +279,17 @@ describe('WaiterOrder tìm món', () => {
     await flush()
 
     clickButton('Món bếp')
-    expect(tiles()).toEqual(['Lạc rang'])
+    expect(tiles()).toEqual(['Lạc rang', 'Đậu rán'])
     type('ha noi')
     expect(tiles()).toEqual(['Bia Hà Nội'])
     type('dau')
-    expect(tiles()).toEqual([]) // món hết không hiện
+    expect(tiles()).toEqual(['Đậu rán']) // món hết hiện mờ, không chạm được (BR-B03)
+    expect(host.querySelector<HTMLButtonElement>('.menu-tile')!.disabled).toBe(true)
+    expect(host.querySelector('.menu-tile')!.textContent).toContain('Hết món')
+    type('khong co')
     expect(host.textContent).toContain('Không có món nào khớp')
     type('')
-    expect(tiles()).toEqual(['Lạc rang'])
+    expect(tiles()).toEqual(['Lạc rang', 'Đậu rán'])
   })
 })
 
@@ -300,7 +303,31 @@ it('BR-B04: thu gọn giỏ giữ nháp, muốn gửi phải mở lại và xác
   clickButton('Thu gọn')
   expect(host.querySelector('.cart-lines')).toBeNull()
   expect(host.textContent).not.toContain('Gửi bếp/quầy')
-  clickButton('Xem giỏ')
+  expect(host.textContent).toContain('1 phần · 25.000đ')
+  clickButton('Đọc lại, gửi')
   expect(host.querySelector('.cart-lines')?.textContent).toContain('Lạc rang')
   expect(host.querySelector<HTMLInputElement>('.cart input')?.checked).toBe(false)
+})
+
+it('gọi thêm món bàn đã gọi, chỉnh số lượng và ghi chú trong giỏ (BR-B04, BR-B05)', async () => {
+  const calls: [string, string, unknown][] = []
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    if (init) { calls.push([String(init.method), path, init.body && JSON.parse(String(init.body))]); return {} }
+    return { orders: [makeDraftOrder(101, 2), { ...makeDraftOrder(90), sentAt: '2026-12-24T03:00:00Z' }] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  const press = (label: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click())
+  await act(async () => clickButton('+1 Lạc rang'))
+  await press('Bớt 1')
+  await press('Ghi chú cho Lạc rang')
+  expect(host.textContent).not.toContain('Gửi bếp/quầy') // đang ghi chú dở thì chưa gửi được
+  host.querySelector<HTMLInputElement>('.cart-note input')!.value = 'ít muối'
+  await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
+  expect(calls).toEqual([
+    ['PATCH', '/order-lines/1010', { qtyOrdered: 3 }],
+    ['PATCH', '/order-lines/1010', { qtyOrdered: 1 }],
+    ['PATCH', '/order-lines/1010', { note: 'ít muối' }],
+  ])
 })

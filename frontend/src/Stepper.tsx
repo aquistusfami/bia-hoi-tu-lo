@@ -1,16 +1,17 @@
 /** Nút − / + chọn số lượng, thay cho gõ số trên điện thoại (NFR09: vùng chạm ≥ 44px). Nhiều hơn 10 (ví dụ chai trong két) thì gõ thẳng số được. */
-export function Stepper({ label, value, min, max, disabled, onChange }: {
+export function Stepper({ label, value, min, max, disabled, typed = max > 10, onChange }: {
   label: string
   value: number
   min: number
   max: number
   disabled?: boolean
+  typed?: boolean
   onChange: (value: number) => void
 }) {
   return (
     <div className="stepper" role="group" aria-label={label}>
       <button type="button" className="secondary" aria-label="Bớt 1" disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
-      {max > 10 ? (
+      {typed ? (
         <input
           type="number"
           inputMode="numeric"

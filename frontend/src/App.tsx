@@ -4,6 +4,7 @@ import { StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
 import { Finance } from './Finance'
 import { FloorPlan } from './Floor'
+import { Keypad } from './Keypad'
 import { ApproveShifts, CashClosing, EndShift, PendingHandovers, ClosureStatus } from './Handover'
 import { PaymentPage } from './PaymentPage'
 import { realtimeClient, type RealtimeStatus, useRealtimeEvent, useRealtimeStatus } from './realtime'
@@ -23,6 +24,7 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
   const people = [...(current ? [{ username: current.username, fullName: current.fullName }] : []), ...recentUsers().filter((r) => r.username !== current?.username)]
   const [mode, setMode] = useState<'pin' | 'password'>(people.length ? 'pin' : 'password')
   const [who, setWho] = useState(people[0]?.username ?? '')
+  const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -33,10 +35,11 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
     setError('')
     try {
       const r = mode === 'pin'
-        ? await api<LoginResponse>('/auth/login-pin', { method: 'POST', body: JSON.stringify({ username: who, pin: form.get('pin') }) })
+        ? await api<LoginResponse>('/auth/login-pin', { method: 'POST', body: JSON.stringify({ username: who, pin }) })
         : await api<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ username: form.get('username'), password: form.get('password') }) })
       onLogin(r)
     } catch (err) {
+      setPin('')
       setError((err as Error).message)
     } finally {
       setBusy(false)
@@ -51,15 +54,16 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
         <>
           <div className="chips who" role="group" aria-label="Nhân viên">
             {people.map((p) => (
-              <button key={p.username} type="button" className="chip" aria-pressed={p.username === who} onClick={() => setWho(p.username)}>
+              <button key={p.username} type="button" className="chip" aria-pressed={p.username === who} onClick={() => { setWho(p.username); setPin('') }}>
                 {p.fullName}
               </button>
             ))}
           </div>
           <label>
             PIN
-            <input key={who} name="pin" type="password" inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="off" autoFocus required />
+            <input key={who} name="pin" type="password" inputMode="none" pattern="\d{4,6}" maxLength={6} autoComplete="off" autoFocus required value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
           </label>
+          <Keypad label="Bàn phím nhập PIN" value={pin} maxLength={6} disabled={busy} onChange={setPin} />
         </>
       ) : (
         <>
@@ -76,7 +80,7 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
       {error && <p className="error" role="alert">{error}</p>}
       <button disabled={busy}>{busy ? 'Đang đăng nhập…' : current && who === current.username && mode === 'pin' ? 'Mở khóa' : 'Đăng nhập'}</button>
       {people.length > 0 && (
-        <button type="button" className="secondary" onClick={() => { setMode(mode === 'pin' ? 'password' : 'pin'); setError('') }}>
+        <button type="button" className="secondary" onClick={() => { setMode(mode === 'pin' ? 'password' : 'pin'); setPin(''); setError('') }}>
           {mode === 'pin' ? 'Dùng mật khẩu' : 'Dùng PIN'}
         </button>
       )}
@@ -130,15 +134,16 @@ function ReceiveShift({ user, onReceived }: { user: User; onReceived: (s: Shift)
   return (
     <form className="card" onSubmit={submit}>
       <h1>Nhận ca</h1>
+      {takesAreas && areas.length > 0 && <h2>Khu vực phụ trách</h2>}
       {takesAreas && areas.map((a) => (
-        <label key={a.id}>
+        <label key={a.id} className="choice">
           <input
             type="checkbox"
             disabled={a.holder?.status === 'OPEN'} // A4
             checked={picked.includes(a.id)}
             onChange={(e) => setPicked(e.target.checked ? [...picked, a.id] : picked.filter((id) => id !== a.id))}
           />
-          {' '}{a.name}
+          {a.name}
           {a.holder && ` (${a.holder.status === 'OPEN' ? `đang do ${a.holder.staffName} phụ trách` : 'chờ bàn giao'})`}
         </label>
       ))}

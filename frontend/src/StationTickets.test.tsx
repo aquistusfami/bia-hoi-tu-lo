@@ -116,11 +116,7 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
     return []
   })
   await act(async () => root.render(<StationTickets station="BAR" />))
-  const input = host.querySelector<HTMLInputElement>('.acts input')!
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '3')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  await act(async () => host.querySelector<HTMLButtonElement>('.acts [aria-label="Bớt 1"]')!.click())
   const finish = () => host.querySelector<HTMLButtonElement>('.acts .ok')!.click()
   expect(host.textContent).toContain('Xong 3/4')
   await act(async () => finish())
