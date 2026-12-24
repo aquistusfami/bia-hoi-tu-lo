@@ -31,6 +31,8 @@ export interface MergeMove {
   intoTableIds: number[];
   intoTableCodes: string[];
   orderCount: number;
+  movedGuestCount: number; // số khách của phiên bị gộp
+  guestCount: number; // số khách của phiên còn lại sau khi cộng
 }
 
 // Ghép thêm bàn (UC-D02) và phần dữ liệu phiên khi gộp (UC-D02 A1). Không đụng bảng của module payment.
@@ -121,7 +123,7 @@ export class SessionGroupService {
   }
 
   /**
-   * BR-D05: chuyển order và bàn của phiên bị gộp sang phiên còn lại, đóng phiên bị gộp lý do "đã gộp",
+   * BR-D05: chuyển order, bàn và số khách của phiên bị gộp sang phiên còn lại, đóng phiên bị gộp lý do "đã gộp",
    * tăng lineVersion phiên còn lại (BR-E05). Hóa đơn và khoản đã trả do module payment chuyển.
    */
   async mergeInto(fromSessionId: number, intoSessionId: number, at: Date, tx: DbTx): Promise<MergeMove> {
@@ -135,7 +137,8 @@ export class SessionGroupService {
       at,
       tx,
     );
-    await this.groups.closeMerged(fromSessionId, at, tx);
+    const movedGuestCount = await this.groups.closeMerged(fromSessionId, at, tx);
+    const guestCount = await this.groups.addGuests(intoSessionId, movedGuestCount, tx);
     await this.groups.bumpLineVersion(intoSessionId, tx);
     const into = await this.groups.openTables(intoSessionId, tx);
     return {
@@ -145,6 +148,8 @@ export class SessionGroupService {
       intoTableIds: into.map((t) => t.tableId),
       intoTableCodes: into.map((t) => t.code),
       orderCount,
+      movedGuestCount,
+      guestCount,
     };
   }
 }

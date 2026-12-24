@@ -32,6 +32,8 @@ function setup(
       intoTableIds: [10, 11],
       intoTableCodes: ['A10', 'A11'],
       orderCount: 2,
+      movedGuestCount: 3,
+      guestCount: 7,
     }),
     setStatus: vi.fn().mockResolvedValue(undefined),
     findSession: vi.fn().mockResolvedValue({ id: 9, status: 'SERVING' }),
@@ -77,8 +79,8 @@ describe('SessionMergeService.merge (UC-D02 A1, BR-D05)', () => {
       expect.objectContaining({
         action: 'SESSION_MERGED',
         target: 'session:5',
-        before: { status: 'AWAITING_PAYMENT', tableIds: [10] },
-        after: expect.objectContaining({ tableIds: [10, 11], mergedSessionId: 9 }),
+        before: { status: 'AWAITING_PAYMENT', tableIds: [10], guestCount: 4 },
+        after: expect.objectContaining({ tableIds: [10, 11], guestCount: 7, mergedSessionId: 9 }),
       }),
       tx,
     );

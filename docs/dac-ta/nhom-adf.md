@@ -238,7 +238,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 
 ### Luồng thay thế
 
-- **A1 – Gộp hai phiên** (bước 1, nhân viên chọn “Gộp phiên”): (1) nhân viên chọn phiên bị gộp và phiên còn lại, cả hai đang phục vụ; (2) hệ thống kiểm tra không phiên nào có hóa đơn đang thanh toán dở (BR-D06), rồi hiển thị tóm tắt order và khoản đã thanh toán sẽ chuyển; (3) nhân viên và đại diện của hai nhóm khách cùng xác nhận (BR-D04); (4) hệ thống chuyển toàn bộ order và khoản đã thanh toán của phiên bị gộp sang phiên còn lại, đóng phiên bị gộp với lý do “đã gộp” và giữ nguyên lịch sử (BR-D05), mã QR dùng mã của phiên còn lại (BR-B12), ghi nhật ký (BR-G05). Use case kết thúc.
+- **A1 – Gộp hai phiên** (bước 1, nhân viên chọn “Gộp phiên”): (1) nhân viên chọn phiên bị gộp và phiên còn lại, cả hai đang phục vụ; (2) hệ thống kiểm tra không phiên nào có hóa đơn đang thanh toán dở (BR-D06), rồi hiển thị tóm tắt order và khoản đã thanh toán sẽ chuyển; (3) nhân viên và đại diện của hai nhóm khách cùng xác nhận (BR-D04); (4) hệ thống chuyển toàn bộ order và khoản đã thanh toán của phiên bị gộp sang phiên còn lại, cộng số khách của hai phiên, đóng phiên bị gộp với lý do “đã gộp” và giữ nguyên lịch sử (BR-D05), mã QR dùng mã của phiên còn lại (BR-B12), ghi nhật ký (BR-G05). Use case kết thúc.
 - **A2 – Bàn thêm không Trống** (bước 4): hệ thống từ chối; không tự gộp khi chuyển vào bàn đang có khách (BR-D04); hướng dẫn dùng luồng A1 nếu hai nhóm muốn ngồi chung.
 - **A3 – Có hóa đơn đang thanh toán dở** (A1, bước 2): hệ thống từ chối gộp (BR-D06), nhân viên chờ thanh toán xong hoặc hủy.
 - **A4 – Một bên không đồng ý** (A1, bước 3): không gộp, use case kết thúc.

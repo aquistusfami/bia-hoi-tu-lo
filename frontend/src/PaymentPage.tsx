@@ -510,7 +510,8 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
   const [change, setChange] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const requestKey = useRef<string | null>(null)
+  // BR-E12: mã chống trùng gắn với nội dung khoản thu; đổi phương thức hoặc số tiền là một lần ghi khác.
+  const request = useRef<{ key: string; content: string } | null>(null)
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
   const [discounting, setDiscounting] = useState(false)
   const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
@@ -553,14 +554,14 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     setError('')
     try {
       const r = await api<PaymentResult>(path, { method: 'POST', body: body && JSON.stringify(body) })
-      requestKey.current = null
+      request.current = null
       onChange(r.invoice)
       return r
     } catch (err) {
       const e = err as Error
       // BR-E12: mất mạng hoặc máy chủ lỗi thì chưa biết đã ghi hay chưa, lần bấm sau gửi lại cùng mã chống trùng.
       const answered = e instanceof ApiError && e.status < 500
-      if (answered) requestKey.current = null
+      if (answered) request.current = null
       setError(answered ? e.message : 'Chưa nhận được phản hồi của máy chủ. Bấm lại để gửi lại, hệ thống không ghi trùng.')
       // A6, A7: người khác vừa cập nhật hóa đơn hoặc món vừa đổi thì tải lại số mới.
       if (e instanceof ApiError && e.status === 409) {
@@ -575,9 +576,10 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    requestKey.current ??= createIdempotencyKey()
-    const common = { invoiceVersion: invoice.version, requestKey: requestKey.current }
-    const r = await send(`/invoices/${invoice.id}/payments`, method === 'CASH' ? { method, tendered: value, ...common } : { method, amount: value, ...common })
+    const payment = method === 'CASH' ? { method, tendered: value } : { method, amount: value }
+    const content = JSON.stringify(payment)
+    if (request.current?.content !== content) request.current = { key: createIdempotencyKey(), content }
+    const r = await send(`/invoices/${invoice.id}/payments`, { ...payment, invoiceVersion: invoice.version, requestKey: request.current.key })
     if (r) {
       setChange(method === 'CASH' ? r.change : null)
       setAmount('')

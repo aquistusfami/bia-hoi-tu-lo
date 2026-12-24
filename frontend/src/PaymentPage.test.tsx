@@ -16,7 +16,7 @@ const ApiError = vi.hoisted(() => class ApiError extends Error {
   }
 })
 vi.mock('./api', () => ({ api, ApiError }))
-vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: () => 'k1' }))
+vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: () => crypto.randomUUID() }))
 
 let host: HTMLDivElement
 let root: Root
@@ -312,4 +312,27 @@ it('BR-E04: tờ in ghi riêng tiền chai trả lại từ két', async () => {
   await click('In hóa đơn')
   expect(document.querySelector('.receipt')!.textContent).toContain('1 × 380.000380.000Trừ chai trả lại-95.000')
   vi.unstubAllGlobals()
+})
+
+it('BR-E12: mất phản hồi rồi đổi sang tiền mặt là lần ghi khác, bấm lại y hệt thì giữ mã chống trùng', async () => {
+  responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, splitMode: 'NONE' }] }
+  const sent: { method: string; requestKey: string; invoiceVersion: number }[] = []
+  await requestPayment()
+  await click('Thanh toán')
+  api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path !== '/invoices/1/payments') return responses[path]
+    sent.push(JSON.parse(String(init!.body)))
+    throw new TypeError('Failed to fetch')
+  })
+  await click('Chuyển khoản')
+  const submit = () => act(async () => host.querySelector<HTMLInputElement>('input.money')!.form!.requestSubmit())
+  await submit()
+  await submit()
+  await click('Tiền mặt')
+  await click('Khách đưa đủ')
+  await submit()
+  expect(sent.map((s) => s.method)).toEqual(['BANK_TRANSFER', 'BANK_TRANSFER', 'CASH'])
+  expect(sent[1].requestKey).toBe(sent[0].requestKey)
+  expect(sent[2].requestKey).not.toBe(sent[0].requestKey)
+  expect(sent[2].invoiceVersion).toBe(sent[0].invoiceVersion) // khoản cũ đã ghi thì máy chủ trả 409, không thu trùng
 })

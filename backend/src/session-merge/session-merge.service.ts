@@ -101,10 +101,15 @@ export class SessionMergeService {
           actorId: user.id,
           device,
           target: `session:${intoSessionId}`,
-          before: { status: into.status, tableIds: move.intoTableIdsBefore },
+          before: {
+            status: into.status,
+            tableIds: move.intoTableIdsBefore,
+            guestCount: move.guestCount - move.movedGuestCount,
+          },
           after: {
             status,
             tableIds: move.intoTableIds,
+            guestCount: move.guestCount,
             mergedSessionId: mergeSessionId,
             addedOrderCount: move.orderCount,
             addedInvoiceCount: moved.invoiceCount,

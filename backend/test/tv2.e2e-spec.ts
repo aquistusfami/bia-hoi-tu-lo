@@ -237,7 +237,9 @@ describe.runIf(process.env.TV2_ISOLATED === '1')(
           where: { id: invoice.id },
           data: { status: 'PAID', issuedAt: new Date() },
         });
+        const guests = (await session(sessionId)).guestCount + (await session(into)).guestCount;
         await merge(true).expect(200);
+        expect((await session(into)).guestCount).toBe(guests); // BR-D05
         expect(await session(sessionId)).toMatchObject({
           status: 'CLOSED',
           closeReason: 'MERGED',
