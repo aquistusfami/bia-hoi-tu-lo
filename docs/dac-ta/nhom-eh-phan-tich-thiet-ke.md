@@ -32,7 +32,7 @@ Theo mục 2 của mẫu Đăng nhập: một lớp biên cho mỗi cặp tác n
 | «entity» | OrderLine | Thành tiền của dòng món |
 | «entity» | Payment (Giao dịch thanh toán) | Phương thức, số thực nhận, phần phân bổ, phần dư, trạng thái |
 | «entity» | Shift (Ca làm việc) | Ca đang mở của người thu (BR-F01, BR-F06) |
-| «entity» | TaxRate | Thuế suất tại thời điểm lập hóa đơn (BR-H02) |
+| «entity» | TaxRate | Thuế suất tại thời điểm hóa đơn sang Đã thanh toán (BR-H02) |
 
 \* `ReturnRequest` chưa có trong mô hình miền (đề xuất, chưa chốt); cần vì có trạng thái chờ quầy bia xác nhận giữa hai tác nhân (UC-E01 A5). Phiếu tạm tính không thành lớp thực thể (mục 4, điểm 1).
 
