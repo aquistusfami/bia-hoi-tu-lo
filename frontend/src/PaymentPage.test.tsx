@@ -271,3 +271,13 @@ it('UC-E02: tờ in hóa đơn có số hóa đơn, bàn, thuế và tiền th�
   expect(paper).not.toContain('CHƯA THANH TOÁN')
   vi.unstubAllGlobals()
 })
+
+it('BR-E09: bấm 000 làm số tiền quá 9 chữ số thì giữ nguyên số cũ', async () => {
+  await requestPayment()
+  await click('Thanh toán ')
+  const press = (key: string) => act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+  for (const key of ['1', '5', '0', '0', '000', '000']) await press(key)
+  expect(host.querySelector<HTMLInputElement>('.money')!.value).toBe('1.500.000')
+  await press('2')
+  expect(host.querySelector<HTMLInputElement>('.money')!.value).toBe('15.000.002')
+})

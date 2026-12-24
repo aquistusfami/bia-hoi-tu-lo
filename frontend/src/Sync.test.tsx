@@ -173,3 +173,15 @@ it('UC-E01 A4: quầy bia nhận ít hơn số ghi', async () => {
   await clickText('Chỉ nhận 1')
   expect(bodyOf('/return-requests/4/confirm')).toEqual({ confirmedQty: 1 })
 })
+
+it('UC-C02: bấm Đổi, hủy món trên thẻ còn món chờ thì phần hủy mở sẵn', async () => {
+  const beer = {
+    id: 3, sessionId: 7, tables: [{ code: 'A02' }], menuItemName: 'Bia hơi', saleUnitName: 'cốc',
+    qtyOrdered: 2, qtyCancelled: 0, qtyServed: 0, qtyReadyToServe: 2, readyAt: null, note: null,
+  }
+  api.mockImplementation(async (path: string) => path === '/ready-lines' ? [beer] : [])
+  await act(async () => root.render(<ServeScreen areaIds={[1]} />))
+  const open = Array.from(host.querySelectorAll<HTMLButtonElement>('.ready-card button')).find((b) => b.textContent === 'Đổi, hủy món')!
+  await act(async () => open.click())
+  expect(host.querySelector<HTMLDetailsElement>('.incidents')!.open).toBe(true)
+})

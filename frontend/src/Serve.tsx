@@ -100,8 +100,7 @@ function ServeRow({ name, unit, max, detail, busy, disabled, onServe }: {
  * Nghe phòng session:{id}: máy khác phục vụ (line.served) hoặc bếp/quầy báo xong (line.ready) thì tải lại.
  * Đổi phiên thì truyền key={sessionId} để làm mới trạng thái của khối.
  */
-export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssues }: {
-  showIssues?: boolean
+export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
   sessionId: number
   soldOutLineId?: number
   title?: string
@@ -189,7 +188,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssue
       {error && <p className="error" role="alert">{error}</p>}
       {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
       {!closed && !needShift && (
-        <details className="disclosure incidents" open={showIssues || !!soldOutLineId}>
+        <details className="disclosure incidents" open>
           <summary>Đổi, hủy món hoặc miễn tiền</summary>
           <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />
         </details>
@@ -306,7 +305,6 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           key={`${selected.sessionId}:${soldOutLineId ?? ''}`}
           sessionId={selected.sessionId}
           title={tableLabel(selected.tables)}
-          showIssues={!selected.lines.length}
           soldOutLineId={soldOutLineId}
           onClose={() => { setSelected(null); setSoldOutLineId(undefined) }}
         />

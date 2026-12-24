@@ -232,7 +232,6 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .ticket .note { color: var(--error); font-weight: 600; }
 
 /* ---------- Gọi món, mang món, trả đồ ---------- */
-.ready-items { display: grid; gap: 4px; margin-top: 6px; color: var(--muted); font-weight: 400; }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .chip { flex: none; min-width: 64px; background: var(--surface); color: var(--text); border-color: var(--line-strong); font-weight: 700; }
 .chip:hover { background: var(--well); }

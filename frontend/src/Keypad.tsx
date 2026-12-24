@@ -7,7 +7,8 @@ export function Keypad({ label, value, maxLength, zeros, disabled, onChange }: {
   disabled?: boolean
   onChange: (value: string) => void
 }) {
-  const press = (key: string) => onChange((value + key).slice(0, maxLength))
+  // Quá dài thì bỏ qua cả phím: cắt bớt sẽ biến 1.500.000 bấm nhầm 000 thành 150.000.000.
+  const press = (key: string) => { if (value.length + key.length <= maxLength) onChange(value + key) }
   return (
     <div className="keypad" role="group" aria-label={label}>
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => <button key={k} type="button" className="secondary" disabled={disabled} onClick={() => press(k)}>{k}</button>)}
