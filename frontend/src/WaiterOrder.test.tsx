@@ -359,4 +359,10 @@ it('BR-B02, BR-B04: giỏ tính theo giá đã chốt, sửa ghi chú đúng t�
   await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
   expect(patched).toEqual(['/order-lines/1010 {"qtyOrdered":2}', '/order-lines/1010 {"note":"không muối"}'])
   expect(host.querySelector('.cart-note')).toBeNull()
+  // Máy khác xóa dòng đang ghi chú: nút gửi phải hiện lại.
+  await press('Ghi chú cho Lạc rang')
+  expect(host.textContent).not.toContain('Gửi bếp/quầy')
+  draft.lines = [draft.lines[1]]
+  await act(async () => host.querySelectorAll<HTMLButtonElement>('.cart-lines [aria-label="Thêm 1"]')[1].click())
+  expect(host.textContent).toContain('Gửi bếp/quầy')
 })

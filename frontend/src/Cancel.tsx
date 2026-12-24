@@ -358,6 +358,7 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
   const reload = useCallback(() => { void load() }, [load])
   // Máy chủ tự đưa bếp, quầy bia vào phòng station:{trạm}.
   useRealtimeEvent('cancel.requested', reload)
+  useRealtimeEvent('line.status_changed', reload) // máy khác báo xong thêm thì số dừng được giảm
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
 

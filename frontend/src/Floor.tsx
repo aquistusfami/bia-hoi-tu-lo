@@ -85,13 +85,13 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       setPicked((p) => p.filter((id) => free.has(id)))
       setMoving((m) => m?.to && !free.has(Number(m.to)) ? { ...m, to: '' } : m)
       setAttaching((a) => a && { ...a, tableIds: a.tableIds.filter((id) => free.has(id)) })
-      // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.
+      // Thông tin phụ: lỗi quyền hay mạng thì giữ số cũ, không chặn sơ đồ và không đóng khung bàn đang mở.
       const [info, lines] = await Promise.allSettled([
         api<BusyInfo[]>('/checkout/sessions'),
         api<ReadyLine[]>('/ready-lines'),
       ])
-      setBusyInfo(info.status === 'fulfilled' ? info.value : [])
-      setReady(lines.status === 'fulfilled' ? lines.value : [])
+      if (info.status === 'fulfilled') setBusyInfo(info.value)
+      if (lines.status === 'fulfilled') setReady(lines.value)
     }).catch((e: Error) => setError(e.message))
   }, [])
   // Backend chưa phát sự kiện khi bàn đổi trạng thái nên tải lại mỗi 15 giây, như danh sách thu ngân (PaymentPage).

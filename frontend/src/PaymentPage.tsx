@@ -707,9 +707,10 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
+              onPaste={(e) => { if (!/^\s*\d+(\.\d{3})*\s*đ?\s*$/.test(e.clipboardData.getData('text'))) e.preventDefault() }} // "150000.00" không phải 15.000.000
               value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
                 // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
-                const digits = e.target.value.replace(/[.\s]/g, '')
+                const digits = e.target.value.replace(/[.\sđ]/g, '')
                 if (/^\d{0,9}$/.test(digits)) setAmount(digits.replace(/^0+/, ''))
               }} />
           </label>

@@ -162,13 +162,13 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     setCompact(narrow())
     setSent(`Đã gửi ${draftLines.reduce((n, l) => n + l.qtyOrdered, 0)} phần tới bếp/quầy`)
     setOrders((prev) => prev.filter((o) => o.id !== draftOrder.id))
-    // BR-B01: gửi xong thì phiên về Đang phục vụ, bỏ nhắc "đã thanh toán", "chờ thanh toán".
-    setSessions((prev) => prev.map((s) => (String(s.id) === sessionId ? { ...s, status: 'SERVING' } : s)))
 
     // Tách lỗi tải lại khỏi lỗi gửi để không hiểu nhầm là gửi thất bại và không giữ lại khóa cũ.
     try {
-      const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
+      const r = await api<{ session: { status: string }; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
       setOrders(r.orders)
+      // BR-B01: gọi thêm thì phiên về Đang phục vụ, bỏ nhắc "đã thanh toán", "chờ thanh toán".
+      setSessions((prev) => prev.map((s) => (String(s.id) === sessionId ? { ...s, status: r.session.status } : s)))
     } catch (err) {
       setError(`Đã gửi bếp/quầy nhưng không tải lại được order: ${(err as Error).message}`)
     } finally {
@@ -311,7 +311,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           )}
           {error && <p className="error" role="alert">{error}</p>}
           {sent && !error && <p className="notice" role="status">{sent}</p>}
-          {!compact && noteFor === null && <div className="row" hidden={!draftLines.length}>
+          {!compact && !draftLines.some((l) => l.id === noteFor) && <div className="row" hidden={!draftLines.length}>
             <label className="inline">
               <input type="checkbox" disabled={!draftLines.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               Đã đọc lại order cho khách

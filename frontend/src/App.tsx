@@ -84,7 +84,7 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
           {mode === 'pin' ? 'Dùng mật khẩu' : 'Dùng PIN'}
         </button>
       )}
-      {onLogout && <button type="button" className="secondary" onClick={onLogout}>Đăng xuất</button>}
+      {onLogout && <button type="button" className="secondary" disabled={busy} onClick={onLogout}>Đăng xuất</button>}
     </form>
   )
 }

@@ -303,7 +303,7 @@ it('BR-E09: dán số có ký tự lạ thì không nhận, gõ 0 đầu thì b�
 it('BR-E04: tờ in ghi riêng tiền chai trả lại từ két', async () => {
   vi.stubGlobal('print', vi.fn())
   responses['/sessions/1/invoice'] = { invoices: [{
-    ...invoice, status: 'PAID', paid: 285000, remaining: 0, issuedAt: new Date().toISOString(),
+    ...invoice, splitMode: 'NONE', status: 'PAID', subtotal: 285000, amountDue: 285000, paid: 285000, remaining: 0, issuedAt: new Date().toISOString(),
     lines: [{ orderLineId: 1, name: 'Bia Hà Nội (két)', quantity: 1, unitPrice: 380000, amount: 285000 }],
     taxLines: [], payments: [],
   }] }

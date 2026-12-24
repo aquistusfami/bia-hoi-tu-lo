@@ -18,6 +18,7 @@ export function Stepper({ label, value, min, max, disabled, typed = max > 10, on
         <input
           type="number"
           inputMode="numeric"
+          required // ô đang trống thì Enter không gửi
           aria-label={label}
           value={blank && value === min ? '' : value}
           disabled={disabled}

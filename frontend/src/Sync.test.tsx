@@ -158,6 +158,7 @@ it('NFR09: ô số xóa hết rồi gõ 2 thì ra 2, không thành 12', async ()
   })
   await type('')
   expect(input.value).toBe('')
+  expect(input.form!.checkValidity()).toBe(false) // ô trống thì Enter không gửi
   await type(input.value + '2')
   expect(input.value).toBe('2')
   expect(host.textContent).toContain('Đã mang 2')
