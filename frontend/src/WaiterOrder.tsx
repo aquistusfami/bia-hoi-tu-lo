@@ -17,6 +17,7 @@ interface DraftLine {
   id: number
   status: string
   qtyOrdered: number
+  unitPrice: number // giá chốt lúc chọn món (BR-B02), có thể khác giá thực đơn hiện tại
   note: string | null
   saleUnit: { id: number; name: string; price: number; menuItem: { name: string } }
 }
@@ -161,6 +162,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     setCompact(narrow())
     setSent(`Đã gửi ${draftLines.reduce((n, l) => n + l.qtyOrdered, 0)} phần tới bếp/quầy`)
     setOrders((prev) => prev.filter((o) => o.id !== draftOrder.id))
+    // BR-B01: gửi xong thì phiên về Đang phục vụ, bỏ nhắc "đã thanh toán", "chờ thanh toán".
+    setSessions((prev) => prev.map((s) => (String(s.id) === sessionId ? { ...s, status: 'SERVING' } : s)))
 
     // Tách lỗi tải lại khỏi lỗi gửi để không hiểu nhầm là gửi thất bại và không giữ lại khóa cũ.
     try {
@@ -177,12 +180,14 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   async function editDraft(line: DraftLine, change: { qtyOrdered?: number; note?: string | null }) {
     setBusy(true)
     setError('')
+    const removed = change.qtyOrdered !== undefined && change.qtyOrdered < 1
     try {
-      if (change.qtyOrdered !== undefined && change.qtyOrdered < 1) await api(`/order-lines/${line.id}`, { method: 'DELETE' })
+      if (removed) await api(`/order-lines/${line.id}`, { method: 'DELETE' })
       else await api(`/order-lines/${line.id}`, { method: 'PATCH', body: JSON.stringify(change) })
       pendingSubmitRef.current = null
       setConfirmed(false)
-      setNoteFor(null)
+      // Bấm +/− khi đang gõ ghi chú thì giữ ô ghi chú, chỉ đóng khi đã lưu hoặc xóa đúng dòng đó.
+      if (removed || change.note !== undefined) setNoteFor((cur) => (cur === line.id ? null : cur))
       const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
       setOrders(r.orders)
     } catch (err) {
@@ -192,25 +197,12 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     }
   }
 
-  // Giỏ gộp theo đơn vị bán và ghi chú cho dễ đọc lại với khách; món có ghi chú riêng thì đứng riêng.
-  const byUnit = new Map<string, DraftLine[]>()
-  for (const l of draftLines) {
-    const key = `${l.saleUnit.id}|${l.note ?? ''}`
-    byUnit.set(key, [...(byUnit.get(key) ?? []), l])
-  }
-  const cart = [...byUnit].map(([key, lines]) => ({
-    key,
-    unit: lines[0].saleUnit,
-    note: lines[0].note,
-    qty: lines.reduce((n, l) => n + l.qtyOrdered, 0),
-    editable: lines.filter((l) => l.status === 'NOT_SENT').at(-1),
-  }))
-  const cartQty = cart.reduce((n, c) => n + c.qty, 0)
-  const cartTotal = cart.reduce((n, c) => n + c.qty * c.unit.price, 0)
-  const qtyInCart = (unitId: number) => cart.reduce((n, c) => n + (c.unit.id === unitId ? c.qty : 0), 0)
+  const cartQty = draftLines.reduce((n, l) => n + l.qtyOrdered, 0)
+  const cartTotal = draftLines.reduce((n, l) => n + l.qtyOrdered * l.unitPrice, 0)
+  const qtyInCart = (unitId: number) => draftLines.reduce((n, l) => n + (l.saleUnit.id === unitId ? l.qtyOrdered : 0), 0)
   // Món bàn này đã gọi, mới nhất trước: bia hơi thường gọi thêm nhiều lượt.
   const units = menu.filter((m) => m.active && !m.soldOut).flatMap((m) => m.saleUnits.map((u) => ({ ...u, item: m.name })))
-  const sentIds = orders.filter((o) => o.sentAt).sort((a, b) => b.id - a.id).flatMap((o) => o.lines).filter((l) => l.status !== 'CANCELLED').map((l) => l.saleUnit.id)
+  const sentIds = orders.filter((o) => o.sentAt).sort((a, b) => b.sentAt!.localeCompare(a.sentAt!)).flatMap((o) => o.lines).filter((l) => l.status !== 'CANCELLED').map((l) => l.saleUnit.id)
   const again = [...new Set(sentIds)].flatMap((id) => units.find((u) => u.id === id) ?? []).slice(0, 6)
   const groups = { ALL: 'Tất cả', BAR: 'Bia, đồ uống', KITCHEN: 'Món bếp', FAST: 'Ra nhanh' } as const
   const q = fold(query.trim())
@@ -281,35 +273,35 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
         <div className="cart">
           <div className="cart-head">
             <strong>Bàn {selectedSession.tables.map((t) => t.code).join(', ')}</strong>
-            <span>{cart.length === 0 ? 'Chưa chọn món' : `${cartQty} phần · ${vnd(cartTotal)}`}</span>
-            {cart.length > 0 && (
+            <span>{draftLines.length === 0 ? 'Chưa chọn món' : `${cartQty} phần · ${vnd(cartTotal)}`}</span>
+            {draftLines.length > 0 && (
               <button type="button" className={compact ? '' : 'secondary'} aria-expanded={!compact} onClick={() => setCompact(!compact)}>
                 {compact ? 'Đọc lại, gửi' : 'Thu gọn'}
               </button>
             )}
           </div>
-          {!compact && cart.length > 0 && (
+          {!compact && draftLines.length > 0 && (
             <ul className="cart-lines">
-              {cart.map((c) => (
-                <li key={c.key}>
+              {draftLines.map((l) => (
+                <li key={l.id}>
                   <div>
-                    <b>{c.unit.menuItem.name}</b> ({c.unit.name})
-                    <div className="muted">{vnd(c.unit.price * c.qty)}{c.note && ` · ${c.note}`}</div>
+                    <b>{l.saleUnit.menuItem.name}</b> ({l.saleUnit.name})
+                    <div className="muted">{vnd(l.unitPrice * l.qtyOrdered)}{l.note && ` · ${l.note}`}</div>
                   </div>
-                  {c.editable ? (
+                  {l.status === 'NOT_SENT' ? (
                     <div className="cart-edit">
-                      <button type="button" className="secondary" disabled={busy} aria-expanded={noteFor === c.editable.id} aria-label={`Ghi chú cho ${c.unit.menuItem.name}`}
-                        onClick={() => setNoteFor(noteFor === c.editable!.id ? null : c.editable!.id)}>Ghi chú</button>
-                      <Stepper label={`Số lượng ${c.unit.menuItem.name}`} value={c.qty} min={0} max={999} typed={false} disabled={busy}
-                        onChange={(n) => void editDraft(c.editable!, { qtyOrdered: c.editable!.qtyOrdered + n - c.qty })} />
+                      <button type="button" className="secondary" disabled={busy} aria-expanded={noteFor === l.id} aria-label={`Ghi chú cho ${l.saleUnit.menuItem.name}`}
+                        onClick={() => setNoteFor(noteFor === l.id ? null : l.id)}>Ghi chú</button>
+                      <Stepper label={`Số lượng ${l.saleUnit.menuItem.name}`} value={l.qtyOrdered} min={0} max={999} typed={false} disabled={busy}
+                        onChange={(n) => void editDraft(l, { qtyOrdered: n })} />
                     </div>
-                  ) : <b>{c.qty}</b>}
-                  {c.editable && noteFor === c.editable.id && (
+                  ) : <b>{l.qtyOrdered}</b>}
+                  {noteFor === l.id && (
                     <form className="cart-note" onSubmit={(e) => {
                       e.preventDefault()
-                      void editDraft(c.editable!, { note: String(new FormData(e.currentTarget).get('note') ?? '').trim() || null })
+                      void editDraft(l, { note: String(new FormData(e.currentTarget).get('note') ?? '').trim() || null })
                     }}>
-                      <input name="note" maxLength={250} autoFocus defaultValue={c.note ?? ''} aria-label={`Ghi chú cho bếp, quầy: ${c.unit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
+                      <input name="note" maxLength={250} autoFocus defaultValue={l.note ?? ''} aria-label={`Ghi chú cho bếp, quầy: ${l.saleUnit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
                       <button disabled={busy}>Lưu</button>
                     </form>
                   )}
@@ -319,12 +311,12 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
           )}
           {error && <p className="error" role="alert">{error}</p>}
           {sent && !error && <p className="notice" role="status">{sent}</p>}
-          {!compact && noteFor === null && <div className="row" hidden={!cart.length}>
+          {!compact && noteFor === null && <div className="row" hidden={!draftLines.length}>
             <label className="inline">
-              <input type="checkbox" disabled={!cart.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <input type="checkbox" disabled={!draftLines.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               Đã đọc lại order cho khách
             </label>
-            <button disabled={busy || cart.length === 0} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
+            <button disabled={busy || draftLines.length === 0} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
           </div>}
         </div>
       )}

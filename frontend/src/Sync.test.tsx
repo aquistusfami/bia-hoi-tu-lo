@@ -24,11 +24,12 @@ let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
   host = document.createElement('div')
+  document.body.appendChild(host) // form chỉ gửi được khi nằm trong trang
   root = createRoot(host)
   events.clear()
   api.mockReset()
 })
-afterEach(() => act(() => { root.unmount() }))
+afterEach(() => { act(() => { root.unmount() }); host.remove() })
 
 it('BR-B12: phản hồi về sau khi đóng phiên không khôi phục món hoặc trạng thái trực tuyến', async () => {
   const snapshot = { tables: [{ code: 'A01', area: 'Sân' }], lines: [] }
@@ -100,29 +101,66 @@ it('UC-B04: gom phần chờ mang theo bàn và bỏ món đã mang khi cập nh
 })
 
 it.each([
-  ['ghi đúng số đã chọn, trừ phần đã hủy sau khi làm xong', 2, 1],
-  ['số phần vừa đổi trên máy khác thì không ghi', 1, 0],
-])('UC-C01 BR-C01: %s', async (_, qtyServable, posts) => {
+  ['ghi đúng số đã chọn theo bản đang xem, trừ phần đã hủy sau khi làm xong', false],
+  ['máy khác vừa ghi thì báo và tải lại, không báo đã mang (A5)', true],
+])('UC-C01 BR-C01: %s', async (_, changed) => {
   const tables = [{ code: 'A02' }]
   // Làm xong 3, hủy 1: chỉ còn được mang 2.
   const beer = {
     id: 3, sessionId: 7, tables, menuItemName: 'Bia hơi', saleUnitName: 'cốc',
-    qtyOrdered: 3, qtyCancelled: 1, qtyServed: 0, qtyReadyToServe: 3, readyAt: null, note: null,
+    qtyOrdered: 3, qtyCancelled: 1, qtyServed: 0, qtyReadyToServe: 3, version: 5, readyAt: null, note: null,
   }
-  api.mockImplementation(async (path: string) =>
-    path === '/ready-lines' ? [beer]
-      : path === '/sessions/7/serve-lines' ? [{ lineId: 3, qtyServable, version: 5 }]
-        : path === '/sessions/open' ? [{ id: 7, tables }] : {})
+  api.mockImplementation(async (path: string) => {
+    if (path === '/ready-lines') return [beer]
+    if (path === '/sessions/open') return [{ id: 7, tables }]
+    if (changed) throw Object.assign(new Error('Dòng món vừa thay đổi'), { status: 409, code: 'LINE_CHANGED' })
+    return {}
+  })
   await act(async () => root.render(<ServeScreen areaIds={[1]} />))
   expect(host.textContent).toContain('2 × Bia hơi')
   const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
   expect(button('Thêm 1').disabled).toBe(true)
   await act(async () => button('Bớt 1').click())
-  await act(async () => button('Đã mang 1 Bia hơi').click())
+  await act(async () => button('Đã mang 1 Bia hơi, Bàn A02').click())
   const calls = api.mock.calls.filter(([path]) => path === '/order-lines/3/serve')
-  expect(calls).toHaveLength(posts)
-  if (posts) expect(JSON.parse(calls[0][1].body)).toEqual({ quantity: 1, version: 5 })
-  expect(host.textContent).toContain(posts ? 'Đã mang 1 × Bia hơi (cốc) ra Bàn A02' : 'vừa thay đổi')
+  expect(calls).toHaveLength(1)
+  expect(JSON.parse(calls[0][1].body)).toEqual({ quantity: 1, version: 5 })
+  expect(host.textContent).toContain(changed ? 'vừa thay đổi' : 'Đã mang 1 × Bia hơi (cốc) ra Bàn A02')
+  expect(host.textContent!.includes('Đã mang 1 × Bia hơi')).toBe(!changed)
+})
+
+it('UC-C01 BR-C01: đã chọn số thì bếp báo xong thêm không đổi số đang chọn', async () => {
+  let beer = {
+    id: 3, sessionId: 7, tables: [{ code: 'A02' }], menuItemName: 'Bia hơi', saleUnitName: 'cốc',
+    qtyOrdered: 10, qtyCancelled: 0, qtyServed: 0, qtyReadyToServe: 5, version: 1, readyAt: null, note: null,
+  }
+  api.mockImplementation(async (path: string) => path === '/ready-lines' ? [beer] : [])
+  await act(async () => root.render(<ServeScreen areaIds={[1]} />))
+  for (let i = 0; i < 3; i++) await clickLabel('Bớt 1')
+  expect(host.textContent).toContain('Đã mang 2')
+  beer = { ...beer, qtyReadyToServe: 8 }
+  await act(async () => { events.get('line.ready')!() })
+  expect(host.textContent).toContain('8 × Bia hơi')
+  expect(host.textContent).toContain('Đã mang 2')
+})
+
+it('NFR09: ô số xóa hết rồi gõ 2 thì ra 2, không thành 12', async () => {
+  const beer = {
+    id: 3, sessionId: 7, tables: [{ code: 'A02' }], menuItemName: 'Bia hơi', saleUnitName: 'cốc',
+    qtyOrdered: 24, qtyCancelled: 0, qtyServed: 0, qtyReadyToServe: 24, version: 1, readyAt: null, note: null,
+  }
+  api.mockImplementation(async (path: string) => path === '/ready-lines' ? [beer] : [])
+  await act(async () => root.render(<ServeScreen areaIds={[1]} />))
+  const input = host.querySelector<HTMLInputElement>('input[type="number"]')!
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await type('')
+  expect(input.value).toBe('')
+  await type(input.value + '2')
+  expect(input.value).toBe('2')
+  expect(host.textContent).toContain('Đã mang 2')
 })
 
 const clickLabel = (label: string) => act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click())

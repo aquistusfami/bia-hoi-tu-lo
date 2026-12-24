@@ -707,7 +707,11 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
-              value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 9))} />
+              value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
+                // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
+                const digits = e.target.value.replace(/[.\s]/g, '')
+                if (/^\d{0,9}$/.test(digits)) setAmount(digits.replace(/^0+/, ''))
+              }} />
           </label>
           {method === 'CASH' && (
             <>
@@ -830,7 +834,7 @@ function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
       {!code && <p className="tag">CHƯA THANH TOÁN</p>}
       <section>
         {code && row('Số', <b>{code}</b>)}
-        {row('Bàn', <b>{session.tables.join(', ')}</b>)}
+        {row('Bàn', <b>{session.tables.join(', ')}</b>, 'wrap')}
         {row('Số khách', session.guestCount)}
         {row('Giờ vào', time(session.openedAt))}
         {at && row(code ? 'Thanh toán' : 'Lập lúc', time(at))}
@@ -842,7 +846,9 @@ function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
           {bill.lines.map((l) => (
             <div className="item" key={l.orderLineId}>
               <b>{l.name}</b>
-              {row(`${l.quantity} × ${l.unitPrice.toLocaleString('vi-VN')}`, l.amount.toLocaleString('vi-VN'))}
+              {row(`${l.quantity} × ${l.unitPrice.toLocaleString('vi-VN')}`, (l.quantity * l.unitPrice).toLocaleString('vi-VN'))}
+              {/* BR-E04: chai trả lại từ két trừ theo giá hoàn, không đổi số lượng két. */}
+              {l.amount !== l.quantity * l.unitPrice && row('Trừ chai trả lại', (l.amount - l.quantity * l.unitPrice).toLocaleString('vi-VN'))}
             </div>
           ))}
         </section>

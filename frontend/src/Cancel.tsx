@@ -271,7 +271,7 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
                 </>
               )}
             </div>
-            {form?.lineId === l.id && (
+            {form?.lineId === l.id && (form.waive ? waivable(l) : cancellable(l)) > 0 && (
               <CancelItemForm
                 key={`${l.id}:${l.version}:${form.waive}`}
                 line={l}

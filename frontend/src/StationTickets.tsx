@@ -43,15 +43,15 @@ function TicketActions({ line, disabled, update }: {
   const remaining = line.remainingToPrepare
   const [qty, setQty] = useState(remaining)
   return (
-    <div className="acts">
+    <form className="acts" onSubmit={(e) => { e.preventDefault(); void update(line.lineId, 'READY', qty) }}>
       {line.status === 'SENT' && (
         <button type="button" className="secondary" disabled={disabled} onClick={() => void update(line.lineId, 'START')}>Bắt đầu</button>
       )}
       {remaining > 1 && <Stepper label={`Số vừa làm xong ${line.menuItemName}`} value={qty} min={1} max={remaining} disabled={disabled} onChange={setQty} />}
-      <button type="button" className="ok" disabled={disabled} onClick={() => void update(line.lineId, 'READY', qty)}>
+      <button className="ok" disabled={disabled}>
         {qty < remaining ? `Xong ${qty}/${remaining}` : `${line.status === 'SENT' ? 'Xong ngay' : 'Xong'}${remaining > 1 ? ` ${qty}` : ''}`}
       </button>
-    </div>
+    </form>
   )
 }
 
@@ -90,6 +90,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   useRealtimeEvent('order.sent', loadTickets)
   useRealtimeEvent('line.status_changed', loadTickets)
   useRealtimeEvent('ticket.table_changed', loadTickets)
+  useRealtimeEvent('cancel.updated', loadTickets) // BR-C04: hủy xong thì số cần làm phải giảm
   useRealtimeEvent('menu.availability_changed', loadAll)
   useRealtimeEvent<{ menuItemName: string; lineId: number; tableCodes: string[]; qtyEffective: number; saleUnitName: string }>(
     'menu.sold_out_impacted',

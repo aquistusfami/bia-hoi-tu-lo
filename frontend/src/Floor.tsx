@@ -62,7 +62,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [guests, setGuests] = useState('')
   const [cleaning, setCleaning] = useState<{ id: number; code: string } | null>(null)
   const [moving, setMoving] = useState<{ sessionId: number; from: number; to: string; reason: keyof typeof reasons; note: string } | null>(null)
-  const [active, setActive] = useState<{ sessionId: number; code: string } | null>(null)
+  const [picking, setActive] = useState<{ sessionId: number; code: string } | null>(null)
   const [attaching, setAttaching] = useState<{ sessionId: number; code: string; tableIds: number[]; reason: keyof typeof reasons; note: string } | null>(null)
   const [merging, setMerging] = useState<{ sessionId: number; code: string; otherTableId: number; otherSessionId: number; preview: MergePreview | null; confirmed: boolean } | null>(null)
   const [error, setError] = useState('')
@@ -190,6 +190,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
     ...area,
     tables: area.tables.filter((t) => matchesTable(filter, area.name, t.code) && (!onlyFree || free.includes(t))),
   })).filter((area) => area.tables.length)
+  // Bàn vừa được máy khác chuyển hoặc trả thì đóng khung, để "Khách đã rời" không đóng nhầm phiên đang ngồi bàn khác.
+  const pickedTable = tables.find((t) => t.code === picking?.code && t.status === 'OCCUPIED')
+  const active = pickedTable && (mineOf(pickedTable.id)?.id ?? infoOf(pickedTable.code)?.id) === picking?.sessionId ? picking : null
   const activeMine = active && sessions.find((s) => s.id === active.sessionId)
   const startMove = (s: MySession, from = s.tables[0]?.id ?? 0) => {
     setAttaching(null)
@@ -297,7 +300,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             {guestChoices.map((n) => (
               <button key={n} type="button" className="chip" aria-pressed={guests === String(n)} aria-label={`${n} khách`} onClick={() => setGuests(String(n))}>{n}</button>
             ))}
-            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guests} onChange={(e) => setGuests(e.target.value)} />
+            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guests} onFocus={(e) => e.target.select()} onChange={(e) => setGuests(e.target.value)} />
           </div>
           {/* BR-A11: chỉ nhắc, nhân viên vẫn quyết định. */}
           {Number(guests) > seats && <span className="opener-title" role="status">Quá số chỗ, có thể chạm thêm bàn trống bên cạnh.</span>}

@@ -174,11 +174,12 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .opener .chip[aria-pressed='true'] { background: #fff; color: var(--accent-strong); border-color: #fff; }
 .NEEDS_CLEANING { background: repeating-linear-gradient(135deg, var(--well) 0 8px, #cfdbd5 8px 16px); border-color: var(--line-strong); }
 .table-tile.NEEDS_CLEANING .meta { color: var(--text); }
-.table-tile.NEEDS_CLEANING:hover { border-color: var(--accent); }
+.table-tile.NEEDS_CLEANING:hover { border-color: var(--accent); background: var(--well); }
 .table-tile.NEEDS_CLEANING:not(:disabled) { cursor: pointer; }
 .OUT_OF_SERVICE { background: var(--well); border-color: var(--line-strong); border-style: dashed; }
 .table-tile.OUT_OF_SERVICE, .table-tile.OUT_OF_SERVICE .st { color: var(--muted); }
 .opener { position: sticky; bottom: 72px; z-index: 2; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--bar); color: #fff; box-shadow: 0 8px 24px rgba(17, 24, 39, 0.25); }
+.opener :focus-visible { outline-color: #fff; }
 .opener-title { flex-basis: 100%; font-weight: 700; }
 .opener label { color: #c4dbd3; }
 .opener button:not(.secondary, .chip) { background: #fff; color: var(--accent-strong); }
@@ -203,10 +204,10 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .ticket.late header .age { color: var(--error); }
 .ticket { gap: 0; padding-bottom: 0; }
 .ticket header { margin-bottom: 0; }
-.ticket-line { display: grid; grid-template-columns: 2.2ch 1fr; gap: 4px 10px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 1.0625rem; }
+.ticket-line { display: grid; grid-template-columns: 2.2ch minmax(0, 1fr); gap: 4px 10px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 1.0625rem; }
 .ticket-line:last-child { border-bottom: 0; }
 .ticket-line .qty { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-.ticket-line .what { line-height: 1.35; padding-top: 3px; }
+.ticket-line .what { line-height: 1.35; padding-top: 3px; overflow-wrap: anywhere; }
 .ticket-line .doing { color: var(--info); font-weight: 600; }
 .ticket-line .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .to-make { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -268,7 +269,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .cart > .row > button { flex: 1; min-height: 52px; }
 .cart-lines { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 40dvh; overflow-y: auto; }
 .cart-lines li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.cart-lines li > div:first-child { flex: 1 1 8em; min-width: 0; }
+.cart-lines li > div:first-child { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
 .cart-edit { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .cart-lines .stepper button { width: 48px; min-height: 48px; padding: 0; }
 .cart-note { flex: 1 1 100%; display: flex; gap: 8px; }
@@ -365,6 +366,7 @@ button.pick { text-align: left; }
   .receipt .item + .item { margin-top: 4px; }
   .receipt .rr { display: flex; justify-content: space-between; gap: 8px; }
   .receipt .rr span:last-child { flex: none; text-align: right; }
+  .receipt .rr.wrap span:last-child { flex: 1; }
   .receipt .total { font-size: 16px; font-weight: 700; }
 }
 

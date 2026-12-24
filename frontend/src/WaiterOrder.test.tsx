@@ -51,6 +51,7 @@ function makeDraftOrder(orderId: number, qtyOrdered = 1) {
         id: orderId * 10,
         status: 'NOT_SENT',
         qtyOrdered,
+        unitPrice: 25000,
         note: null,
         saleUnit: { id: 100, name: 'Đĩa', price: 25000, menuItem: { name: 'Lạc rang' } },
       },
@@ -330,4 +331,32 @@ it('gọi thêm món bàn đã gọi, chỉnh số lượng và ghi chú trong g
     ['PATCH', '/order-lines/1010', { qtyOrdered: 1 }],
     ['PATCH', '/order-lines/1010', { note: 'ít muối' }],
   ])
+})
+
+it('BR-B02, BR-B04: giỏ tính theo giá đã chốt, sửa ghi chú đúng từng dòng, bấm + không mất ghi chú đang gõ', async () => {
+  const base = makeDraftOrder(101)
+  const line = base.lines[0]
+  const draft = { ...base, lines: [
+    { ...line, unitPrice: 20000, note: 'ít muối' as string | null },
+    { ...line, id: 1011, unitPrice: 25000, note: 'ít muối' as string | null },
+  ] }
+  const patched: string[] = []
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    if (init) { patched.push(`${path} ${String(init.body)}`); return {} }
+    return { orders: [draft] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  expect(host.textContent).toContain('2 phần · 45.000đ')
+  expect(host.querySelectorAll('.cart-lines > li')).toHaveLength(2)
+  const first = host.querySelector('.cart-lines > li')!
+  const press = (label: string) => act(async () => first.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click())
+  await press('Ghi chú cho Lạc rang')
+  host.querySelector<HTMLInputElement>('.cart-note input')!.value = 'không muối'
+  await press('Thêm 1')
+  expect(host.querySelector<HTMLInputElement>('.cart-note input')?.value).toBe('không muối')
+  await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
+  expect(patched).toEqual(['/order-lines/1010 {"qtyOrdered":2}', '/order-lines/1010 {"note":"không muối"}'])
+  expect(host.querySelector('.cart-note')).toBeNull()
 })

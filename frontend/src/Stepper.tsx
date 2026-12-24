@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 /** Nút − / + chọn số lượng, thay cho gõ số trên điện thoại (NFR09: vùng chạm ≥ 44px). Nhiều hơn 10 (ví dụ chai trong két) thì gõ thẳng số được. */
 export function Stepper({ label, value, min, max, disabled, typed = max > 10, onChange }: {
   label: string
@@ -8,6 +10,7 @@ export function Stepper({ label, value, min, max, disabled, typed = max > 10, on
   typed?: boolean
   onChange: (value: number) => void
 }) {
+  const [blank, setBlank] = useState(false) // xóa hết để gõ số khác: ô phải trống, nếu không gõ 2 thành 12
   return (
     <div className="stepper" role="group" aria-label={label}>
       <button type="button" className="secondary" aria-label="Bớt 1" disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
@@ -16,10 +19,14 @@ export function Stepper({ label, value, min, max, disabled, typed = max > 10, on
           type="number"
           inputMode="numeric"
           aria-label={label}
-          value={value}
+          value={blank && value === min ? '' : value}
           disabled={disabled}
           onFocus={(e) => e.target.select()}
-          onChange={(e) => onChange(Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)) || 0)))}
+          onBlur={() => setBlank(false)}
+          onChange={(e) => {
+            setBlank(e.target.value === '')
+            onChange(Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)) || 0)))
+          }}
         />
       ) : <output>{value}</output>}
       <button type="button" className="secondary" aria-label="Thêm 1" disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
