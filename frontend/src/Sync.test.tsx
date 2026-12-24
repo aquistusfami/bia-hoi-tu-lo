@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { CancelPanel, StationCancelPanel } from './Cancel'
+import { ReturnConfirmPanel, ReturnEntryPanel } from './Returns'
 import { ServeScreen } from './Serve'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ClosureStatus } from './Handover'
@@ -121,4 +123,53 @@ it.each([
   expect(calls).toHaveLength(posts)
   if (posts) expect(JSON.parse(calls[0][1].body)).toEqual({ quantity: 1, version: 5 })
   expect(host.textContent).toContain(posts ? 'Đã mang 1 × Bia hơi (cốc) ra Bàn A02' : 'vừa thay đổi')
+})
+
+const clickLabel = (label: string) => act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click())
+const clickText = (text: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!.click())
+const bodyOf = (path: string) => JSON.parse(api.mock.calls.find(([p]) => p === path)![1].body)
+const cancelRow = { id: 9, orderLineId: 3, tables: ['A02'], menuItemName: 'Nem chua rán', saleUnitName: 'đĩa', quantity: 3, stoppableQty: null, unprepared: 2, reason: 'Khách đổi ý', status: 'PENDING', requestedBy: { id: 1, fullName: 'Lan' } }
+
+it('UC-C02 A3: việc hỏi khách nằm trên danh sách món, yêu cầu chờ bếp nằm dưới', async () => {
+  const line = { id: 5, status: 'SENT', qtyOrdered: 1, qtyServed: 0, qtyCancelled: 0, qtyReturned: 0, qtyWaived: 0, version: 1, replacesId: null, saleUnit: { name: 'cốc', menuItem: { name: 'Bia hơi' } } }
+  api.mockImplementation(async (path: string) =>
+    path === '/sessions/7/orders' ? { orders: [{ lines: [line] }] }
+      : path === '/sessions/7/cancel-requests' ? [{ ...cancelRow, id: 8, menuItemName: 'Gà rang' }, { ...cancelRow, stoppableQty: 1 }] : [])
+  await act(async () => root.render(<CancelPanel sessionId={7} />))
+  const order = ['Nem chua rán', 'Bia hơi', 'Gà rang'].map((n) => host.textContent!.indexOf(n))
+  expect(order.every((x) => x >= 0)).toBe(true)
+  expect(order).toEqual([...order].sort((x, y) => x - y))
+  await clickText('Khách vẫn hủy')
+  expect(bodyOf('/cancel-requests/9/decision')).toEqual({ keep: false })
+})
+
+it('UC-C02 A2: bếp chỉ dừng được tối đa phần chưa làm', async () => {
+  api.mockResolvedValue([cancelRow])
+  await act(async () => root.render(<StationCancelPanel station="KITCHEN" />))
+  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Thêm 1"]')!.disabled).toBe(true)
+  await clickLabel('Bớt 1')
+  await clickText('Dừng được 1')
+  expect(bodyOf('/cancel-requests/9/station-response')).toEqual({ stoppableQty: 1, finished: false })
+})
+
+it('UC-E01 BR-C08: gửi đúng số đồ trả đã chọn, đã chọn thì không bấm được "Không có đồ trả"', async () => {
+  const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
+  api.mockResolvedValue([line])
+  await act(async () => root.render(<ReturnEntryPanel sessionId={7} onChecked={vi.fn()} />))
+  const none = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Không có đồ trả')!
+  expect(none.disabled).toBe(false)
+  await clickLabel('Thêm 1')
+  await clickLabel('Thêm 1')
+  expect(none.disabled).toBe(true)
+  await clickText('Gửi quầy xác nhận')
+  expect(bodyOf('/sessions/7/return-requests')).toEqual({ lines: [{ orderLineId: 3, quantity: 2, version: 6 }] })
+})
+
+it('UC-E01 A4: quầy bia nhận ít hơn số ghi', async () => {
+  api.mockResolvedValue([{ id: 4, sessionId: 7, tables: ['A02'], lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', byBottle: false, quantity: 2, requestedBy: 'Lan', createdAt: '2026-12-24T03:00:00Z' }])
+  await act(async () => root.render(<ReturnConfirmPanel />))
+  expect(host.textContent).toContain('Nhận đủ 2')
+  await clickLabel('Bớt 1')
+  await clickText('Chỉ nhận 1')
+  expect(bodyOf('/return-requests/4/confirm')).toEqual({ confirmedQty: 1 })
 })

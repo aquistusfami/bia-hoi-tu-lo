@@ -37,13 +37,10 @@ afterEach(() => {
 })
 
 function fill() {
-  const reason = host.querySelector<HTMLSelectElement>('select[aria-label="Lý do"]')!
+  const reason = host.querySelector<HTMLInputElement>('input[name="reason"][value="Lỗi chất lượng"]')!
   const supervisor = host.querySelector<HTMLSelectElement>('select[name="supervisorId"]')!
   const pin = host.querySelector<HTMLInputElement>('input[name="pin"]')!
-  act(() => {
-    reason.value = 'Lỗi chất lượng'
-    reason.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  act(() => reason.click())
   supervisor.value = '9'
   pin.value = '2468'
   return { pin, form: host.querySelector('form')! }
@@ -65,7 +62,7 @@ describe('CancelItemForm miễn tiền (UC-C02 A7, UC-G04)', () => {
     expect(pin.value).toBe('')
 
     // Đổi số lượng rồi gửi lại mà không nhập PIN: trình duyệt chặn vì ô PIN bắt buộc.
-    host.querySelector<HTMLInputElement>('input[name="quantity"]')!.value = '2'
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Bớt 1"]')!.click())
     expect(form.checkValidity()).toBe(false)
     act(() => form.requestSubmit())
     expect(onSubmit).toHaveBeenCalledTimes(1)

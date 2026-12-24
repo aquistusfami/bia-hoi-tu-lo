@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api } from './api'
+import { Stepper } from './Stepper'
 
 // UC-C02 bước 7, A7, A8: liên kết món thay (BR-C05) và chuyển phần mang nhầm sang bàn nhận nhầm (BR-C09).
 // API: backend/src/session/line-replacement.controller.ts. Backend kiểm lại mọi điều kiện và quyền (BR-G01).
@@ -73,6 +74,7 @@ export function MisservedForm({ sessionId, max, version, busy, onSubmit, onClose
   onClose: () => void
 }) {
   const [sessions, setSessions] = useState<TargetSession[] | null>(null)
+  const [quantity, setQuantity] = useState(max)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -87,25 +89,27 @@ export function MisservedForm({ sessionId, max, version, busy, onSubmit, onClose
     const note = String(f.get('note') ?? '').trim()
     onSubmit({
       targetSessionId: Number(f.get('target')),
-      quantity: Number(f.get('quantity')),
+      quantity,
       version,
       ...(note ? { note } : {}),
     })
   }
 
   return (
-    <form className="row" onSubmit={submit}>
+    <form className="issue-form" onSubmit={submit}>
       <select name="target" required aria-label="Bàn nhận nhầm" defaultValue="">
         <option value="" disabled>Chọn bàn nhận nhầm</option>
         {sessions?.map((s) => <option key={s.id} value={s.id}>Bàn {s.tables.join(', ')}</option>)}
       </select>
-      <label className="inline">
-        Số lượng
-        <input name="quantity" type="number" inputMode="numeric" min={1} max={max} step={1} defaultValue={max} required />
-      </label>
-      <input name="note" maxLength={200} aria-label="Ghi chú chuyển bàn" placeholder="Ghi chú" />
-      <button disabled={busy}>Chuyển, tính cho bàn đó</button>
-      <button type="button" className="secondary" onClick={onClose}>Thôi</button>
+      <div className="row">
+        <span>Số phần bàn đó đã dùng</span>
+        {max > 1 ? <Stepper label="Số lượng" value={quantity} min={1} max={max} disabled={busy} onChange={setQuantity} /> : <strong>1</strong>}
+      </div>
+      <input name="note" maxLength={200} aria-label="Ghi chú chuyển bàn" placeholder="Ghi chú (không bắt buộc)" />
+      <div className="row">
+        <button disabled={busy}>Chuyển {quantity} phần, tính cho bàn đó</button>
+        <button type="button" className="secondary" onClick={onClose}>Thôi</button>
+      </div>
       {sessions?.length === 0 && <span className="muted">Không có bàn khác đang mở.</span>}
       {error && <span className="error" role="alert">{error}</span>}
     </form>

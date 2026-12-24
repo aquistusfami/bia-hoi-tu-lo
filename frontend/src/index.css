@@ -215,6 +215,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .incidents { margin-top: 16px; }
 .incidents summary { color: var(--warn); }
 .incidents h3:first-child { display: none; }
+.incidents h4 { margin: 0; font-size: 1rem; }
 .ticket .note { color: var(--error); font-weight: 600; }
 
 /* ---------- Gọi món, mang món, trả đồ ---------- */
@@ -265,10 +266,23 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .serve-line > button { flex: 1 1 9em; min-height: 52px; }
 .stepper { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .stepper button { width: 52px; min-height: 52px; padding: 0; font-size: 1.5rem; line-height: 1; }
-.stepper output { min-width: 2ch; text-align: center; font-size: 1.25rem; font-weight: 700; }
+.stepper :is(output, input) { min-width: 2ch; text-align: center; font-size: 1.25rem; font-weight: 700; }
+.stepper input[type='number'] { width: 3.4em; min-height: 52px; padding: 4px; }
 button.pick { text-align: left; }
 .return-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .return-line input { width: 5.5em; }
+.return-line.todo { padding: 12px 14px; background: var(--warn-soft); border: 1px solid #c99a3a; border-radius: var(--r); }
+.issue-form { flex: 1 1 100%; min-width: 0; display: grid; gap: 12px; padding: 12px; background: var(--ground); border-radius: var(--r); }
+.issue-form > :is(input, select) { width: 100%; }
+.issue-form fieldset { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.issue-form legend { padding: 0 0 6px; font-weight: 600; }
+.choice { position: relative; display: inline-flex; align-items: center; min-height: 48px; padding: 8px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choice:has(:checked) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.choice:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* Kết quả thao tác luôn thấy được dù danh sách dài. */
+.stick { position: sticky; bottom: 12px; z-index: 1; }
+@media (width < 700px) { .stick { bottom: 88px; } }
 .qr-share { width: fit-content; display: grid; justify-items: start; gap: 8px; }
 .qr-share summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent-strong); font-weight: 600; }
 .qr-share svg { background: #fff; padding: 8px; }

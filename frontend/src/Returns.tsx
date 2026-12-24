@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
+import { Stepper } from './Stepper'
 
 // Trả đồ chai/lon/két (UC-E01 bước 4–7, A2–A5; BR-C08, BR-E02, BR-E04).
 // API: backend/src/session/return-request.controller.ts. Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 6.
@@ -44,7 +45,7 @@ const unitLabel = (byBottle: boolean, saleUnitName: string) => (byBottle ? 'chai
  */
 export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; onChecked: () => void }) {
   const [lines, setLines] = useState<ReturnableLine[] | null>(null)
-  const [qty, setQty] = useState<Record<number, string>>({})
+  const [qty, setQty] = useState<Record<number, number>>({})
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -77,24 +78,19 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
   useRealtimeEvent('reconnected', reload)
 
   const waiting = lines?.some((l) => l.pending) ?? false
+  // A3: không vượt số còn trả được, kể cả khi danh sách vừa tải lại với số nhỏ hơn.
+  const qtyOf = (l: ReturnableLine) => Math.min(qty[l.lineId] ?? 0, l.maxReturn)
+  const picked = lines?.some((l) => !l.pending && qtyOf(l) > 0) ?? false
 
   async function submit() {
     if (!lines) return
     setError('')
     setNotice('')
-    const items = []
-    for (const l of lines) {
-      const raw = qty[l.lineId]?.trim()
-      if (!raw || raw === '0') continue
-      const n = Number(raw)
-      if (!Number.isInteger(n) || n < 0 || n > l.maxReturn) {
-        setError(`${l.menuItemName}: số trả phải từ 0 đến ${l.maxReturn} ${unitLabel(l.byBottle, l.saleUnitName)}`) // A3
-        return
-      }
-      items.push({ orderLineId: l.lineId, quantity: n, version: l.version })
-    }
+    const items = lines
+      .filter((l) => !l.pending && qtyOf(l) > 0)
+      .map((l) => ({ orderLineId: l.lineId, quantity: qtyOf(l), version: l.version }))
     if (!items.length) {
-      setError('Chưa nhập số đồ trả. Không có đồ trả thì bấm "Không có đồ trả".')
+      setError('Chưa chọn số đồ trả. Không có đồ trả thì bấm "Không có đồ trả".')
       return
     }
     setBusy(true)
@@ -152,27 +148,17 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
               {l.pending ? (
                 <button type="button" className="secondary" disabled={busy} onClick={() => withdraw(l.pending!.id)}>Rút yêu cầu</button>
               ) : (
-                <label className="inline">
-                  Trả
-                  <input
-                    aria-label={`Số trả ${l.menuItemName}`}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={l.maxReturn}
-                    step={1}
-                    placeholder="0"
-                    value={qty[l.lineId] ?? ''}
-                    onChange={(e) => setQty({ ...qty, [l.lineId]: e.target.value })}
-                  />
-                  / {l.maxReturn} {unitLabel(l.byBottle, l.saleUnitName)}
-                </label>
+                <div className="row">
+                  <span>Trả</span>
+                  <Stepper label={`Số trả ${l.menuItemName}`} value={qtyOf(l)} min={0} max={l.maxReturn} disabled={busy} onChange={(n) => setQty({ ...qty, [l.lineId]: n })} />
+                  <span>/ {l.maxReturn} {unitLabel(l.byBottle, l.saleUnitName)}</span>
+                </div>
               )}
             </div>
           ))}
           <div className="row">
             <button type="button" disabled={busy || lines.every((l) => l.pending)} onClick={submit}>Gửi quầy xác nhận</button>
-            <button type="button" className="secondary" disabled={busy || waiting} onClick={() => onCheckedRef.current()}>Không có đồ trả</button>
+            <button type="button" className="secondary" disabled={busy || waiting || picked} onClick={() => onCheckedRef.current()}>Không có đồ trả</button>
           </div>
           {waiting && <p role="status">Chờ quầy bia xác nhận đồ trả, chưa lập tạm tính được.</p>}
         </>
@@ -189,7 +175,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
  */
 export function ReturnConfirmPanel() {
   const [rows, setRows] = useState<PendingReturn[] | null>(null)
-  const [qty, setQty] = useState<Record<number, string>>({})
+  const [qty, setQty] = useState<Record<number, number>>({})
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState('')
 
@@ -203,17 +189,13 @@ export function ReturnConfirmPanel() {
   useRealtimeEvent('return.resolved', reload)
   useRealtimeEvent('reconnected', reload)
 
+  const countOf = (r: PendingReturn) => Math.min(qty[r.id] ?? r.quantity, r.quantity) // A4
+
   async function confirm(r: PendingReturn) {
     setError('')
-    const raw = qty[r.id] ?? String(r.quantity)
-    const n = Number(raw)
-    if (!Number.isInteger(n) || n < 0 || n > r.quantity) {
-      setError(`Số nhận phải từ 0 đến ${r.quantity}`) // A4
-      return
-    }
     setBusyId(r.id)
     try {
-      await api(`/return-requests/${r.id}/confirm`, { method: 'POST', body: JSON.stringify({ confirmedQty: n }) })
+      await api(`/return-requests/${r.id}/confirm`, { method: 'POST', body: JSON.stringify({ confirmedQty: countOf(r) }) })
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -233,22 +215,12 @@ export function ReturnConfirmPanel() {
             <strong>Bàn {r.tables.join(', ') || '?'}</strong>: {r.menuItemName} ({r.saleUnitName})
             <div className="muted">Ghi {r.quantity} {unitLabel(r.byBottle, r.saleUnitName)} · {r.requestedBy} · {new Date(r.createdAt).toLocaleTimeString('vi-VN')}</div>
           </div>
-          <label className="inline">
-            Nhận
-            <input
-              aria-label={`Số nhận ${r.menuItemName}`}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={r.quantity}
-              step={1}
-              value={qty[r.id] ?? String(r.quantity)}
-              onChange={(e) => setQty({ ...qty, [r.id]: e.target.value })}
-            />
-          </label>
-          <button type="button" disabled={busyId !== null} onClick={() => confirm(r)}>
-            {busyId === r.id ? 'Đang ghi…' : 'Xác nhận'}
-          </button>
+          <div className="row">
+            <Stepper label={`Số nhận ${r.menuItemName}`} value={countOf(r)} min={0} max={r.quantity} disabled={busyId !== null} onChange={(n) => setQty({ ...qty, [r.id]: n })} />
+            <button type="button" disabled={busyId !== null} onClick={() => confirm(r)}>
+              {busyId === r.id ? 'Đang ghi…' : countOf(r) === r.quantity ? `Nhận đủ ${r.quantity}` : countOf(r) > 0 ? `Chỉ nhận ${countOf(r)}` : 'Không nhận được'}
+            </button>
+          </div>
         </div>
       ))}
       {error && <p className="error" role="alert">{error}</p>}

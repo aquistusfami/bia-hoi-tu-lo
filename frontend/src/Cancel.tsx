@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
 import { LinkReplacement, MisservedForm } from './Replacement'
+import { Stepper } from './Stepper'
 
 // UC-C02 Đổi, hủy món, xử lý sự cố món (NV10, NV11). Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.2.
 // API: backend/src/session/cancel-request.controller.ts. Backend kiểm lại mọi số lượng và quyền (BR-G01).
@@ -49,6 +50,8 @@ const statusLabel: Record<CancelRequest['status'], string> = {
   DENIED: 'Quản ca không duyệt',
 }
 
+const asksCustomer = (r: CancelRequest) => r.status === 'PENDING' && r.stoppableQty !== null
+const needsAction = (r: CancelRequest) => asksCustomer(r) || r.status === 'AWAITING_APPROVAL'
 const isOpen = (r: CancelRequest) => r.status === 'PENDING' || r.status === 'AWAITING_APPROVAL'
 
 /** Số còn hủy được, còn miễn tiền được (khớp cancel-quantities.ts). */
@@ -83,6 +86,7 @@ export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClo
 }) {
   const max = waive ? waivable(line) : cancellable(line)
   const [reason, setReason] = useState(initialReason)
+  const [quantity, setQuantity] = useState(max)
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -92,7 +96,7 @@ export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClo
     if (pin instanceof HTMLInputElement) pin.value = ''
     const note = String(f.get('note') ?? '').trim()
     onSubmit({
-      quantity: Number(f.get('quantity')),
+      quantity,
       reason,
       ...(note ? { note } : {}),
       version: line.version,
@@ -101,19 +105,26 @@ export function CancelItemForm({ line, waive, supervisors, busy, onSubmit, onClo
   }
 
   return (
-    <form className="row" onSubmit={submit}>
-      <label className="inline">
-        Số lượng
-        <input name="quantity" type="number" inputMode="numeric" min={1} max={max} step={1} defaultValue={max} required />
-      </label>
-      <select required aria-label="Lý do" value={reason} onChange={(e) => setReason(e.target.value)}>
-        <option value="" disabled>Chọn lý do</option>
-        {REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-      </select>
-      <input name="note" maxLength={200} required={reason === 'Khác'} aria-label="Ghi chú" placeholder="Ghi chú" />
-      {waive && <SupervisorFields supervisors={supervisors} />}
-      <button disabled={busy}>{busy ? 'Đang gửi…' : waive ? 'Miễn tiền' : 'Gửi yêu cầu hủy'}</button>
-      <button type="button" className="secondary" onClick={onClose}>Thôi</button>
+    <form className="issue-form" onSubmit={submit}>
+      <div className="row">
+        <span>{waive ? 'Số phần miễn tiền' : 'Số phần hủy'}</span>
+        {max > 1 ? <Stepper label="Số lượng" value={quantity} min={1} max={max} disabled={busy} onChange={setQuantity} /> : <strong>1</strong>}
+      </div>
+      <fieldset>
+        <legend>Lý do</legend>
+        {REASONS.map((r) => (
+          <label key={r} className="choice">
+            <input type="radio" name="reason" value={r} required checked={reason === r} onChange={() => setReason(r)} />
+            {r}
+          </label>
+        ))}
+      </fieldset>
+      <input name="note" maxLength={200} required={reason === 'Khác'} aria-label="Ghi chú" placeholder={reason === 'Khác' ? 'Ghi rõ lý do' : 'Ghi chú (không bắt buộc)'} />
+      {waive && <div className="row"><SupervisorFields supervisors={supervisors} /></div>}
+      <div className="row">
+        <button disabled={busy}>{busy ? 'Đang gửi…' : waive ? `Miễn tiền ${quantity} phần` : `Gửi yêu cầu hủy ${quantity} phần`}</button>
+        <button type="button" className="secondary" onClick={onClose}>Thôi</button>
+      </div>
     </form>
   )
 }
@@ -189,11 +200,50 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
   }
 
   const name = (l: Line) => `${l.saleUnit.menuItem.name} (${l.saleUnit.name})`
+  // Hỏi khách và chờ quản ca duyệt là việc của người đang cầm máy, đặt lên đầu; còn lại chỉ để theo dõi.
+  const todo = requests.filter(needsAction)
+  const others = requests.filter((r) => !needsAction(r))
+  const requestRow = (r: CancelRequest) => {
+    const askCustomer = asksCustomer(r)
+    return (
+      <div key={r.id} className={needsAction(r) ? 'return-line todo' : 'return-line'}>
+        <div>
+          <strong>{r.quantity} × {r.menuItemName}</strong> ({r.saleUnitName})
+          <div className="muted">{r.reason} · {askCustomer ? 'Chờ hỏi khách' : statusLabel[r.status]}</div>
+          {askCustomer && (
+            <div>
+              Bếp/quầy chỉ dừng được {r.stoppableQty}. Còn {r.quantity - (r.stoppableQty ?? 0)} phần đã làm: hỏi khách.
+            </div>
+          )}
+        </div>
+        {askCustomer && (
+          <div className="row">
+            <button type="button" disabled={busy} onClick={() => void send(`/cancel-requests/${r.id}/decision`, { keep: true }, 'Khách giữ món')}>
+              Khách giữ món
+            </button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => void send(`/cancel-requests/${r.id}/decision`, { keep: false }, 'Đã chuyển quản ca duyệt')}>
+              Khách vẫn hủy
+            </button>
+          </div>
+        )}
+        {r.status === 'AWAITING_APPROVAL' && (
+          <form className="row" onSubmit={(e) => e.preventDefault()}>
+            <SupervisorFields supervisors={supervisors} />
+            <button type="button" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, true)}>Duyệt hủy {r.quantity - (r.stoppableQty ?? 0)} phần</button>
+            <button type="button" className="secondary" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, false)}>Không duyệt</button>
+          </form>
+        )}
+      </div>
+    )
+  }
   const shown = lines.filter((l) => cancellable(l) > 0 || waivable(l) > 0)
 
   return (
     <section aria-label="Hủy món">
       <h3>Hủy món, miễn tiền</h3>
+      {todo.length > 0 && <h4>Cần bạn xử lý</h4>}
+      {todo.map(requestRow)}
+      {todo.length > 0 && <h4>Món của bàn</h4>}
       {shown.length === 0 && <p className="muted">Không còn món hủy hoặc miễn tiền được.</p>}
       {shown.map((l) => {
         const pending = requests.some((r) => r.orderLineId === l.id && isOpen(r))
@@ -202,14 +252,16 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
             <div>
               <strong>{name(l)}</strong>
               <div className="muted">
-                gọi {l.qtyOrdered} · đã phục vụ {l.qtyServed} · đã hủy {l.qtyCancelled} · miễn {l.qtyWaived}
+                gọi {l.qtyOrdered} · đã mang {l.qtyServed}
+                {l.qtyCancelled > 0 && ` · đã hủy ${l.qtyCancelled}`}
+                {l.qtyWaived > 0 && ` · miễn tiền ${l.qtyWaived}`}
                 {l.replacesId !== null && ` · thay cho #${l.replacesId}`}
               </div>
             </div>
             <div className="row">
               {cancellable(l) > 0 && (
                 <button type="button" className="secondary" disabled={pending} onClick={() => { setMoving(null); setForm({ lineId: l.id, waive: false }) }}>
-                  {pending ? 'Đang chờ xử lý' : 'Hủy'}
+                  {pending ? 'Đang chờ xử lý' : 'Hủy món'}
                 </button>
               )}
               {waivable(l) > 0 && (
@@ -256,42 +308,10 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
         onLink={(newLineId, replacesId) => void send(`/order-lines/${newLineId}/replaces`, { replacesId }, 'Đã liên kết món thay')}
       />
 
-      {requests.length > 0 && <h3>Yêu cầu hủy</h3>}
-      {requests.map((r) => {
-        const askCustomer = r.status === 'PENDING' && r.stoppableQty !== null
-        return (
-          <div key={r.id} className="return-line">
-            <div>
-              <strong>{r.quantity} × {r.menuItemName}</strong> ({r.saleUnitName})
-              <div className="muted">{r.reason} · {askCustomer ? 'Chờ hỏi khách' : statusLabel[r.status]}</div>
-              {askCustomer && (
-                <div>
-                  Bếp/quầy chỉ dừng được {r.stoppableQty}. Còn {r.quantity - (r.stoppableQty ?? 0)} phần đã làm: hỏi khách.
-                </div>
-              )}
-            </div>
-            {askCustomer && (
-              <div className="row">
-                <button type="button" disabled={busy} onClick={() => void send(`/cancel-requests/${r.id}/decision`, { keep: true }, 'Khách giữ món')}>
-                  Khách giữ món
-                </button>
-                <button type="button" className="secondary" disabled={busy} onClick={() => void send(`/cancel-requests/${r.id}/decision`, { keep: false }, 'Đã chuyển quản ca duyệt')}>
-                  Khách vẫn hủy
-                </button>
-              </div>
-            )}
-            {r.status === 'AWAITING_APPROVAL' && (
-              <form className="row" onSubmit={(e) => e.preventDefault()}>
-                <SupervisorFields supervisors={supervisors} />
-                <button type="button" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, true)}>Duyệt hủy</button>
-                <button type="button" className="secondary" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, false)}>Không duyệt</button>
-              </form>
-            )}
-          </div>
-        )
-      })}
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {others.length > 0 && <h3>Yêu cầu hủy đã gửi</h3>}
+      {others.map(requestRow)}
+      {notice && <p className="notice stick" role="status">{notice}</p>}
+      {error && <p className="error stick" role="alert">{error}</p>}
     </section>
   )
 }
@@ -326,7 +346,7 @@ export function CashierCancel({ sessions, onRefresh }: { sessions: CheckoutSessi
 /** PrepCancelScreen: bếp/quầy trả lời yêu cầu hủy của trạm mình (bước 4–5, A2, A3, A5). */
 export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [rows, setRows] = useState<CancelRequest[] | null>(null)
-  const [qty, setQty] = useState<Record<number, string>>({})
+  const [qty, setQty] = useState<Record<number, number>>({})
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState('')
 
@@ -343,19 +363,13 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
 
   // Chỉ dừng được phần chưa làm (backend kiểm lại: checkStoppable).
   const maxStop = (r: CancelRequest) => Math.min(r.quantity, r.unprepared)
-  const stopOf = (r: CancelRequest) => qty[r.id] ?? String(maxStop(r))
+  const stopOf = (r: CancelRequest) => Math.min(qty[r.id] ?? maxStop(r), maxStop(r))
 
   async function respond(r: CancelRequest, finished: boolean) {
     setError('')
-    const raw = stopOf(r)
-    const n = Number(raw)
-    if (raw === '' || !Number.isInteger(n) || n < 0 || n > maxStop(r)) {
-      setError(`Số dừng được phải từ 0 đến ${maxStop(r)}`)
-      return
-    }
     setBusyId(r.id)
     try {
-      await post(`/cancel-requests/${r.id}/station-response`, { stoppableQty: n, finished })
+      await post(`/cancel-requests/${r.id}/station-response`, { stoppableQty: stopOf(r), finished })
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -375,25 +389,17 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
             <div className="muted">{r.reason} · {r.requestedBy.fullName} · chưa làm {r.unprepared}</div>
           </div>
           <div className="row">
-            <label className="inline">
-              Dừng được
-              <input
-                aria-label={`Số dừng được ${r.menuItemName}`}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={maxStop(r)}
-                step={1}
-                value={stopOf(r)}
-                onChange={(e) => setQty({ ...qty, [r.id]: e.target.value })}
-              />
-            </label>
+            {maxStop(r) > 0 && (
+              <Stepper label={`Số dừng được ${r.menuItemName}`} value={stopOf(r)} min={0} max={maxStop(r)} disabled={busyId !== null} onChange={(n) => setQty({ ...qty, [r.id]: n })} />
+            )}
             <button type="button" disabled={busyId !== null} onClick={() => void respond(r, false)}>
-              {busyId === r.id ? 'Đang ghi…' : 'Xác nhận'}
+              {busyId === r.id ? 'Đang ghi…' : stopOf(r) > 0 ? `Dừng được ${stopOf(r)}` : 'Không dừng được'}
             </button>
-            <button type="button" className="secondary" disabled={busyId !== null || Number(stopOf(r)) >= r.quantity} onClick={() => void respond(r, true)}>
-              Phần còn lại đã làm xong
-            </button>
+            {stopOf(r) < r.quantity && (
+              <button type="button" className="secondary" disabled={busyId !== null} onClick={() => void respond(r, true)}>
+                Phần còn lại đã làm xong
+              </button>
+            )}
           </div>
         </div>
       ))}
