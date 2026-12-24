@@ -283,6 +283,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   // UC-B01 A8 / BR-B06: in lại phiếu bếp/quầy chỉ tăng printCount, không tạo Order mới.
   async reprintTicket(orderId: number, station: PrepStation, user: AuthUser) {
     this.assertStationAccess(station, user);
+    await this.currentShift.require(user.id); // BR-F01
 
     const ticket = await this.tickets.findByOrderAndStation(orderId, station);
     if (!ticket) throw new NotFoundException('Không tìm thấy phiếu bếp/quầy của order này');
