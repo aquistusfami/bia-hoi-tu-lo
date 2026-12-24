@@ -255,8 +255,17 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
   .order .cart { align-self: start; max-height: 100%; }
   .order .cart-lines { max-height: 50dvh; }
 }
-.serve-line { display: grid; grid-template-columns: 1fr 5.5em auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.serve-line input { width: 100%; }
+.ready-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+.ready-card { display: grid; gap: 4px; min-width: 0; padding: 12px 14px 14px; background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--beer); border-radius: var(--r); }
+.ready-card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+.ready-card h3 { margin: 0; font-size: 1.375rem; }
+.ready-card .wait { margin-left: auto; font-weight: 600; }
+.serve-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.serve-line > div:first-child { flex: 1 1 100%; min-width: 0; }
+.serve-line > button { flex: 1 1 9em; min-height: 52px; }
+.stepper { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.stepper button { width: 52px; min-height: 52px; padding: 0; font-size: 1.5rem; line-height: 1; }
+.stepper output { min-width: 2ch; text-align: center; font-size: 1.25rem; font-weight: 700; }
 button.pick { text-align: left; }
 .return-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .return-line input { width: 5.5em; }
@@ -305,10 +314,6 @@ button.pick { text-align: left; }
   .reservation-form { padding: 14px; }
   .reservation-form :is(input, select, textarea, label) { min-width: 0; }
   .reservation-form .table-filter { grid-template-columns: 1fr; }
-  .serve-line { grid-template-columns: 1fr auto; }
-  .serve-line > div { grid-column: 1 / -1; }
-  .serve-line input { max-width: 7rem; }
-  .serve-line button { min-width: 9rem; }
   .order .menu-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
   .cart-head { font-size: 1rem; }
   .cart-head > span { text-align: center; }

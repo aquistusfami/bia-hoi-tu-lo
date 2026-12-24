@@ -76,12 +76,12 @@ it.each([
 
 it('UC-B04: gom phần chờ mang theo bàn và bỏ món đã mang khi cập nhật', async () => {
   const tables = [{ code: 'A02' }]
-  const beer = { id: 3, sessionId: 7, tables, menuItemName: 'Bia hơi', saleUnitName: 'cốc', qtyReadyToServe: 2 }
-  const water = { ...beer, id: 4, menuItemName: 'Nước suối', saleUnitName: 'chai', qtyReadyToServe: 1 }
+  const beer = { id: 3, sessionId: 7, tables, menuItemName: 'Bia hơi', saleUnitName: 'cốc', qtyOrdered: 2, qtyCancelled: 0, qtyServed: 0, qtyReadyToServe: 2, readyAt: null, note: null }
+  const water = { ...beer, id: 4, menuItemName: 'Nước suối', saleUnitName: 'chai', qtyOrdered: 1, qtyReadyToServe: 1 }
   let lines = [beer, water]
   api.mockImplementation(async (path: string) => path === '/ready-lines' ? lines : [{ id: 7, tables }])
   await act(async () => root.render(<ServeScreen areaIds={[1]} />))
-  expect(host.querySelectorAll('button.pick')).toHaveLength(1)
+  expect(host.querySelectorAll('.ready-card')).toHaveLength(1)
   expect(host.textContent).toContain('Bàn A02 · 3 phần sẵn sàng')
   expect(host.textContent).toContain('2 × Bia hơi')
   let finish!: (rows: typeof lines) => void
@@ -95,4 +95,30 @@ it('UC-B04: gom phần chờ mang theo bàn và bỏ món đã mang khi cập nh
   expect(host.textContent).toContain('Bàn A02 · 1 phần sẵn sàng')
   expect(host.textContent).toContain('1 × Nước suối')
   expect(host.textContent).not.toContain('Bia hơi')
+})
+
+it.each([
+  ['ghi đúng số đã chọn, trừ phần đã hủy sau khi làm xong', 2, 1],
+  ['số phần vừa đổi trên máy khác thì không ghi', 1, 0],
+])('UC-C01 BR-C01: %s', async (_, qtyServable, posts) => {
+  const tables = [{ code: 'A02' }]
+  // Làm xong 3, hủy 1: chỉ còn được mang 2.
+  const beer = {
+    id: 3, sessionId: 7, tables, menuItemName: 'Bia hơi', saleUnitName: 'cốc',
+    qtyOrdered: 3, qtyCancelled: 1, qtyServed: 0, qtyReadyToServe: 3, readyAt: null, note: null,
+  }
+  api.mockImplementation(async (path: string) =>
+    path === '/ready-lines' ? [beer]
+      : path === '/sessions/7/serve-lines' ? [{ lineId: 3, qtyServable, version: 5 }]
+        : path === '/sessions/open' ? [{ id: 7, tables }] : {})
+  await act(async () => root.render(<ServeScreen areaIds={[1]} />))
+  expect(host.textContent).toContain('2 × Bia hơi')
+  const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+  expect(button('Thêm 1').disabled).toBe(true)
+  await act(async () => button('Bớt 1').click())
+  await act(async () => button('Đã mang 1 Bia hơi').click())
+  const calls = api.mock.calls.filter(([path]) => path === '/order-lines/3/serve')
+  expect(calls).toHaveLength(posts)
+  if (posts) expect(JSON.parse(calls[0][1].body)).toEqual({ quantity: 1, version: 5 })
+  expect(host.textContent).toContain(posts ? 'Đã mang 1 × Bia hơi (cốc) ra Bàn A02' : 'vừa thay đổi')
 })
