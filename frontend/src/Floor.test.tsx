@@ -209,6 +209,25 @@ it('BR-A10: chạm bàn, chọn số khách một chạm rồi mở bàn; quá s
   expect(bodies).toEqual([{ guestCount: 2, tableIds: [3] }])
 })
 
+it('BR-A10: ô Khác gõ được số khách có hai chữ số', async () => {
+  const bodies: unknown[] = []
+  mockFloor(async (path, init) => { if (path === '/sessions') { bodies.push(JSON.parse(String(init?.body))); return {} } })
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  clickTable('A3')
+  const other = host.querySelector<HTMLInputElement>('[aria-label="Số khách khác"]')!
+  // Gõ từng phím: phím sau nối vào số đang hiện trong ô.
+  for (const key of ['1', '2']) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(other, other.value + key)
+      other.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  expect(other.value).toBe('12')
+  clickButton('Mở bàn, 12 khách')
+  await flush()
+  expect(bodies).toEqual([{ guestCount: 12, tableIds: [3] }])
+})
+
 it('đếm bàn theo trạng thái, món chờ mang không tính phần đã hủy', async () => {
   mockFloor(() => undefined)
   const base = apiMock.getMockImplementation()!

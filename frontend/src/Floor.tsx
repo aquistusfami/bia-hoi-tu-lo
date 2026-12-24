@@ -297,7 +297,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             {guestChoices.map((n) => (
               <button key={n} type="button" className="chip" aria-pressed={guests === String(n)} aria-label={`${n} khách`} onClick={() => setGuests(String(n))}>{n}</button>
             ))}
-            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guestChoices.includes(Number(guests)) ? '' : guests} onChange={(e) => setGuests(e.target.value)} />
+            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guests} onChange={(e) => setGuests(e.target.value)} />
           </div>
           {/* BR-A11: chỉ nhắc, nhân viên vẫn quyết định. */}
           {Number(guests) > seats && <span className="opener-title" role="status">Quá số chỗ, có thể chạm thêm bàn trống bên cạnh.</span>}
