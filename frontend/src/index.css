@@ -213,39 +213,30 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 /* ---------- Phiếu bếp, quầy bia (StationTickets.tsx) ---------- */
 .tickets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
 .ticket { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 14px 14px; display: grid; gap: 10px; overflow: hidden; }
-.ticket header { display: flex; align-items: baseline; gap: 10px; margin: 0 -14px; padding: 10px 14px; background: var(--well); border-bottom: 1px solid var(--line); }
-.ticket header .code { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
-.ticket header .age { margin-left: auto; font-weight: 600; color: var(--muted); text-align: right; }
-.ticket header .age small { display: block; font-weight: 400; color: var(--muted); }
-.ticket.late header { background: var(--error-soft); }
-.ticket.late header .age { color: var(--error); }
 .ticket { gap: 0; padding-bottom: 0; }
-.ticket header { margin-bottom: 0; }
-.ticket-line { display: grid; grid-template-columns: 2.2ch minmax(0, 1fr); gap: 4px 10px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 1.0625rem; }
+.ticket header { display: flex; align-items: baseline; gap: 10px; margin: 0 -14px; padding: 10px 14px; background: var(--well); border-bottom: 1px solid var(--line); }
+.ticket header .total { font-size: 2.25rem; font-weight: 700; line-height: 1; }
+.ticket header h3 { flex: 1; min-width: 0; margin: 0; font-size: 1.375rem; line-height: 1.2; overflow-wrap: anywhere; }
+.ticket header h3 small { font-size: 1rem; font-weight: 400; color: var(--muted); }
+.ticket header .age { font-weight: 600; color: var(--muted); text-align: right; white-space: nowrap; }
+.ticket header .age small { display: block; font-size: inherit; }
+.ticket.late header { background: var(--error-soft); }
+.ticket.late header .age, .ticket-line li.late { color: var(--error); }
+.ticket .doing { color: var(--info); }
+.ticket-line { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 1.0625rem; }
 .ticket-line:last-child { border-bottom: 0; }
-.ticket-line .qty { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-.ticket-line .what { line-height: 1.35; padding-top: 3px; overflow-wrap: anywhere; }
-.ticket-line .doing { color: var(--info); font-weight: 600; }
-.ticket-line .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.to-make { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.to-make li { padding: 6px 12px; border-radius: 8px; background: var(--well); }
-.to-make b { font-size: 1.25rem; }
-.to-make .started { background: var(--info-soft); }
-.to-make .doing { color: var(--info); font-weight: 600; }
-.to-make .noted { color: var(--warn); font-weight: 600; }
+.ticket-line p { margin: 0; }
+.ticket-line .state { font-weight: 700; }
+.ticket-line ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; line-height: 1.35; }
+.ticket-line .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .ticket-line .acts .start { flex: 1 1 7em; }
 .ticket-line .acts .start:has(+ .stepper) { flex-basis: 100%; } /* số lượng chỉ dùng cho Xong ngay */
-/* TV bếp: đọc từ vài mét, tên món là chữ to nhất trên phiếu. */
+/* TV bếp: đọc từ vài mét, số cần làm và tên món là chữ to nhất trên thẻ. */
 @media (min-width: 1600px) {
   .tickets { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
-  .ticket header .code { font-size: 1.75rem; }
-  .ticket header .age { font-size: 1.375rem; }
-  .ticket-line { grid-template-columns: 2.4ch minmax(0, 1fr); font-size: 1.375rem; }
-  .ticket-line .qty { font-size: 2.25rem; line-height: 1.1; }
-  .ticket-line .what > strong { font-size: 2rem; line-height: 1.2; }
-  .to-make { gap: 12px; }
-  .to-make li { font-size: 1.5rem; padding: 10px 16px; }
-  .to-make b { font-size: 2rem; }
+  .ticket header .total { font-size: 3.5rem; }
+  .ticket header h3 { font-size: 2rem; }
+  .ticket header h3 small, .ticket header .age, .ticket-line { font-size: 1.375rem; }
 }
 .ticket-line .acts button { min-height: 52px; padding: 8px 10px; }
 .ticket-line .acts .ok { flex: 1 1 7em; }
