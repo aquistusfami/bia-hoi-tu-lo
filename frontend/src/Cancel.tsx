@@ -384,7 +384,7 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
     <section className="station-cancel" aria-label="Yêu cầu hủy món">
       <h2 aria-live="polite">Yêu cầu hủy món ({rows?.length ?? 0})</h2>
       {rows?.map((r) => (
-        <div key={r.id} className="return-line">
+        <form key={r.id} className="return-line" onSubmit={(e) => { e.preventDefault(); void respond(r, false) }}>
           <div>
             <strong>Bàn {r.tables.join(', ') || '?'}</strong>: hủy {r.quantity} × {r.menuItemName} ({r.saleUnitName})
             <div className="muted">{r.reason} · {r.requestedBy.fullName} · chưa làm {r.unprepared}</div>
@@ -393,16 +393,16 @@ export function StationCancelPanel({ station }: { station: 'KITCHEN' | 'BAR' }) 
             {maxStop(r) > 0 && (
               <Stepper label={`Số dừng được ${r.menuItemName}`} value={stopOf(r)} min={0} max={maxStop(r)} disabled={busyId !== null} onChange={(n) => setQty({ ...qty, [r.id]: n })} />
             )}
-            <button type="button" disabled={busyId !== null} onClick={() => void respond(r, false)}>
+            <button disabled={busyId !== null}>
               {busyId === r.id ? 'Đang ghi…' : stopOf(r) > 0 ? `Dừng được ${stopOf(r)}` : 'Không dừng được'}
             </button>
             {stopOf(r) < r.quantity && (
-              <button type="button" className="secondary" disabled={busyId !== null} onClick={() => void respond(r, true)}>
+              <button type="button" className="secondary" disabled={busyId !== null} onClick={(e) => { if (e.currentTarget.form!.reportValidity()) void respond(r, true) }}>
                 Phần còn lại đã làm xong
               </button>
             )}
           </div>
-        </div>
+        </form>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
     </section>

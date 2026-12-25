@@ -13,17 +13,16 @@ export function Stepper({ label, value, min, max, disabled, typed = max > 10, on
   const [blank, setBlank] = useState(false) // xóa hết để gõ số khác: ô phải trống, nếu không gõ 2 thành 12
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" className="secondary" aria-label="Bớt 1" disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <button type="button" className="secondary" aria-label="Bớt 1" disabled={disabled || value <= min} onClick={() => { setBlank(false); onChange(value - 1) }}>−</button>
       {typed ? (
         <input
           type="number"
           inputMode="numeric"
-          required // ô đang trống thì Enter không gửi
+          required // ô đang trống thì không gửi được, kể cả sau khi rời ô
           aria-label={label}
           value={blank ? '' : value}
           disabled={disabled}
           onFocus={(e) => e.target.select()}
-          onBlur={() => setBlank(false)}
           onChange={(e) => {
             setBlank(e.target.value === '')
             // Ô trống chưa phải là số: giữ số cũ trên nút, đừng báo 0 hay 1 lên màn.
@@ -31,7 +30,7 @@ export function Stepper({ label, value, min, max, disabled, typed = max > 10, on
           }}
         />
       ) : <output>{value}</output>}
-      <button type="button" className="secondary" aria-label="Thêm 1" disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
+      <button type="button" className="secondary" aria-label="Thêm 1" disabled={disabled || value >= max} onClick={() => { setBlank(false); onChange(value + 1) }}>+</button>
     </div>
   )
 }
