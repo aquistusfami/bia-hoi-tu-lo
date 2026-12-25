@@ -644,7 +644,7 @@ it('BR-E02: đang nhập dở đồ trả mà máy khác kiểm xong thì giữ 
   expect(host.textContent).toContain('Tạm tính lúc')
 })
 
-const fire = (event: string) => act(async () => { vi.mocked(useRealtimeEvent).mock.calls.filter(([e]) => e === event).at(-1)![1]({}) })
+const fire = (event: string, payload = {}) => act(async () => { vi.mocked(useRealtimeEvent).mock.calls.filter(([e]) => e === event).at(-1)![1](payload) })
 const add = (label: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.closest('.return-line')!.querySelector<HTMLButtonElement>('[aria-label="Thêm 1"]')!.click())
 const typedOf = (label: string) => host.querySelector(`[aria-label="${label}"] output`)?.textContent
 const waitingFor = { id: 9, quantity: 1, requestedBy: 'Lan', createdAt: '2026-12-25T13:00:00Z' }
@@ -673,4 +673,47 @@ it('BR-E03: máy khác vừa ghi trả cùng món thì bỏ số đang nhập, k
   expect(typedOf('Số trả Bia lon (lon)')).toBe('0')
   expect(host.textContent).toContain('Hỏi lại khách rồi nhập lại số trả')
   expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Gửi quầy xác nhận')!.disabled).toBe(true)
+})
+
+it('BR-E02: số đang nhập vừa bị bỏ thì quầy xác nhận xong cũng không tự ghi đã kiểm đồ, lời nhắc vẫn còn', async () => {
+  const coke = { ...lon, lineId: 4, menuItemName: 'Coca' }
+  responses['/sessions/1/returnable-lines'] = [lon, coke]
+  await requestPayment(false)
+  await add('Số trả Bia lon (lon)')
+  responses['/sessions/1/returnable-lines'] = [{ ...lon, pending: waitingFor }, coke]
+  await click('Gửi quầy xác nhận')
+  await add('Số trả Coca (lon)')
+  responses['/sessions/1/returnable-lines'] = [{ ...lon, pending: waitingFor }, { ...coke, pending: waitingFor }]
+  await fire('return.changed')
+  responses['/sessions/1/returnable-lines'] = [{ ...lon, maxReturn: 3 }, { ...coke, maxReturn: 3 }]
+  await fire('return.changed', { status: 'CONFIRMED', lineId: 4, quantity: 2, confirmedQty: 1 })
+  expect(called('/sessions/1/items-checked')).toBe(0)
+  expect(host.textContent).toContain('Hỏi lại khách')
+  expect(host.textContent).toContain('Quầy bia chỉ nhận 1/2 lon Coca')
+  await click('Đã kiểm đồ')
+  expect(called('/sessions/1/items-checked')).toBe(1)
+})
+
+it('UC-E01: phản hồi cũ về muộn không ghi đè danh sách mới, không xóa số đang nhập', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  let late!: (rows: unknown) => void
+  api.mockImplementationOnce(() => new Promise((resolve) => { late = resolve }))
+  await fire('return.changed')
+  responses['/sessions/1/returnable-lines'] = [{ ...lon, maxReturn: 3 }]
+  await fire('return.resolved')
+  await add('Số trả Bia lon (lon)')
+  await act(async () => late([{ ...lon, pending: waitingFor }]))
+  expect(host.textContent).not.toContain('Chờ quầy bia xác nhận 1')
+  expect(typedOf('Số trả Bia lon (lon)')).toBe('1')
+})
+
+it('UC-E01 A5: rút yêu cầu trả thì không báo là quầy đã xác nhận', async () => {
+  responses['/sessions/1/returnable-lines'] = [{ ...lon, pending: waitingFor }]
+  await requestPayment()
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await click('Rút yêu cầu')
+  await fire('return.changed', { status: 'WITHDRAWN', lineId: 3 })
+  expect(host.textContent).toContain('Đã rút yêu cầu trả')
+  expect(host.textContent).not.toContain('Quầy bia đã xác nhận')
 })
