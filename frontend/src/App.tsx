@@ -187,7 +187,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   useRealtimeEvent('reconnected', loadLate)
   const areaIds = shift?.areas.map((a) => a.areaId) ?? []
   const canServe = !!shift && viewsFor[user.role].includes('serve')
-  const { waiting: readyCount, fresh: justReady, dismiss: dismissReady } = useReadyAlert(canServe, areaIds)
+  const { waiting: readyCount, fresh: justReady, undone: readyUndone, dismiss: dismissReady, dismissUndone } = useReadyAlert(canServe, areaIds)
   const [servingDetail, setServingDetail] = useState(false)
   const [serveRev, setServeRev] = useState(0)
   const [typedNotes, setTypedNotes] = useState<TypedNotes>({}) // ghi chú gõ dở còn nguyên khi sang màn khác rồi quay lại
@@ -285,15 +285,27 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
       </nav>
       <div className="workspace">
-        {/* BR-B09: món xong thì báo ở mọi màn, không chỉ màn Mang món. */}
-        {!onReadyList && justReady.length > 0 && (
+        {/* BR-B09: món xong hoặc vừa báo chưa xong thì báo ở mọi màn. */}
+        {((!onReadyList && justReady.length > 0) || readyUndone.length > 0) && (
           <div className="ready-alert" role="status">
-            <div>
-              <b>Bàn {justReady.at(-1)!.tableCodes.join(', ')}</b>: {justReady.at(-1)!.menuItemName} đã xong
-              {justReady.length > 1 && ` và ${justReady.length - 1} món khác`}
-            </div>
-            <button type="button" onClick={() => { dismissReady(); setServeRev((n) => n + 1); setView('serve') }}>Mang món</button>
-            <button type="button" className="secondary" aria-label="Đã biết" onClick={dismissReady}>✕</button>
+            {readyUndone.length > 0 ? (
+              <>
+                <div>
+                  <b>Bàn {readyUndone.at(-1)!.tableCodes.join(', ')}</b>: {readyUndone.at(-1)!.menuItemName} {readyUndone.at(-1)!.qtyLeft > 0 ? `mới xong ${readyUndone.at(-1)!.qtyLeft} ${readyUndone.at(-1)!.saleUnitName}, phần còn lại chưa xong` : 'chưa xong, đừng ra lấy vội'}
+                  {readyUndone.length > 1 && ` và ${readyUndone.length - 1} món khác`}
+                </div>
+                <button type="button" className="secondary" aria-label="Đã biết" onClick={dismissUndone}>✕</button>
+              </>
+            ) : (
+              <>
+                <div>
+                  <b>Bàn {justReady.at(-1)!.tableCodes.join(', ')}</b>: {justReady.at(-1)!.menuItemName} đã xong
+                  {justReady.length > 1 && ` và ${justReady.length - 1} món khác`}
+                </div>
+                <button type="button" onClick={() => { dismissReady(); setServeRev((n) => n + 1); setView('serve') }}>Mang món</button>
+                <button type="button" className="secondary" aria-label="Đã biết" onClick={dismissReady}>✕</button>
+              </>
+            )}
           </div>
         )}
         {user.role === 'QUAN_CA' && excessAlert && (
@@ -325,10 +337,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} notes={[typedNotes, setTypedNotes]} />}
         {current === 'serve' && <ServeScreen key={serveRev} areaIds={areaIds} onDetail={setServingDetail} />}
         {current === 'station' && (
-          <>
-            <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
-            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
-          </>
+          <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
+        )}
+        {/* Giữ chạy cả khi sang màn khác để có món mới vẫn kêu chuông. */}
+        {views.includes('station') && (
+          <div hidden={current !== 'station'}><StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} /></div>
         )}
         {current === 'returns' && <ReturnConfirmPanel />}
         {current === 'payment' && <PaymentPage key={orderSession} canCollect={user.role !== 'PHUC_VU'} isSupervisor={user.role === 'QUAN_CA'} initialSessionId={views.includes('order') ? undefined : orderSession} />}

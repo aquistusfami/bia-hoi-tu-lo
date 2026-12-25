@@ -11,26 +11,53 @@ interface ReadyEvent { lineId: number; menuItemName: string; saleUnitName: strin
 export const readyQty = (l: ReadyQty) => Math.max(0, Math.min(l.qtyReadyToServe, l.qtyOrdered - l.qtyCancelled - l.qtyServed))
 
 let audio: AudioContext | undefined
+let resuming = false
+function context() {
+  if (typeof AudioContext === 'undefined') return undefined
+  try { return (audio ??= new AudioContext()) } catch { return undefined /* không có loa */ }
+}
+
+function beep(ctx: AudioContext) {
+  const tone = ctx.createOscillator()
+  const volume = ctx.createGain()
+  tone.frequency.value = 880
+  volume.gain.value = 0.2
+  tone.connect(volume).connect(ctx.destination)
+  tone.start()
+  tone.stop(ctx.currentTime + 0.2)
+}
+
 /** Tiếng "bíp" và rung ngắn; máy không hỗ trợ hoặc trình duyệt chặn thì bỏ qua, vẫn còn thông báo trên màn. */
-function signal() {
+export function signal() {
   navigator.vibrate?.(200)
-  try {
-    audio ??= new AudioContext()
-    void audio.resume()
-    const tone = audio.createOscillator()
-    const volume = audio.createGain()
-    tone.frequency.value = 880
-    volume.gain.value = 0.2
-    tone.connect(volume).connect(audio.destination)
-    tone.start()
-    tone.stop(audio.currentTime + 0.2)
-  } catch { /* không có loa */ }
+  const ctx = context()
+  if (!ctx) return
+  if (ctx.state === 'running') return beep(ctx)
+  const resumed = ctx.resume() // lần nào cũng gọi: chỉ lần do người chạm mới mở được khóa
+  if (resuming) return void resumed.catch(() => {}) // chỉ giữ một tiếng, kẻo mở khóa thì kêu dồn
+  resuming = true
+  resumed.then(() => beep(ctx), () => {}).finally(() => { resuming = false })
+}
+
+/** Trình duyệt chặn tiếng tới khi có người chạm vào trang (TV bếp vừa tải lại). */
+export function useSoundBlocked() {
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => {
+    const ctx = context()
+    if (!ctx) return
+    const update = () => setBlocked(ctx.state !== 'running')
+    const timer = window.setTimeout(update, 500) // vừa tạo thì luôn là suspended, chờ trình duyệt mở
+    ctx.addEventListener('statechange', update)
+    return () => { window.clearTimeout(timer); ctx.removeEventListener('statechange', update) }
+  }, [])
+  return blocked
 }
 
 /** BR-B09: bếp/quầy báo xong thì phục vụ biết ngay dù đang ở màn nào; số chờ mang hiện trên nút Mang món. */
 export function useReadyAlert(on: boolean, areaIds: number[]) {
   const [waiting, setWaiting] = useState(0)
   const [fresh, setFresh] = useState<ReadyEvent[]>([])
+  const [undone, setUndone] = useState<(ReadyEvent & { qtyLeft: number })[]>([])
   const latest = useRef(0) // phản hồi cũ về muộn không được xóa thông báo vừa hiện
   const load = useCallback(() => {
     if (!on) return
@@ -51,13 +78,25 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
   useRealtimeRooms(on ? areaIds.map((id) => `area:${id}`) : [])
   useRealtimeEvent<ReadyEvent>('line.ready', useCallback((e) => {
     if (!on) return
+    setUndone([]) // tin mới nhất được hiện, tin cũ không che món vừa xong
     setFresh((list) => [...list.filter((l) => l.lineId !== e.lineId), e])
     signal()
+    load()
+  }, [on, load]))
+  useRealtimeEvent<ReadyEvent & { qtyLeft: number }>('line.ready_undone', useCallback((e) => {
+    if (!on) return
+    setUndone((list) => [...list.filter((l) => l.lineId !== e.lineId), e])
     load()
   }, [on, load]))
   useRealtimeEvent('line.served', load)
   useRealtimeEvent('session.table_changed', load)
   useRealtimeEvent('cancel.updated', load)
   useRealtimeEvent('reconnected', load)
-  return { waiting, fresh, dismiss: useCallback(() => setFresh([]), []) }
+  return {
+    waiting,
+    fresh,
+    undone,
+    dismiss: useCallback(() => setFresh([]), []),
+    dismissUndone: useCallback(() => setUndone([]), []),
+  }
 }

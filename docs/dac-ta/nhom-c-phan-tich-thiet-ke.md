@@ -236,6 +236,7 @@ Biểu đồ: [`state_order_line.puml`](../uml/nhom-c/state_order_line.puml). Vi
 | Đã gửi | Bếp/quầy bắt đầu | – | – | Đang làm | BR-B08 |
 | Đã gửi, Đang làm | Bếp/quầy báo xong | `qtyPrepared` đủ số còn hiệu lực | `qtyPrepared += n` | Sẵn sàng | BR-B08, BR-B09 |
 | Đang làm | Bếp/quầy báo xong một phần | chưa đủ | `qtyPrepared += n` | Đang làm | BR-B08 |
+| Đang làm, Sẵn sàng | Báo xong nhầm `n` phần | Không có yêu cầu hủy đang mở, `1 ≤ n ≤ qtyPrepared − qtyServed`, `qtyPrepared` không vượt số còn hiệu lực | `qtyPrepared -= n`, báo phục vụ và ghi nhật ký | Đang làm | BR-B08, BR-C01, BR-G05 |
 | Đang làm, Sẵn sàng | Phục vụ `n` | `n ≤ qtyServable` | `qtyServed += n` | giữ, hoặc Đã phục vụ khi đủ số còn hiệu lực | BR-C01, BR-C02 |
 | Đã gửi, Đang làm, Sẵn sàng | Hủy được chấp nhận / duyệt | – | `qtyCancelled += n`; `nextStatus()` | Đã hủy / Đã phục vụ / Sẵn sàng / giữ | BR-C04, BR-C07 |
 | Đã phục vụ | Miễn tiền | Quản ca duyệt | `qtyWaived += n` | Đã phục vụ | BR-C10, BR-E03 |

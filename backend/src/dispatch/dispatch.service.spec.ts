@@ -8,6 +8,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
   const barUser: AuthUser = { id: 3, username: 'quaybia01', fullName: 'Quầy bia 01', role: 'QUAY_BIA' };
   const now = new Date('2026-12-08T18:20:00Z');
 
+  const tx = {};
   let tickets: {
     upsertTicket: ReturnType<typeof vi.fn>;
     findByOrderAndStation: ReturnType<typeof vi.fn>;
@@ -17,6 +18,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     findByIds: ReturnType<typeof vi.fn>;
     findSubmittedLinesMissingPrepTicket: ReturnType<typeof vi.fn>;
     attachPrepTicket: ReturnType<typeof vi.fn>;
+    findStationReadyLines: ReturnType<typeof vi.fn>;
     findByStation: ReturnType<typeof vi.fn>;
     applyStationStatus: ReturnType<typeof vi.fn>;
     findSentNotStartedByMenuItem: ReturnType<typeof vi.fn>;
@@ -46,6 +48,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
       findByIds: vi.fn(),
       findSubmittedLinesMissingPrepTicket: vi.fn().mockResolvedValue([]),
       attachPrepTicket: vi.fn(async (lineIds: number[]) => ({ count: lineIds.length })),
+      findStationReadyLines: vi.fn(),
       findByStation: vi.fn().mockResolvedValue([]),
       applyStationStatus: vi.fn(),
       findSentNotStartedByMenuItem: vi.fn().mockResolvedValue([]),
@@ -65,7 +68,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     };
     currentShift = { require: vi.fn().mockResolvedValue({}) };
     bus = new DomainEventBus();
-    const prisma = { $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})) };
+    const prisma = { $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(tx)) };
     const params = { get: vi.fn().mockResolvedValue({ minutes: 15 }) };
 
     service = new DispatchService(
@@ -84,6 +87,57 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
 
   afterEach(() => {
     service.onModuleDestroy();
+  });
+
+  describe('BR-B08: báo xong nhầm', () => {
+    const line = {
+      id: 11, orderId: 50, qtyOrdered: 5, qtyPrepared: 3, qtyCancelled: 0, qtyServed: 1,
+      status: 'IN_PROGRESS', readyAt: now, note: null,
+      saleUnit: { name: 'đĩa', menuItem: { name: 'Lạc rang', station: 'KITCHEN' } },
+      order: { sessionId: 9, session: {
+        assignedStaffId: 7, qrToken: 'qr', tables: [{ table: { code: 'A01', areaId: 4 } }],
+      } },
+    };
+    beforeEach(() => {
+      orderLines.findByIds.mockResolvedValue([line]);
+      orderLines.applyStationStatus.mockResolvedValue({ ...line, before: { status: 'READY', qtyPrepared: 5 } });
+    });
+
+    it('chỉ xem và sửa món của trạm mình', async () => {
+      await expect(service.getStationReadyLines('KITCHEN', barUser)).rejects.toThrow(ForbiddenException);
+      await expect(service.updateLineStatus(11, 'UNDO_READY', 2, barUser)).rejects.toThrow(ForbiddenException);
+      expect(orderLines.applyStationStatus).not.toHaveBeenCalled();
+      orderLines.findStationReadyLines.mockResolvedValue([line]);
+      expect(await service.getStationReadyLines('KITCHEN', kitchenUser)).toEqual([{
+        lineId: 11, tableCodes: ['A01'], menuItemName: 'Lạc rang', saleUnitName: 'đĩa',
+        note: null, undoableQty: 2, qtyPrepared: 3, readyAt: now,
+      }]);
+    });
+
+    it('kiểm ca, sửa và ghi nhật ký cùng giao dịch, chỉ báo phục vụ một lần', async () => {
+      const payload = await service.updateLineStatus(11, 'UNDO_READY', 2, kitchenUser, 'Máy bếp', 5);
+      expect(currentShift.require).toHaveBeenCalledWith(2, tx);
+      expect(orderLines.applyStationStatus).toHaveBeenCalledWith(11, 'UNDO_READY', 2, tx, 5);
+      expect(audit.record).toHaveBeenCalledWith({
+        action: 'READY_UNDONE', actorId: 2, device: 'Máy bếp', target: 'order_line:11', reason: 'Báo xong nhầm',
+        before: { status: 'READY', qtyPrepared: 5 },
+        after: { status: 'IN_PROGRESS', qtyPrepared: 3, quantity: 2 },
+      }, tx);
+      expect(currentShift.require.mock.calls[0][1]).toBe(tx);
+      expect(orderLines.applyStationStatus.mock.calls[0][3]).toBe(tx);
+      expect(audit.record.mock.calls[0][1]).toBe(tx);
+      expect(realtime.notifyStation).toHaveBeenCalledWith('KITCHEN', 'line.status_changed', payload);
+      expect(realtime.notifyQr).toHaveBeenCalledWith('qr', 'line.status_changed', expect.objectContaining({ qtyPrepared: 3 }));
+      expect(realtime.emitToRooms.mock.calls).toEqual([[['user:7', 'area:4', 'session:9'], 'line.ready_undone', { ...payload, qtyLeft: 2 }]]);
+    });
+
+    it('không phát sự kiện khi ghi nhật ký thất bại', async () => {
+      audit.record.mockRejectedValue(new Error('Lỗi nhật ký'));
+      await expect(service.updateLineStatus(11, 'UNDO_READY', 2, kitchenUser)).rejects.toThrow('Lỗi nhật ký');
+      expect(realtime.notifyStation).not.toHaveBeenCalled();
+      expect(realtime.notifyQr).not.toHaveBeenCalled();
+      expect(realtime.emitToRooms).not.toHaveBeenCalled();
+    });
   });
 
   it('phân luồng OrderSent thành phiếu riêng cho Bếp và Quầy bia và đẩy WebSocket (BR-B05, NFR01)', async () => {

@@ -8,8 +8,12 @@ import { DispatchPolicy } from './dispatch.policy.js';
 import { DispatchService } from './dispatch.service.js';
 
 const updateLineStatusSchema = z.object({
-  action: z.enum(['START', 'READY']),
+  action: z.enum(['START', 'READY', 'UNDO_READY']),
   qty: z.number().int().positive().optional(),
+  qtyPrepared: z.number().int().positive().optional(),
+}).refine((b) => b.action !== 'UNDO_READY' || b.qtyPrepared !== undefined, {
+  message: 'Thiếu số đã báo xong đang thấy trên màn',
+  path: ['qtyPrepared'],
 });
 
 const availabilitySchema = z.object({
@@ -33,6 +37,12 @@ export class StationController {
     return this.dispatch.getStationTickets(parseStation(station), user);
   }
 
+  @Get('stations/:station/ready-lines')
+  @Can(DispatchPolicy, 'operateStation')
+  getReadyLines(@CurrentUser() user: AuthUser, @Param('station') station: string) {
+    return this.dispatch.getStationReadyLines(parseStation(station), user);
+  }
+
   @Get('overdue-lines')
   @Can(DispatchPolicy, 'viewOverdue')
   getOverdueLines() {
@@ -45,8 +55,9 @@ export class StationController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body({ schema: updateLineStatusSchema }) body: z.infer<typeof updateLineStatusSchema>,
+    @Headers('user-agent') device?: string,
   ) {
-    return this.dispatch.updateLineStatus(id, body.action, body.qty, user);
+    return this.dispatch.updateLineStatus(id, body.action, body.qty, user, device, body.qtyPrepared);
   }
 
   @Post('orders/:orderId/tickets/:station/reprint')

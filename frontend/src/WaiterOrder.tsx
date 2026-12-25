@@ -33,6 +33,40 @@ interface SessionOrder {
 const narrow = () => window.matchMedia?.('(width < 960px)').matches ?? false
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 
+// NV05: ghi chú một chạm theo bếp/quầy; ghép theo thứ tự cố định để bếp gộp đúng mẻ theo chuỗi ghi chú.
+const NOTE_CHIPS: Record<'KITCHEN' | 'BAR', readonly string[]> = {
+  KITCHEN: ['ít cay', 'không cay', 'không hành', 'ít mỡ', 'ra sau cùng'],
+  BAR: ['ít đá', 'không đá', 'ra sau'],
+}
+const NOTE_CONFLICT: Record<string, string> = {
+  'ít cay': 'không cay',
+  'không cay': 'ít cay',
+  'ít đá': 'không đá',
+  'không đá': 'ít đá',
+}
+
+// Nhãn đã chọn đứng đầu ghi chú; phần sau là chữ gõ tay, giữ nguyên từng ký tự ("1,5 lít").
+function parseNote(note: string, presets: readonly string[]) {
+  const picked = new Set<string>()
+  let free = note.trim()
+  for (;;) {
+    const chip = presets.find((p) => free === p || free.startsWith(`${p}, `))
+    if (!chip) return { picked, free }
+    picked.add(chip)
+    free = free.slice(chip.length + 2)
+  }
+}
+
+function nextNote(note: string, chip: string, presets: readonly string[]) {
+  const { picked, free } = parseNote(note, presets)
+  if (picked.has(chip)) picked.delete(chip)
+  else {
+    picked.delete(NOTE_CONFLICT[chip])
+    picked.add(chip)
+  }
+  return [...presets.filter((p) => picked.has(p)), free].filter(Boolean).join(', ')
+}
+
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
 export type TypedNotes = Record<number, string | undefined>
 
@@ -248,6 +282,7 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
   const cartQty = draftLines.reduce((n, l) => n + l.qtyOrdered, 0)
   const cartTotal = draftLines.reduce((n, l) => n + l.qtyOrdered * l.unitPrice, 0)
   const qtyInCart = (unitId: number) => draftLines.reduce((n, l) => n + (l.saleUnit.id === unitId ? l.qtyOrdered : 0), 0)
+  const stationOf = (unitId: number) => menu.find((m) => m.saleUnits.some((u) => u.id === unitId))?.station
   // Món bàn này đã gọi, mới nhất trước: bia hơi thường gọi thêm nhiều lượt.
   const units = menu.filter((m) => m.active && !m.soldOut).flatMap((m) => m.saleUnits.map((u) => ({ ...u, item: m.name })))
   const sentIds = orders.filter((o) => o.sentAt).sort((a, b) => b.sentAt!.localeCompare(a.sentAt!)).flatMap((o) => o.lines).filter((l) => l.status !== 'CANCELLED').map((l) => l.saleUnit.id)
@@ -344,16 +379,37 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
                         onChange={(n) => void editDraft(l, { qtyOrdered: n })} />
                     </div>
                   ) : <b>{l.qtyOrdered}</b>}
-                  {noteFor === l.id && (
-                    <form className="cart-note" onSubmit={(e) => {
-                      e.preventDefault()
-                      void editDraft(l, { note: String(new FormData(e.currentTarget).get('note') ?? '').trim() || null })
-                    }}>
-                      <input name="note" maxLength={250} autoFocus readOnly={busy} value={typedNotes[l.id] ?? l.note ?? ''}
-                        onChange={(e) => setTypedNotes((t) => ({ ...t, [l.id]: e.target.value }))} aria-label={`Ghi chú cho bếp, quầy: ${l.saleUnit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
-                      <button disabled={busy}>Lưu</button>
-                    </form>
-                  )}
+                  {noteFor === l.id && (() => {
+                    const currentNote = typedNotes[l.id] ?? l.note ?? ''
+                    const station = stationOf(l.saleUnit.id)
+                    const presets = station ? NOTE_CHIPS[station] : []
+                    const { picked } = parseNote(currentNote, presets)
+                    return (
+                      <form className="cart-note" onSubmit={(e) => {
+                        e.preventDefault()
+                        void editDraft(l, { note: String(new FormData(e.currentTarget).get('note') ?? '').trim() || null })
+                      }}>
+                        <input name="note" maxLength={250} autoFocus readOnly={busy} value={currentNote}
+                          onChange={(e) => setTypedNotes((t) => ({ ...t, [l.id]: e.target.value }))} aria-label={`Ghi chú cho bếp, quầy: ${l.saleUnit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
+                        <button disabled={busy}>Lưu</button>
+                        {presets.length > 0 && (
+                          <div className="chips note-chips" role="group" aria-label="Ghi chú nhanh">
+                            {presets.map((chip) => {
+                              const active = picked.has(chip)
+                              const after = nextNote(currentNote, chip, presets)
+                              return (
+                                <button key={chip} type="button" className="chip" aria-pressed={active}
+                                  disabled={busy || (!active && after.length > 250)}
+                                  onClick={() => setTypedNotes((t) => ({ ...t, [l.id]: after }))}>
+                                  {chip}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </form>
+                    )
+                  })()}
                 </li>
               ))}
             </ul>

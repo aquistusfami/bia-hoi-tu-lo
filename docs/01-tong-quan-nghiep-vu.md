@@ -57,7 +57,7 @@ Không gắn cố định một bàn với một order và một hóa đơn. Ví
 | Khái niệm | Ý nghĩa | Quan hệ |
 | --- | --- | --- |
 | Khu vực | Nhóm bàn do một nhân viên phụ trách trong ca | 1 khu vực có nhiều bàn |
-| Bàn | Vị trí vật lý, có sức chứa và trạng thái hiện tại | Thuộc tối đa 1 phiên đang mở tại một thời điểm |
+| Bàn | Một chỗ ngồi có mã riêng trên sơ đồ: cả bàn vật lý, hoặc một phần của bàn dài được chia (3A, 3B; BR-A13), có sức chứa và trạng thái hiện tại | Thuộc tối đa 1 phiên đang mở tại một thời điểm |
 | Đặt bàn | Lịch hẹn trong tương lai của một khách/đoàn | Giữ 1 hoặc nhiều bàn trong một khung giờ |
 | Phiên phục vụ | Một lượt khách ngồi từ lúc đón tới lúc rời bàn | Dùng 1 hoặc nhiều bàn, có nhiều order và hóa đơn |
 | Order (lượt gọi) | Một lần gọi món gửi đi bếp/quầy | Thuộc 1 phiên, gồm nhiều dòng món |

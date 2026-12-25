@@ -131,6 +131,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
   const reload = useCallback(() => { load() }, [load])
   useRealtimeEvent('line.served', reload)
   useRealtimeEvent('line.ready', reload)
+  useRealtimeEvent('line.ready_undone', reload)
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
 
@@ -255,6 +256,7 @@ export function ServeScreen({ areaIds, onDetail }: { areaIds: number[]; onDetail
   ])
   const reload = useCallback(() => { if (!selected) void load() }, [load, selected])
   useRealtimeEvent('line.ready', reload)
+  useRealtimeEvent('line.ready_undone', reload)
   useRealtimeEvent('line.served', reload)
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)

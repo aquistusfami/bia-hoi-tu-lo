@@ -36,6 +36,7 @@ package "Controller (HTTP + WebSocket)" {
   }
   class StationController <<control>> {
     +GET /stations/{st}/tickets
+    +GET /stations/{st}/ready-lines
     +PATCH /order-lines/{id}/status
     +PATCH /menu-items/{id}/availability // UC-B03
   }
@@ -71,13 +72,14 @@ package "Service (Quy tắc nghiệp vụ)" {
     +onTableChanged(evt) // BR-D02: cập nhật bàn trên phiếu
     +setAvailability(itemId, ok, user) // BR-B10, B11 (UC-B03)
     +linesToHandle(itemId) // BR-B10 -> NV06
-    +start(lineId, user) // BR-B08
-    +markReady(lineId, qty, user) // BR-B08, B09
+    +getStationReadyLines(station, user)
+    +updateLineStatus(lineId, action, qty, user, device) // START, READY, UNDO_READY
     +scanLate() // BR-B09, P06 -> báo quản ca
   }
   class OrderLineService <<service>> {
     +findByStation(st, statuses)
-    +applyStatus(lineId, status, qty, user) // BR-B08, C01
+    +findStationReadyLines(station)
+    +applyStationStatus(lineId, action, qty, tx) // BR-B08, C01
     +findOverdue(since) // BR-B09
     +findReady(areaId) // NV12
     +findPublicBySession(qrToken) : LineDTO[] // BR-B12

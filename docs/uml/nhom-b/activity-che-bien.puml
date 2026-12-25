@@ -31,8 +31,13 @@ repeat
     :Giữ trạng thái Đang làm;
   endif
   :Đẩy thông báo món sẵn sàng qua WebSocket\ncho Phục vụ phụ trách khu vực (NV12, BR-B09);
+  |Bếp / Quầy bia|
+  if (Báo xong nhầm và còn phần được sửa? (A7)) then (có)
+    |Hệ thống|
+    :Đưa phần báo nhầm về Đang làm,\nghi nhật ký và báo phục vụ;
+  endif
   |Phục vụ|
-  :Nhận thông báo trên sơ đồ bàn / danh sách món chờ mang ra\nvà tiến hành phục vụ (chuyển sang UC-C01);
+  :Mang phần còn sẵn sàng ra nếu có (UC-C01);
   |Bếp / Quầy bia|
 repeat while (Dòng món vẫn còn phần chưa làm xong?) is (có)
 -> không;

@@ -465,3 +465,89 @@ it('BR-B05: ghi chú gõ dở thì đóng ô là lưu, gửi thì bị giữ l�
   expect(host.textContent).toContain('chưa lưu')
   expect(host.querySelector<HTMLInputElement>('.cart-note input')!.value).toBe('không hành')
 })
+
+describe('WaiterOrder NV05 ghi chú một chạm', () => {
+  const barItem = {
+    id: 11,
+    name: 'Bia hơi',
+    station: 'BAR',
+    active: true,
+    soldOut: false,
+    quickServe: true,
+    taxGroupId: 1,
+    saleUnits: [{ id: 110, name: 'Cốc', price: 15000 }],
+  }
+
+  function chipButton(label: string) {
+    const btn = [...host.querySelectorAll<HTMLButtonElement>('.cart-note .chip')].find((b) => b.textContent === label)
+    if (!btn) throw new Error(`Chip not found: ${label}`)
+    return btn
+  }
+
+  it('thêm, bỏ, giữ chữ gõ tay, loại trừ cặp đối lập, thứ tự không phụ thuộc thứ tự chạm và gửi PATCH khi lưu', async () => {
+    const patched: unknown[] = []
+    const barDraft = {
+      ...makeDraftOrder(101),
+      lines: [
+        makeDraftOrder(101).lines[0],
+        {
+          id: 1011,
+          status: 'NOT_SENT',
+          qtyOrdered: 2,
+          unitPrice: 15000,
+          note: null,
+          saleUnit: { id: 110, name: 'Cốc', price: 15000, menuItem: { name: 'Bia hơi' } },
+        },
+      ],
+    }
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/sessions/open') return sessions
+      if (path === '/menu') return [...menu, barItem]
+      if (init?.method === 'PATCH') { patched.push([path, JSON.parse(String(init.body))]); return {} }
+      return { orders: [barDraft] }
+    })
+
+    await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+
+    // Mở ghi chú món bếp: gõ tự do rồi chạm ngược thứ tự cố định
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Ghi chú cho Lạc rang"]')!.click())
+    const input = () => host.querySelector<HTMLInputElement>('.cart-note input')!
+    await typeNote('thêm chanh')
+    await act(async () => chipButton('không hành').click())
+    await act(async () => chipButton('ít cay').click())
+    expect(input().value).toBe('ít cay, không hành, thêm chanh')
+    expect(chipButton('ít cay').getAttribute('aria-pressed')).toBe('true')
+
+    // Chữ gõ tay giữ nguyên từng ký tự, kể cả khi có chữ trùng nhãn ở giữa câu
+    await typeNote('chia 1,5 phần, ít cay, còn lại thường')
+    await act(async () => chipButton('không hành').click())
+    expect(input().value).toBe('không hành, chia 1,5 phần, ít cay, còn lại thường')
+    await typeNote('ít cay, không hành, thêm chanh')
+
+    // Cặp loại trừ: chạm "không cay" thay "ít cay"
+    await act(async () => chipButton('không cay').click())
+    expect(input().value).toBe('không cay, không hành, thêm chanh')
+    expect(chipButton('ít cay').getAttribute('aria-pressed')).toBe('false')
+    expect(chipButton('không cay').getAttribute('aria-pressed')).toBe('true')
+
+    // Chạm lại để bỏ, vẫn giữ chữ gõ tay
+    await act(async () => chipButton('không hành').click())
+    expect(input().value).toBe('không cay, thêm chanh')
+
+    // Lưu gửi PATCH đúng chuỗi ghi chú
+    await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
+    expect(patched).toEqual([['/order-lines/1010', { note: 'không cay, thêm chanh' }]])
+
+    // Mở ghi chú món quầy bia: hiện chip đồ uống và loại trừ ít đá / không đá
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Ghi chú cho Bia hơi"]')!.click())
+    await act(async () => chipButton('ra sau').click())
+    await act(async () => chipButton('ít đá').click())
+    expect(input().value).toBe('ít đá, ra sau')
+    await act(async () => chipButton('không đá').click())
+    expect(input().value).toBe('không đá, ra sau')
+
+    // Quá 250 ký tự thì khóa chip sẽ làm tràn
+    await typeNote('a'.repeat(246))
+    expect(chipButton('ít đá').disabled).toBe(true)
+  })
+})

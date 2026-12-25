@@ -87,7 +87,7 @@ export class ServeService {
     lineId: number,
     input: ServeInput,
   ): Promise<ServeLineView> {
-    const { view, sessionId, qrToken } = await this.prisma.$transaction(
+    const { view, sessionId, qrToken, station } = await this.prisma.$transaction(
       async (tx) => {
         await this.currentShift.require(user.id, tx); // 12: BR-F01, chưa nhận ca 403
 
@@ -144,12 +144,14 @@ export class ServeService {
           }),
           sessionId: session.id,
           qrToken: session.qrToken,
+          station: line.saleUnit.menuItem.station,
         };
       },
     );
 
     // 17–18: sau commit. Trang QR không có thông tin cá nhân (BR-B12).
     this.gateway.emitToRoom(`session:${sessionId}`, 'line.served', view);
+    this.gateway.notifyStation(station, 'line.served', { lineId: view.lineId }); // món đã mang ra thì bếp/quầy không còn sửa báo nhầm (BR-B08)
     this.gateway.notifyQr(qrToken, 'line.status_changed', {
       lineId: view.lineId,
       status: view.status,

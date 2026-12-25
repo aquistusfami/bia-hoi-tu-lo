@@ -44,6 +44,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-A10 | Chỉ mở phiên trên bàn đang Trống; mọi phiên phải ghi số khách (≥ 1) và nhân viên phụ trách. | NV02 | Ràng buộc |
 | BR-A11 | Khách đến đông hơn sức chứa thì thêm bàn trống liền kề vào phiên (BR-D03); hết bàn thì báo khách chờ hoặc từ chối. | NV02 | Ràng buộc |
 | BR-A12 | Đặt cọc (tầng mở rộng): tiền cọc gắn với lượt đặt, chuyển sang phiên khi nhận khách và khấu trừ khi thanh toán (BR-E10). Khách không đến thì xử lý cọc theo chính sách quán. | NV18, NV20 | Tính toán |
+| BR-A13 | Bàn dài hay có hai nhóm lạ ngồi chung thì quản ca chia sẵn thành các phần có mã riêng (3A, 3B), cùng khu vực, dán biển tại bàn; tổng sức chứa các phần không vượt sức chứa của bàn. Chỉ chia khi bàn đang Trống; đã chia thì mã bàn nguyên (3) chuyển Ngừng sử dụng. | NV02 | Ràng buộc |
 
 ## B – Gọi món và điều phối bếp/quầy
 
@@ -56,7 +57,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-B05 | Khi gửi, mỗi dòng món tự chuyển tới nơi chuẩn bị khai báo trong thực đơn (bếp hoặc quầy bia); phiếu ghi bàn, giờ gửi, người gửi, ghi chú. | NV05 | Kích hoạt |
 | BR-B06 | Mỗi lần gửi mang một mã chống trùng; gửi lại cùng mã không tạo order mới. In lại phiếu cũng không tạo order mới. | NV05 | Ràng buộc |
 | BR-B07 | Hai nhân viên gọi cùng lúc cho một phiên tạo hai order riêng, cả hai đều được giữ. | NV09 | Ràng buộc |
-| BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng, không nhảy lùi (trừ khi hủy). | NV21 | Ràng buộc |
+| BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng. Nếu báo xong nhầm, bếp/quầy được đưa phần chưa mang ra về Đang làm, trừ khi dòng món có yêu cầu hủy chờ xử lý. Hệ thống báo phục vụ và ghi nhật ký. Phần đã mang ra không lùi. | NV21 | Ràng buộc |
 | BR-B09 | Món Sẵn sàng thì hệ thống báo nhân viên phụ trách phiên; dòng món chờ quá P06 kể từ lúc gửi thì báo chậm cho quản ca, sơ đồ bàn của phục vụ và thu ngân đánh dấu bàn đó có món chậm. | NV21, NV12 | Kích hoạt |
 | BR-B10 | Bếp/quầy đánh dấu hết món hoặc đặt số suất còn lại; các dòng đã gửi chưa làm của món đó được liệt kê để xử lý theo NV06. | NV22, NV06 | Kích hoạt |
 | BR-B11 | Không quản lý kho: hết món chỉ là trạng thái do bếp/quầy cập nhật, không tự trừ tồn. | NV22 | Ràng buộc |
@@ -66,7 +67,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-C01 | Phục vụ được ghi theo số lượng; một dòng món có thể phục vụ nhiều lần. Số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi; số đã phục vụ + số đã hủy ≤ số đã gọi. Số đã chuẩn bị là số bếp/quầy thực làm, không giảm khi hủy món đã làm (BR-C04). | NV07 | Ràng buộc |
+| BR-C01 | Phục vụ được ghi theo số lượng; một dòng món có thể phục vụ nhiều lần. Số đã phục vụ ≤ số đã chuẩn bị ≤ số đã gọi; số đã phục vụ + số đã hủy ≤ số đã gọi. Số đã chuẩn bị là số bếp/quầy thực làm, chỉ giảm khi sửa số lượng báo xong nhầm (BR-B08), không giảm khi hủy món đã làm (BR-C04). | NV07 | Ràng buộc |
 | BR-C02 | Phục vụ đủ số lượng còn hiệu lực thì dòng món sang Đã phục vụ. | NV07 | Kích hoạt |
 | BR-C03 | Món không phục vụ được (hết, lỗi) thì phần chưa làm được hủy với lý do "hết món" hoặc đổi sang món khác nếu khách đồng ý; phần đã phục vụ giữ nguyên. | NV06 | Ràng buộc |
 | BR-C04 | Quyền hủy theo trạng thái dòng món: Chưa gửi → phục vụ tự xóa; Đã gửi → gửi yêu cầu, bếp/quầy xác nhận; Đang làm → bếp/quầy xác nhận dừng được, không dừng được thì phục vụ hỏi khách, khách vẫn muốn hủy/đổi thì xử lý như món đã làm: quản ca duyệt (duyệt → Đã hủy, không tính tiền, ghi nhật ký; từ chối → món vẫn phục vụ và tính tiền); Sẵn sàng trở đi → quản ca duyệt. Dòng nhiều phần: phần chưa làm hủy ngay, phần đang làm theo nhánh Đang làm. | NV10 | Phê duyệt |
@@ -91,6 +92,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-D07 | Tách phiên: chọn bàn và dòng món (hoặc một phần số lượng) chuyển sang phiên mới; tổng số lượng của hai phiên bằng số lượng trước khi tách; mỗi phiên sau khi tách còn ít nhất một bàn. | NV25 | Ràng buộc |
 | BR-D08 | Khoản đã thanh toán trước khi tách ở lại phiên gốc trừ khi thu ngân chỉ định chuyển. | NV25 | Ràng buộc |
 | BR-D09 | Một bàn tại một thời điểm chỉ thuộc tối đa một phiên đang mở. | NV23–NV25 | Ràng buộc |
+| BR-D10 | Hai nhóm lạ ngồi chung một bàn đã chia thì mỗi nhóm một phiên trên phần bàn của mình: order, mã QR, hóa đơn và dọn bàn riêng. Một nhóm ngồi cả hai phần thì dùng chung một phiên (BR-D03). Bàn chưa chia thì vẫn một phiên, cuối bữa tách hóa đơn theo món (BR-E07). | NV02, NV24 | Ràng buộc |
 
 ## E – Kiểm đồ, tạm tính, thanh toán
 
@@ -175,7 +177,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-G02 | Mỗi nhân viên một tài khoản và PIN riêng, không dùng chung; mật khẩu và PIN lưu dạng băm; PIN gồm 4–6 chữ số. | Ràng buộc |
 | BR-G03 | Thiết bị tự khóa sau P10 không thao tác; nhập sai PIN theo P11 thì khóa tài khoản tạm thời. | Kích hoạt |
 | BR-G04 | Phê duyệt ghi người duyệt riêng với người thực hiện; quản ca không tự duyệt hoàn tiền cho giao dịch do chính mình thu. | Ràng buộc |
-| BR-G05 | Nhật ký chỉ ghi thêm cho: hủy/đổi/trả món, in tạm tính (BR-E05), giảm giá, miễn tiền, hoàn tiền, chuyển/ghép/tách bàn, sửa giá, đổi tham số, đổi quyền, đăng nhập sai. Ghi ai, lúc nào, thiết bị nào, trước/sau, lý do. Lý do hủy đặt bàn, chuyển, ghép, tách bàn chọn từ danh sách: khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác (chọn "khác" thì phải nhập ghi chú). | Kích hoạt |
+| BR-G05 | Nhật ký chỉ ghi thêm cho: hủy/đổi/trả món, sửa số lượng báo xong nhầm (BR-B08), in tạm tính (BR-E05), giảm giá, miễn tiền, hoàn tiền, chuyển/ghép/tách bàn, sửa giá, đổi tham số, đổi quyền, đăng nhập sai. Ghi ai, lúc nào, thiết bị nào, trước/sau, lý do. Lý do hủy đặt bàn, chuyển, ghép, tách bàn chọn từ danh sách: khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác (chọn "khác" thì phải nhập ghi chú). | Kích hoạt |
 | BR-G06 | Số điện thoại khách chỉ hiện đầy đủ cho người có quyền đặt bàn và quản ca; vai trò khác thấy dạng che. Lưu trong CSDL dạng mã hóa. | Ràng buộc |
 | BR-G07 | Quá P12 kể từ giờ hẹn (với lượt đặt đã kết thúc: đã nhận khách, đã hủy hoặc không đến), số điện thoại của lượt đặt tự xóa; tên chỉ giữ dạng viết tắt. | Kích hoạt |
 | BR-G08 | Không lưu số thẻ, số tài khoản của khách; giao dịch chỉ lưu phương thức, số tiền, mã tham chiếu. | Ràng buộc |

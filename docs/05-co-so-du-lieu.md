@@ -164,7 +164,7 @@ Ràng buộc đặt trong CSDL để dữ liệu sai không vào được dù co
 | BR-G05: nhật ký chỉ ghi thêm | Trigger `audit_log_no_update_delete` (migration `init`) |
 | Số lượng, tiền không âm | CHECK trên `sale_unit`, `order_line`, `cancel_request`, `return_request`, `invoice`, `invoice_line`, `payment`, `tax_rate`, `cash_closing`, `handover` |
 
-Kiểm ở tầng ứng dụng (cần đọc nhiều dòng hoặc tham số P): trùng khung giờ đặt bàn (BR-A03, P02, P03), tổng sức chứa (BR-A02), chuyển trạng thái một chiều của dòng món (BR-B08), tổng các hóa đơn bằng số phải trả (BR-E07), ngưỡng giảm giá P05 (BR-E13), chênh lệch tiền P09 (BR-F07), ca đã chốt không sửa (BR-F09), mã hóa và xóa số điện thoại (BR-G06, BR-G07).
+Kiểm ở tầng ứng dụng (cần đọc nhiều dòng hoặc tham số P): trùng khung giờ đặt bàn (BR-A03, P02, P03), tổng sức chứa (BR-A02), chuyển trạng thái dòng món và sửa số lượng báo xong nhầm (BR-B08), tổng các hóa đơn bằng số phải trả (BR-E07), ngưỡng giảm giá P05 (BR-E13), chênh lệch tiền P09 (BR-F07), ca đã chốt không sửa (BR-F09), mã hóa và xóa số điện thoại (BR-G06, BR-G07).
 
 CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn được. Prisma không quản lý CHECK nên các migration sau không xóa chúng. Unique một phần dùng tính năng xem trước `partialIndexes` của Prisma 7, khai báo ngay trong `schema.prisma`.
 

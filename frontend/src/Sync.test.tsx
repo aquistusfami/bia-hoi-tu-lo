@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { CancelPanel, StationCancelPanel } from './Cancel'
+import { FloorPlan } from './Floor'
 import { ReturnConfirmPanel, ReturnEntryPanel } from './Returns'
 import { ServeScreen } from './Serve'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -264,4 +265,35 @@ it('UC-E01 BR-C08: xóa trắng ô số trả rồi bấm gửi thì không gử
   await clickLabel('Thêm 1')
   await clickText('Gửi quầy xác nhận')
   expect(bodyOf('/sessions/7/return-requests').lines[0].quantity).toBe(13)
+})
+
+it('NV21 BR-B08: màn Mang món, Sơ đồ bàn và Hủy món đều tải lại khi nhận line.ready_undone', async () => {
+  // 1) ServeScreen
+  const tables = [{ code: 'A02' }]
+  const beer = { id: 3, sessionId: 7, tables, menuItemName: 'Bia hơi', saleUnitName: 'cốc', qtyOrdered: 2, qtyCancelled: 0, qtyServed: 0, qtyReadyToServe: 2, readyAt: null, note: null }
+  let ready = [beer]
+  api.mockImplementation(async (path: string) => path === '/ready-lines' ? ready : [{ id: 7, tables }])
+  await act(async () => root.render(<ServeScreen areaIds={[1]} />))
+  expect(host.textContent).toContain('Bia hơi')
+  ready = []
+  await act(async () => { events.get('line.ready_undone')!() })
+  expect(host.textContent).not.toContain('Bia hơi')
+
+  // 2) FloorPlan
+  api.mockReset()
+  events.clear()
+  api.mockImplementation(async (path: string) => path === '/floor-plan' ? [{ id: 1, name: 'Sân', tables: [] }] : [])
+  await act(async () => root.render(<FloorPlan areaIds={[1]} onChange={vi.fn()} onOpenSession={vi.fn()} />))
+  api.mockClear()
+  await act(async () => { events.get('line.ready_undone')!() })
+  expect(api.mock.calls.some(([p]) => p === '/ready-lines')).toBe(true)
+
+  // 3) CancelPanel
+  api.mockReset()
+  events.clear()
+  api.mockImplementation(async (path: string) => path.endsWith('/orders') ? { orders: [] } : [])
+  await act(async () => root.render(<CancelPanel sessionId={7} />))
+  api.mockClear()
+  await act(async () => { events.get('line.ready_undone')!() })
+  expect(api.mock.calls.some(([p]) => p === '/sessions/7/orders')).toBe(true)
 })

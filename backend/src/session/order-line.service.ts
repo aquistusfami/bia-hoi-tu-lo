@@ -4,10 +4,17 @@ import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import type { OrderLineStatus, PrepStation } from '../generated/prisma/client.js';
+import { CancelRequestRepository } from './cancel-request.repository.js';
+import type { LineQty } from './line-quantities.js';
 import { OrderRepository } from './order.repository.js';
 import { SessionRepository } from './session.repository.js';
 
-export type StationLineAction = 'START' | 'READY';
+export type StationLineAction = 'START' | 'READY' | 'UNDO_READY';
+
+// BR-B08, BR-C01, BR-C04: hủy món đã làm không trừ số đã chuẩn bị.
+export function undoableQty(line: LineQty): number {
+  return line.qtyPrepared > line.qtyOrdered - line.qtyCancelled ? 0 : line.qtyPrepared - line.qtyServed;
+}
 
 // Dịch vụ dòng món thuộc module session: cung cấp đọc/cập nhật cho dispatch, payment và màn hình UC-B04.
 @Injectable()
@@ -18,6 +25,7 @@ export class OrderLineService {
     private readonly sessions: SessionRepository,
     private readonly clock: ClockService,
     private readonly currentShift: CurrentShift,
+    private readonly cancelRequests: CancelRequestRepository,
   ) {}
 
   findByIds(lineIds: number[], tx?: DbTx) {
@@ -28,14 +36,53 @@ export class OrderLineService {
     return this.orders.findByStation(station, statuses, tx);
   }
 
-  // UC-B02 / BR-B08, BR-C01: chuyển trạng thái một chiều Đã gửi → Đang làm → Sẵn sàng (hỗ trợ từng phần).
-  async applyStationStatus(lineId: number, action: StationLineAction, qtyPreparedDelta?: number, tx?: DbTx) {
+  async findStationReadyLines(station: PrepStation) {
+    const lines = await this.orders.findStationReadyLines(station);
+    return lines.filter((line) => undoableQty(line) > 0);
+  }
+
+  // UC-B02 / BR-B08, BR-C01: báo xong hoặc sửa số lượng báo nhầm.
+  async applyStationStatus(lineId: number, action: StationLineAction, qtyPreparedDelta?: number, tx?: DbTx, seenPrepared?: number) {
     const run = async (db: DbTx) => {
       const line = await this.orders.findLineWithOrderForUpdate(lineId, db);
       if (!line) throw new NotFoundException('Dòng món không tồn tại');
 
       if (line.order.session.status === 'CLOSED') {
         throw new BadRequestException('Phiên phục vụ đã đóng');
+      }
+
+      if (action === 'UNDO_READY') {
+        const available = undoableQty(line);
+        if (available <= 0) {
+          if (line.qtyPrepared > line.qtyServed) {
+            throw new ConflictException('Không thể sửa số lượng vì đã hủy món sau khi làm xong');
+          }
+          throw new ConflictException(line.qtyServed > 0 ? 'Đã mang ra hết phần báo xong' : 'Chưa có phần nào báo xong');
+        }
+        if (line.status !== 'IN_PROGRESS' && line.status !== 'READY') {
+          throw new ConflictException('Chỉ sửa được món đang làm hoặc sẵn sàng');
+        }
+        if (await this.cancelRequests.countOpenForLine(lineId, db)) {
+          throw new ConflictException('Dòng món đang có yêu cầu hủy chờ xử lý');
+        }
+        // Hai máy cùng sửa một lần báo nhầm: máy sau phải xem số mới rồi mới bấm tiếp.
+        if (seenPrepared !== undefined && seenPrepared !== line.qtyPrepared) {
+          throw new ConflictException('Số đã báo xong vừa thay đổi, xem lại rồi bấm tiếp');
+        }
+        const quantity = qtyPreparedDelta ?? available;
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > available) {
+          throw new BadRequestException(`Số lượng đưa về Đang làm phải trong khoảng 1..${available}`);
+        }
+        const updated = await this.orders.updateStationStatus(
+          lineId,
+          {
+            status: 'IN_PROGRESS',
+            qtyPrepared: line.qtyPrepared - quantity,
+            readyAt: quantity < available ? line.readyAt : null,
+          },
+          db,
+        );
+        return { ...updated, before: { status: line.status, qtyPrepared: line.qtyPrepared } };
       }
 
       if (line.status === 'NOT_SENT') {
