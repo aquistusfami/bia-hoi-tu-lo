@@ -26,6 +26,7 @@ export interface CheckoutSession {
   guestCount: number;
   openedAt: Date;
   tables: string[];
+  itemsCheckedBy: string | null; // người kiểm đồ xong (BR-E02); null: chưa kiểm
 }
 
 /** Dòng đã gửi nhưng chưa phục vụ đủ (BR-E01). */
@@ -45,6 +46,8 @@ export interface SessionBilling {
   /** Phiên sang Chờ thanh toán (BR-E01). */
   markAwaitingPayment(sessionId: number, tx: DbTx): Promise<void>;
   getUnservedLines(sessionId: number, tx: DbTx): Promise<UnservedLine[]>;
+  /** Đã kiểm đồ và chưa có thêm món (BR-E02). */
+  isItemsChecked(sessionId: number, tx: DbTx): Promise<boolean>;
   listForCheckout(): Promise<CheckoutSession[]>;
 }
 export const SESSION_BILLING = Symbol('SessionBilling');

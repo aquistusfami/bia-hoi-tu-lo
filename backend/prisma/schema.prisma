@@ -47,6 +47,7 @@ model Account {
 
   // Quan hệ ngược (Prisma bắt buộc khai báo; không thành cột)
   assignedSessions      ServiceSession[]   @relation("SessionAssignedStaff")
+  checkedSessions       ServiceSession[]   @relation("SessionItemsCheckedBy")
   ordersCreated         Order[]            @relation("OrderCreatedBy")
   ordersSent            Order[]            @relation("OrderSentBy")
   cancelRequested       CancelRequest[]    @relation("CancelRequestedBy")
@@ -309,12 +310,15 @@ model ServiceSession {
   assignedStaffId  Int                 @map("assigned_staff_id") // BR-A10, BR-F02
   reservationId    Int?                @unique @map("reservation_id") // khách đã đặt (BR-A09)
   lineVersion      Int                 @default(0) @map("line_version") // tăng mỗi lần dòng món của phiên đổi (gửi, hủy/đổi, trả); tạm tính so với số này (BR-E05, #52)
+  itemsCheckedAt   DateTime?           @map("items_checked_at") @db.Timestamptz // kiểm đồ xong lúc nào; có thêm món thì về null (BR-E02)
+  itemsCheckedById Int?                @map("items_checked_by_id")
 
-  assignedStaff Account        @relation("SessionAssignedStaff", fields: [assignedStaffId], references: [id])
-  reservation   Reservation?   @relation(fields: [reservationId], references: [id])
-  tables        SessionTable[]
-  orders        Order[]
-  invoices      Invoice[]
+  assignedStaff  Account        @relation("SessionAssignedStaff", fields: [assignedStaffId], references: [id])
+  itemsCheckedBy Account?       @relation("SessionItemsCheckedBy", fields: [itemsCheckedById], references: [id])
+  reservation    Reservation?   @relation(fields: [reservationId], references: [id])
+  tables         SessionTable[]
+  orders         Order[]
+  invoices       Invoice[]
 
   @@index([status])
   @@index([assignedStaffId])

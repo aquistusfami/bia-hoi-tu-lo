@@ -151,7 +151,7 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | `POST /api/payments/{id}/fail` | UC-E02 A1.4: khách đổi phương thức | `collect` |
 | `GET /api/checkout/sessions` | UC-E01, UC-E02 bước 1: phiên Đang phục vụ, Chờ thanh toán | `prebill`: phục vụ, thu ngân |
 | `GET /api/checkout/seller` | Thông tin người bán (P19) in trên phiếu | `prebill` |
-| `POST /api/sessions/{sessionId}/request-payment` | UC-E01 bước 1–3: phiên sang Chờ thanh toán, trả các dòng chưa phục vụ (BR-E01) | `prebill` |
+| `POST /api/sessions/{sessionId}/request-payment` | UC-E01 bước 1–3: phiên sang Chờ thanh toán, trả các dòng chưa phục vụ (BR-E01) và phiên đã kiểm đồ chưa (`itemsChecked`, BR-E02) | `prebill` |
 | `POST /api/sessions/{sessionId}/prebill` | UC-E01: kiểm đồ, tạm tính; còn món chưa phục vụ: 409 `UNSERVED_LINES` | `prebill`: phục vụ, thu ngân |
 | `POST /api/sessions/{sessionId}/write-off` `{supervisorId, pin, reason, expectedAmount}` | UC-F04 A3 / UC-E02 A9: khách bỏ về, đóng phiên thất thu (BR-E16); 401 sai PIN, 409 `TRANSFER_PENDING`, `WRITE_OFF_AMOUNT_CHANGED`, `NOTHING_TO_WRITE_OFF`, `SESSION_NOT_WRITABLE_OFF`, `UNSERVED_LINES`, `RETURN_PENDING` | `writeOff`: phục vụ, thu ngân báo; quản ca duyệt bằng PIN trong cùng yêu cầu |
 | `GET`, `POST /api/tax-rates`; `GET /api/reports/revenue-by-tax` | UC-H01 | `manageTax`: chỉ quản ca |
@@ -368,7 +368,7 @@ if (inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion)
 ### 10.3 Luồng trên giao diện
 
 1. Phục vụ hoặc thu ngân chọn bàn → **Yêu cầu thanh toán**: phiên sang Chờ thanh toán; còn món chưa phục vụ thì liệt kê (A1).
-2. **Kiểm đồ trả lại**: nhập số chai/lon trả, gửi quầy bia; quầy xác nhận số thực nhận. Không có đồ trả thì bấm "Không có đồ trả" (BR-E02).
+2. **Kiểm đồ trả lại**: nhập số chai/lon trả, gửi quầy bia; quầy xác nhận số thực nhận. Không có đồ trả thì bấm "Đã kiểm đồ". Phục vụ kiểm xong thì thu ngân mở bàn vào thẳng tạm tính (BR-E02).
 3. **Tạm tính**: màn hình hiện thuế tham khảo, bản in ghi "PHIẾU TẠM TÍNH – CHƯA THANH TOÁN" và câu "Giá đã gồm thuế GTGT"; khách gọi thêm thì phiếu hết hiệu lực.
 4. Thu ngân bấm **Thanh toán**: lập hóa đơn. Có thể **Tách hóa đơn** theo món (nhập số lượng cho hóa đơn 2..n), chia đều (nhập số phần) hoặc theo số tiền, hoặc **Gộp lại** khi chưa thu hóa đơn chia nào. **Giảm giá** theo % hoặc số tiền, nhập lý do; vượt hạn mức thì chọn quản ca và nhập PIN.
 5. Mỗi hóa đơn: tiền mặt (tiền thối, màn hình và bản in ghi "Tiền thừa trả khách"), chuyển khoản (Chờ xác nhận → "Đã nhận tiền" hoặc "Khách đổi cách trả"), hoặc thu một phần rồi đổi phương thức (hỗn hợp). Đủ tiền thì in hóa đơn; trả đủ mọi hóa đơn thì phiên Đã thanh toán, bàn vẫn Có khách.

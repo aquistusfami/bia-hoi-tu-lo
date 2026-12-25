@@ -94,7 +94,13 @@ export class SessionService implements OnModuleInit {
       guestCount: s.guestCount,
       openedAt: s.openedAt,
       tables: s.tables.map((t) => t.table.code),
+      itemsCheckedBy: s.itemsCheckedBy?.fullName ?? null,
     }));
+  }
+
+  // BR-E02: đã kiểm đồ và chưa có thêm món thì thu ngân lập tạm tính luôn.
+  async isItemsChecked(sessionId: number, tx: DbTx): Promise<boolean> {
+    return (await this.sessions.findById(sessionId, tx))?.itemsCheckedAt != null;
   }
 
   // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca, ai mở cũng tính, khớp transferAssignedStaff lúc xác nhận (BR-F02).

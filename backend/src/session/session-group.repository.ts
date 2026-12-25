@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { Prisma, type SessionStatus } from '../generated/prisma/client.js';
 import type { LockedSession } from './session-closing.repository.js';
+import { NOT_CHECKED } from './session.repository.js';
 
 export interface OpenTable {
   tableId: number;
@@ -96,11 +97,11 @@ export class SessionGroupRepository {
     return guestCount;
   }
 
-  /** Dòng món đã đổi: tạm tính cũ của phiên còn lại hết hiệu lực (BR-E05). */
+  /** Phiên còn lại có thêm món: tạm tính cũ hết hiệu lực (BR-E05), phải kiểm đồ lại (BR-E02). */
   async bumpLineVersion(sessionId: number, tx: DbTx): Promise<void> {
     await tx.serviceSession.update({
       where: { id: sessionId },
-      data: { lineVersion: { increment: 1 } },
+      data: { lineVersion: { increment: 1 }, ...NOT_CHECKED },
     });
   }
 

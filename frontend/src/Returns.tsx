@@ -41,7 +41,8 @@ const unitLabel = (byBottle: boolean, saleUnitName: string) => (byBottle ? 'chai
 /**
  * Kiểm đồ cho phục vụ, thu ngân (UC-E01 bước 4–5, A2, A3, A5). Gắn vào trang thanh toán:
  * `<ReturnEntryPanel sessionId={id} onChecked={() => setChecked(true)} />`, chỉ cho lập tạm tính khi đã kiểm đồ (BR-E02).
- * onChecked gọi khi: phiên không có đồ chai/lon/két (A2), bấm "Không có đồ trả", hoặc mọi yêu cầu đã gửi được quầy bia xử lý.
+ * onChecked gọi khi: phiên không có đồ chai/lon/két (A2), bấm "Đã kiểm đồ", hoặc mọi yêu cầu đã gửi được quầy bia xử lý.
+ * Hai trường hợp sau ghi lại trên phiên để thu ngân ở quầy không phải kiểm lại.
  */
 export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; onChecked: () => void }) {
   const [lines, setLines] = useState<ReturnableLine[] | null>(null)
@@ -54,6 +55,21 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
   const onCheckedRef = useRef(onChecked)
   useEffect(() => { onCheckedRef.current = onChecked }, [onChecked])
 
+  const marking = useRef(false) // hai sự kiện realtime cùng tới thì chỉ ghi một lần
+  const finish = useCallback(async () => {
+    if (marking.current) return
+    marking.current = true
+    setError('')
+    try {
+      await api(`/sessions/${sessionId}/items-checked`, { method: 'POST' })
+      onCheckedRef.current()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      marking.current = false
+    }
+  }, [sessionId])
+
   const load = useCallback(
     () =>
       api<ReturnableLine[]>(`/sessions/${sessionId}/returnable-lines`)
@@ -63,11 +79,11 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
           if (r.length === 0) onCheckedRef.current() // A2: không có đồ chai/lon/két
           else if (sent && !waiting) {
             setNotice('Quầy bia đã xác nhận đồ trả.')
-            onCheckedRef.current()
+            return finish()
           }
         })
         .catch((e: Error) => setError(e.message)),
-    [sessionId, sent],
+    [sessionId, sent, finish],
   )
 
   useEffect(() => { load() }, [load])
@@ -90,7 +106,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
       .filter((l) => !l.pending && qtyOf(l) > 0)
       .map((l) => ({ orderLineId: l.lineId, quantity: qtyOf(l), version: l.version }))
     if (!items.length) {
-      setError('Chưa chọn số đồ trả. Không có đồ trả thì bấm "Không có đồ trả".')
+      setError('Chưa chọn số đồ trả. Không có đồ trả thì bấm "Đã kiểm đồ".')
       return
     }
     setBusy(true)
@@ -129,7 +145,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
       {lines?.length === 0 && <p>Không có đồ chai, lon, két.</p>}
       {lines && lines.length > 0 && (
         <>
-          <p className="muted">Chỉ nhận chai, lon còn nguyên nắp. Dòng két nhập theo số chai.</p>
+          <p className="muted">Chỉ nhận chai, lon còn nguyên nắp. Dòng két nhập theo số chai. Không có đồ trả thì bấm Đã kiểm đồ.</p>
           {lines.map((l) => (
             <div key={l.lineId} className="return-line">
               <div>
@@ -158,7 +174,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
           ))}
           <div className="row">
             <button type="button" disabled={busy || lines.every((l) => l.pending)} onClick={submit}>Gửi quầy xác nhận</button>
-            <button type="button" className="secondary" disabled={busy || waiting || picked} onClick={() => onCheckedRef.current()}>Không có đồ trả</button>
+            <button type="button" className="secondary" disabled={busy || waiting || picked} onClick={finish}>Đã kiểm đồ</button>
           </div>
           {waiting && <p role="status">Chờ quầy bia xác nhận đồ trả, chưa lập tạm tính được.</p>}
         </>

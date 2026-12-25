@@ -9,6 +9,9 @@ const sessionWithTablesInclude = {
   },
 } as const;
 
+/** BR-E02: phiên có thêm món thì lần kiểm đồ trước không còn đúng. */
+export const NOT_CHECKED = { itemsCheckedAt: null, itemsCheckedById: null } as const;
+
 // Chỉ repository này chạm bảng service_session và session_table.
 @Injectable()
 export class SessionRepository {
@@ -33,6 +36,7 @@ export class SessionRepository {
       data: {
         lineVersion: { increment: 1 },
         ...(returnToServing ? { status: 'SERVING' satisfies SessionStatus } : {}),
+        ...NOT_CHECKED,
       },
       include: sessionWithTablesInclude,
     });
@@ -43,6 +47,18 @@ export class SessionRepository {
       where: { id: sessionId },
       data: { lineVersion: { increment: 1 } },
     });
+  }
+
+  // BR-E02: nhân viên xác nhận đã kiểm đồ xong.
+  markItemsChecked(sessionId: number, staffId: number, at: Date, tx: DbTx) {
+    return tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { itemsCheckedAt: at, itemsCheckedById: staffId },
+    });
+  }
+
+  clearItemsChecked(sessionId: number, tx: DbTx) {
+    return tx.serviceSession.update({ where: { id: sessionId }, data: NOT_CHECKED });
   }
 
   markPaid(sessionId: number, tx: DbTx) {
@@ -64,7 +80,7 @@ export class SessionRepository {
     return this.prisma.serviceSession.findMany({
       where: { status: { in: ['SERVING', 'AWAITING_PAYMENT'] } },
       orderBy: { openedAt: 'asc' },
-      include: sessionWithTablesInclude,
+      include: { ...sessionWithTablesInclude, itemsCheckedBy: { select: { fullName: true } } },
     });
   }
 

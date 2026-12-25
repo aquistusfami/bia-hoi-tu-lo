@@ -122,7 +122,7 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **sale_unit**(<u>id</u>, menu_item_id → menu_item, name, price, bottles_per_unit?, refund_per_bottle?); UQ(menu_item_id, name)
 - **reservation**(<u>id</u>, customer_name, phone, guest_count, arrival_time, note?, status, extended_until?, created_at)
 - **reservation_table**(<u>reservation_id</u> → reservation, <u>table_id</u> → dining_table)
-- **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, written_off_amount?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?, line_version)
+- **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, written_off_amount?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?, line_version, items_checked_at?, items_checked_by_id → account?)
 - **session_table**(<u>id</u>, session_id → service_session, table_id → dining_table, attached_at, detached_at?)
 - **customer_order**(<u>id</u>, session_id → service_session, created_at, created_by_id → account, request_key (UQ)?, sent_at?, sent_by_id → account?)
 - **order_line**(<u>id</u>, order_id → customer_order, sale_unit_id → sale_unit, prep_ticket_id → prep_ticket?, unit_price, note?, status, qty_ordered, qty_sent, qty_prepared, qty_served, qty_cancelled, qty_returned, qty_waived, bottles_returned, replaces_id → order_line?, ready_at?, created_at, version)

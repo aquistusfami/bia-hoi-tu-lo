@@ -24,6 +24,7 @@ export interface SellerParam {
 export interface CheckoutRequest {
   sessionId: number;
   unserved: UnservedLine[]; // còn dòng nào thì chưa lập được tạm tính (UC-E01 A1)
+  itemsChecked: boolean; // đã kiểm đồ thì sang thẳng tạm tính (BR-E02)
 }
 
 // UC-E01 bước 1–3: yêu cầu thanh toán; danh sách phiên và thông tin người bán cho màn hình thu ngân.
@@ -53,7 +54,7 @@ export class CheckoutService {
     sessionId: number,
     device?: string,
   ): Promise<CheckoutRequest> {
-    const { moved, unserved } = await this.prisma.$transaction(async (tx) => {
+    const { moved, ...rest } = await this.prisma.$transaction(async (tx) => {
       await this.currentShift.require(user.id, tx); // BR-F01
       const { status } = await this.session.getForBilling(sessionId, tx);
       if (status !== 'SERVING' && status !== 'AWAITING_PAYMENT')
@@ -79,6 +80,7 @@ export class CheckoutService {
       return {
         moved,
         unserved: await this.session.getUnservedLines(sessionId, tx),
+        itemsChecked: await this.session.isItemsChecked(sessionId, tx),
       };
     });
     if (moved)
@@ -86,6 +88,6 @@ export class CheckoutService {
         type: 'session.awaiting_payment',
         sessionId,
       });
-    return { sessionId, unserved };
+    return { sessionId, ...rest };
   }
 }

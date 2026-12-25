@@ -26,14 +26,18 @@ group tx
   CK -> AU : 6: record(PAYMENT_REQUESTED) (chỉ lần đầu)
   CK -> SS : 7: getUnservedLines(sessionId, tx)
 end
-CK --> F : 8: {unserved}
+CK --> F : 8: {unserved, itemsChecked}
 note right of F : còn món chưa phục vụ → liệt kê, dừng (A1, BR-E01)
 
-== Kiểm đồ (bước 4–7, BR-E02, BR-C08) ==
+== Kiểm đồ (bước 4–7, BR-E02, BR-C08); itemsChecked = true thì bỏ qua ==
 F -> RP : 9: hiện ReturnEntryPanel(sessionId)
 RP -> RS : 10: GET /sessions/{id}/returnable-lines
-alt không có chai/lon/két (A2) hoặc bấm "Không có đồ trả"
+alt không có chai/lon/két (A2)
   RP --> F : 11: onChecked()
+else bấm "Đã kiểm đồ"
+  RP -> RS : 11a: POST /sessions/{id}/items-checked
+  note right of RS : ghi itemsCheckedAt, itemsCheckedById,\nbáo thu ngân session.items_checked
+  RP --> F : 11b: onChecked()
 else có đồ trả
   NV -> RP : 12: nhập số trả
   RP -> RS : 13: POST /sessions/{id}/return-requests
@@ -41,7 +45,8 @@ else có đồ trả
   QB -> RS : 15: POST /return-requests/{id}/confirm (số thực nhận, A4)
   note right of RS : cộng qtyReturned / bottlesReturned,\ntăng lineVersion (BR-E05)
   RS --> RP : 16: realtime return.resolved
-  RP --> F : 17: onChecked() khi hết yêu cầu chờ
+  RP -> RS : 17: POST /sessions/{id}/items-checked khi hết yêu cầu chờ
+  RP --> F : 17a: onChecked()
 end
 
 == Tạm tính (bước 8–9) ==
