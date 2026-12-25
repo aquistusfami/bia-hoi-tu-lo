@@ -296,3 +296,26 @@ describe('ReservationService.assertNoBooking (BR-A13)', () => {
     await expect(service.assertNoBooking(1, tx)).rejects.toThrow('lúc 19:00 ngày 15/12');
   });
 });
+
+describe('ReservationService: bàn vừa ngừng sử dụng (BR-A13)', () => {
+  const off = [
+    { id: 1, code: 'A01', capacity: 4, status: 'OUT_OF_SERVICE' },
+    { id: 2, code: 'A02', capacity: 4, status: 'AVAILABLE' },
+  ];
+  it('không tạo lượt đặt, không đổi lượt đặt sang bàn đó', async () => {
+    const { service, repo, tables } = setup();
+    tables.lockForBooking.mockImplementation(async (ids: number[]) => off.filter((t) => ids.includes(t.id)));
+    await expect(service.create(createInput, user)).rejects.toThrow('Bàn A01 đang ngừng sử dụng');
+    repo.tableIdsOf.mockResolvedValue([2]);
+    await expect(service.update(1, { tableIds: [1] }, user)).rejects.toThrow('Bàn A01 đang ngừng sử dụng');
+    expect(repo.create).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('lượt đang nằm ở bàn ngừng sử dụng thì vẫn sửa và đổi sang bàn khác được', async () => {
+    const { service, repo, tables } = setup();
+    tables.lockForBooking.mockImplementation(async (ids: number[]) => off.filter((t) => ids.includes(t.id)));
+    await service.update(1, { tableIds: [2] }, user);
+    expect(repo.replaceTables).toHaveBeenCalledWith(1, [2], tx);
+  });
+});
