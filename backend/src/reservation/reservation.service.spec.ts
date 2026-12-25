@@ -55,6 +55,7 @@ function setup() {
     conflictingTableIds: vi.fn().mockResolvedValue([]),
     heldForTables: vi.fn().mockResolvedValue([]),
     heldUntil: vi.fn().mockResolvedValue([]),
+    firstBookedAt: vi.fn().mockResolvedValue(null),
     endedBefore: vi.fn().mockResolvedValue([]),
     anonymize: vi.fn().mockResolvedValue(undefined),
     listInWindow: vi.fn().mockResolvedValue([]),
@@ -284,5 +285,14 @@ describe('ReservationService (UC-A01–A03)', () => {
     shift.require.mockRejectedValue(new Error('Chưa nhận ca'));
     await expect(service.create(createInput, user)).rejects.toThrow('Chưa nhận ca');
     expect(repo.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReservationService.assertNoBooking (BR-A13)', () => {
+  it('còn lượt đặt thì 409 kèm giờ, ngày; hết lượt đặt thì qua', async () => {
+    const { service, repo } = setup();
+    await expect(service.assertNoBooking(1, tx)).resolves.toBeUndefined();
+    repo.firstBookedAt.mockResolvedValue(arrival);
+    await expect(service.assertNoBooking(1, tx)).rejects.toThrow('lúc 19:00 ngày 15/12');
   });
 });

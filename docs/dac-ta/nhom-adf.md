@@ -347,7 +347,7 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 ### Luồng thay thế
 
 - **A1 – Bàn không còn ở trạng thái Chờ dọn** (bước 3): bàn đã được dọn hoặc đang có khách; hệ thống báo và làm mới sơ đồ.
-- **A2 – Bàn cần ngừng sử dụng** (bước 2): nhân viên báo quản lý; việc đặt trạng thái Ngừng sử dụng thuộc quản trị danh mục (UC-G03).
+- **A2 – Bàn cần ngừng sử dụng** (bước 2): nhân viên báo quản lý; việc đặt trạng thái Ngừng sử dụng thuộc quản trị danh mục (UC-G03). Bàn còn lượt đặt thì hệ thống từ chối, phải đổi bàn cho lượt đặt đó trước (BR-A13).
 - **A3 – Hủy**: nhân viên đóng màn hình, không ghi gì.
 
 ### Yêu cầu đặc biệt

@@ -27,13 +27,15 @@ function setup(status = 'AVAILABLE') {
   const prisma = {
     $transaction: vi.fn(async (fn: (t: never) => unknown) => fn(tx)),
   };
+  const bookings = { assertNoBooking: vi.fn() };
   const service = new TableAdminService(
     admin as never,
     tables as never,
     audit as never,
     prisma as never,
+    bookings as never,
   );
-  return { service, admin, tables, audit, prisma };
+  return { service, admin, tables, audit, prisma, bookings };
 }
 
 describe('TableAdminService.updateTable', () => {
@@ -50,6 +52,16 @@ describe('TableAdminService.updateTable', () => {
       }),
       tx,
     );
+  });
+
+  it('bàn còn lượt đặt: không ngừng sử dụng được (BR-A13)', async () => {
+    const { service, tables, bookings } = setup('AVAILABLE');
+    bookings.assertNoBooking.mockRejectedValue(new ConflictException('còn lượt đặt'));
+    await expect(
+      service.updateTable(user, 1, { status: 'OUT_OF_SERVICE' }),
+    ).rejects.toThrow('còn lượt đặt');
+    expect(bookings.assertNoBooking).toHaveBeenCalledWith(1, tx);
+    expect(tables.setStatus).not.toHaveBeenCalled();
   });
 
   it('bàn Ngừng sử dụng: dùng lại được', async () => {

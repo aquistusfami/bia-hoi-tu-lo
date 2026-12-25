@@ -174,6 +174,15 @@ export class ReservationService {
     throw new ConflictException(`Đã có khách đặt ${list}, bàn đang được giữ`);
   }
 
+  /** BR-A13 (TableBookingGuard): bàn còn lượt đặt thì chưa chia, chưa ngừng sử dụng được. */
+  async assertNoBooking(tableId: number, tx: DbTx): Promise<void> {
+    const at = await this.reservations.firstBookedAt(tableId, tx);
+    if (at)
+      throw new ConflictException(
+        `Bàn còn lượt đặt lúc ${this.hhmm(at)} ngày ${at.getDate()}/${at.getMonth() + 1}, đổi bàn cho lượt đặt đó trước`,
+      );
+  }
+
   /** UC-A02: sửa giờ/số khách/bàn/ghi chú; kiểm lại BR-A02, BR-A03 và bỏ qua chính lượt này. */
   async update(id: number, input: UpdateReservationInput, user: AuthUser, device?: string): Promise<ReservationView> {
     const now = this.clock.now();

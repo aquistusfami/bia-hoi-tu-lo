@@ -143,6 +143,16 @@ export class ReservationRepository {
       ORDER BY MIN(r.arrival_time) ASC`;
   }
 
+  /** BR-A13: giờ đến của lượt BOOKED sớm nhất trên bàn. */
+  async firstBookedAt(tableId: number, tx: DbTx): Promise<Date | null> {
+    const row = await tx.reservation.findFirst({
+      where: { status: 'BOOKED', tables: { some: { tableId } } },
+      orderBy: { arrivalTime: 'asc' },
+      select: { arrivalTime: true },
+    });
+    return row?.arrivalTime ?? null;
+  }
+
   heldUntil(until: Date, tx: DbTx = this.prisma): Promise<HeldTable[]> {
     return tx.$queryRaw<HeldTable[]>`
       SELECT rt.table_id AS "tableId", t.code, MIN(r.arrival_time) AS "arrivalTime"

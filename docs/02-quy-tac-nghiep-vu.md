@@ -44,7 +44,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-A10 | Chỉ mở phiên trên bàn đang Trống; mọi phiên phải ghi số khách (≥ 1) và nhân viên phụ trách. | NV02 | Ràng buộc |
 | BR-A11 | Khách đến đông hơn sức chứa thì thêm bàn trống liền kề vào phiên (BR-D03); hết bàn thì báo khách chờ hoặc từ chối. | NV02 | Ràng buộc |
 | BR-A12 | Đặt cọc (tầng mở rộng): tiền cọc gắn với lượt đặt, chuyển sang phiên khi nhận khách và khấu trừ khi thanh toán (BR-E10). Khách không đến thì xử lý cọc theo chính sách quán. | NV18, NV20 | Tính toán |
-| BR-A13 | Bàn dài hay có hai nhóm lạ ngồi chung thì quản ca chia sẵn thành các phần có mã riêng (3A, 3B), cùng khu vực, dán biển tại bàn; tổng sức chứa các phần không vượt sức chứa của bàn. Chỉ chia khi bàn đang Trống; đã chia thì mã bàn nguyên (3) chuyển Ngừng sử dụng. | NV02 | Ràng buộc |
+| BR-A13 | Bàn dài hay có hai nhóm lạ ngồi chung thì quản ca chia sẵn thành các phần có mã riêng (3A, 3B), cùng khu vực, dán biển tại bàn; tổng sức chứa các phần không vượt sức chứa của bàn. Chỉ chia khi bàn đang Trống và không còn lượt đặt nào; đã chia thì mã bàn nguyên (3) chuyển Ngừng sử dụng. | NV02 | Ràng buộc |
 
 ## B – Gọi món và điều phối bếp/quầy
 
@@ -57,7 +57,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-B05 | Khi gửi, mỗi dòng món tự chuyển tới nơi chuẩn bị khai báo trong thực đơn (bếp hoặc quầy bia); phiếu ghi bàn, giờ gửi, người gửi, ghi chú. | NV05 | Kích hoạt |
 | BR-B06 | Mỗi lần gửi mang một mã chống trùng; gửi lại cùng mã không tạo order mới. In lại phiếu cũng không tạo order mới. | NV05 | Ràng buộc |
 | BR-B07 | Hai nhân viên gọi cùng lúc cho một phiên tạo hai order riêng, cả hai đều được giữ. | NV09 | Ràng buộc |
-| BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng. Nếu báo xong nhầm, bếp/quầy được đưa phần chưa mang ra về Đang làm, trừ khi dòng món có yêu cầu hủy chờ xử lý. Hệ thống báo phục vụ và ghi nhật ký. Phần đã mang ra không lùi. | NV21 | Ràng buộc |
+| BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng. Nếu báo xong nhầm, bếp/quầy được đưa phần chưa mang ra về Đang làm, trừ khi dòng món có yêu cầu hủy chờ xử lý hoặc đã hủy bớt phần làm xong. Hệ thống báo phục vụ và ghi nhật ký. Phần đã mang ra không lùi. | NV21 | Ràng buộc |
 | BR-B09 | Món Sẵn sàng thì hệ thống báo nhân viên phụ trách phiên; dòng món chờ quá P06 kể từ lúc gửi thì báo chậm cho quản ca, sơ đồ bàn của phục vụ và thu ngân đánh dấu bàn đó có món chậm. | NV21, NV12 | Kích hoạt |
 | BR-B10 | Bếp/quầy đánh dấu hết món hoặc đặt số suất còn lại; các dòng đã gửi chưa làm của món đó được liệt kê để xử lý theo NV06. | NV22, NV06 | Kích hoạt |
 | BR-B11 | Không quản lý kho: hết món chỉ là trạng thái do bếp/quầy cập nhật, không tự trừ tồn. | NV22 | Ràng buộc |
