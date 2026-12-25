@@ -69,4 +69,4 @@ Tiến độ thật cập nhật trên doc / GitHub Projects; bảng dưới là
 - **Trễ việc:** đổi trạng thái sang "Trễ" và báo ngay trong nhóm, không để tới buổi họp; hai mốc kiểm tra quan trọng nhất là 06/12 (thiết kế xong) và 10/12 (luồng đón khách → thanh toán chạy được); trễ mốc nào thì cắt bớt mục "Nên có" ngay, không lấn vào thời gian dự phòng.
 
 ---
-_Xuất từ Claude Doc: https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf (tab Phân công) — doc là bản gốc; sửa ở doc rồi xuất lại._
+_File này là bản gốc; sửa thẳng ở đây qua PR._

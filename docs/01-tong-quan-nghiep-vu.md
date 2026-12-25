@@ -58,7 +58,7 @@ Không gắn cố định một bàn với một order và một hóa đơn. Ví
 
 ## 4. Quy trình tổng thể
 
-_[Sơ đồ: quy trình tổng thể · 9 bước chính, 4 nhóm việc song song — xem trong doc gốc]_
+_[Sơ đồ: quy trình tổng thể · 9 bước chính, 4 nhóm việc song song — xem trong [bản cũ trên Claude Doc](https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf)]_
 
 Cột giữa là luồng chính của một phiên; vòng gọi thêm lặp lại nhiều lần trong tối, đây là đặc thù của quán bia hơi. Khối bên phải xảy ra bất kỳ lúc nào từ khi gọi món tới khi tạm tính. Hai dải đầu ca và cuối ca độc lập với phiên: một phiên có thể kéo qua nhiều ca. Khách vãng lai bắt đầu thẳng từ bước đón khách.
 
@@ -246,7 +246,7 @@ Phần phân tích đặc tả đủ 31 nghiệp vụ. Phần cài đặt chia b
 
 Đề xuất: một ứng dụng web responsive, một backend **modular monolith** (một khối triển khai, chia module rõ ràng) và một cơ sở dữ liệu PostgreSQL, đóng gói bằng Docker. Kiến trúc này vừa sức nhóm 5 người và dễ vận hành ở một quán. Microservices không cần thiết vì quán chỉ có một cơ sở và thêm nhiều chi phí vận hành.
 
-_[Sơ đồ: kiến trúc đề xuất · 4 loại thiết bị, 8 module, 1 CSDL — xem trong doc gốc]_
+_[Sơ đồ: kiến trúc đề xuất · 4 loại thiết bị, 8 module, 1 CSDL — xem [`uml/kien-truc-goi.puml`](uml/kien-truc-goi.puml)]_
 
 Mọi yêu cầu từ thiết bị đi qua lớp xác thực, phân quyền và nhật ký trước khi vào các module nghiệp vụ; dữ liệu khách chỉ nằm trong CSDL và bản sao lưu đã mã hóa.
 
@@ -442,4 +442,4 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 Quy trình tổng hợp từ tài liệu nhà cung cấp phần mềm POS, chưa khảo sát trực tiếp tại quán: [VietPOS – POS bia hơi](https://vietpos.com/giai-phap/bia) · [POS365 – Kinh nghiệm mở quán bia hơi](https://www.pos365.vn/mo-quan-bia-hoi-5722.html) · [KiotViet – Phần mềm tính tiền quán bia hơi](https://www.kiotviet.vn/phan-mem-tinh-tien-quan-bia-hoi-quan-nhau-order-thanh-toan-in-hoa-don-ngay-tren-dien-thoai/) · [Quán Số – Quy trình phục vụ tại bàn](https://quanso.vn/chi-tiet/quy-trinh-phuc-vu-voi-phuong-thuc-thanh-toan-tai-ban) · [Sapo – Quy trình quản lý nhà hàng](https://www.sapo.vn/blog/quy-trinh-quan-ly-nha-hang-chuyen-nghiep)
 
 ---
-_Xuất từ Claude Doc: https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf — doc là bản gốc; sửa ở doc rồi xuất lại._
+_File này là bản gốc; sửa thẳng ở đây qua PR._
