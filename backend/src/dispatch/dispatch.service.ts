@@ -273,6 +273,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const waiterRooms = [
         `user:${updated.order.session.assignedStaffId}`,
         ...areaIds.map((a) => `area:${a}`),
+        `session:${updated.order.sessionId}`, // ai đang mở chi tiết bàn này, kể cả quản ca không nhận khu vực
       ];
       this.realtime.emitToRooms(waiterRooms, 'line.ready', statusPayload);
     }

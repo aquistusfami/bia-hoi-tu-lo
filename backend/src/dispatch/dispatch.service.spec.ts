@@ -160,6 +160,32 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     );
   });
 
+  it('bếp báo xong thì báo người phụ trách, khu vực và màn đang mở bàn đó (BR-B09)', async () => {
+    const line = {
+      id: 88,
+      orderId: 52,
+      status: 'READY',
+      qtyOrdered: 2,
+      qtyPrepared: 2,
+      qtyCancelled: 0,
+      readyAt: new Date('2026-12-08T18:00:00Z'),
+      saleUnit: { name: 'đĩa', menuItem: { name: 'Lạc rang', station: 'KITCHEN' } },
+      order: {
+        sessionId: 10,
+        session: { assignedStaffId: 1, qrToken: 'qr', tables: [{ table: { areaId: 2, code: 'A02' } }] },
+      },
+    };
+    orderLines.findByIds.mockResolvedValue([line]);
+    orderLines.applyStationStatus.mockResolvedValue(line);
+
+    await service.updateLineStatus(88, 'READY', 2, kitchenUser);
+    expect(realtime.emitToRooms).toHaveBeenCalledWith(
+      ['user:1', 'area:2', 'session:10'],
+      'line.ready',
+      expect.objectContaining({ lineId: 88, qtyPrepared: 2 }),
+    );
+  });
+
   it('quét món chờ quá P06 báo chậm cho Quản ca đúng một lần cho mỗi dòng (BR-B09, P06)', async () => {
     orderLines.findOverdueLines.mockResolvedValue([
       {
