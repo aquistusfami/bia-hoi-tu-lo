@@ -130,6 +130,8 @@ describe('RealtimeGateway (việc 9, issue #16)', () => {
 
     // Phục vụ đăng ký theo dõi khu vực 1; thử đăng ký trộm role:QUAN_CA phải bị bỏ qua
     cWaiter.socket.write(maskFrame(JSON.stringify({ type: 'subscribe', rooms: ['area:1', 'role:QUAN_CA'] })));
+    // Bếp thử nghe món của cả phiên và khu vực: bị bỏ qua (BR-G01)
+    cKitchen.socket.write(maskFrame(JSON.stringify({ type: 'subscribe', rooms: ['area:1', 'session:5'] })));
     await new Promise((r) => setTimeout(r, 30));
 
     // Chỉ bếp và quản ca (thuộc station:KITCHEN) nhận order.sent
@@ -137,11 +139,12 @@ describe('RealtimeGateway (việc 9, issue #16)', () => {
     // Chỉ quản ca nhận cảnh báo P08
     gateway.notifyRole('QUAN_CA', 'payment.overdue', { paymentId: 7 });
     // Phục vụ nhận khi phát vào area:1 và user:1 cùng lúc (chỉ nhận 1 lần nhờ khử trùng)
-    gateway.emitToRooms(['area:1', 'user:1'], 'line.ready', { lineId: 5 });
+    gateway.emitToRooms(['area:1', 'user:1', 'session:5'], 'line.ready', { lineId: 5 });
 
     await new Promise((r) => setTimeout(r, 40));
 
     expect(receivedKitchen.some((m) => m.includes('"order.sent"') && m.includes('"orderId":99'))).toBe(true);
+    expect(receivedKitchen.some((m) => m.includes('"line.ready"'))).toBe(false);
     expect(receivedManager.some((m) => m.includes('"order.sent"'))).toBe(true);
     expect(receivedManager.some((m) => m.includes('"payment.overdue"'))).toBe(true);
 

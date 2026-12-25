@@ -14,4 +14,9 @@ export class DispatchPolicy implements PolicyBefore<AuthUser> {
   operateStation(user: AuthUser | null) {
     return hasRole(user, 'BEP', 'QUAY_BIA');
   }
+
+  // Món chờ quá P06 (BR-B09): chỉ quản ca, đã cho qua ở before().
+  viewOverdue() {
+    return false;
+  }
 }

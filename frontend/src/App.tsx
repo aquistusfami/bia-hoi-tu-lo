@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, getToken, type LoginResponse, recentUsers, rememberUser, roleName, setToken, type User } from './api'
 import { StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
@@ -170,9 +170,15 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [view, setView] = useState<View>('floor')
   const [excessAlert, setExcessAlert] = useState(false)
   useRealtimeEvent('TRANSFER_EXCESS', useCallback(() => setExcessAlert(true), []))
-  // BR-B09: máy chủ báo mỗi món một lần, chỉ gửi cho quản ca.
+  // BR-B09: có món vừa quá giờ hoặc vừa nối mạng lại thì tải cả danh sách, nên quản ca đăng nhập muộn vẫn thấy.
   const [late, setLate] = useState<LateLine[]>([])
-  useRealtimeEvent<LateLine>('dispatch.overdue', useCallback((l) => setLate((rows) => [...rows.filter((r) => r.lineId !== l.lineId), l]), []))
+  const lateSeen = useRef(new Set<number>()) // đã bấm "Đã biết"
+  const isSupervisor = user.role === 'QUAN_CA'
+  const loadLate = useCallback(() => {
+    if (isSupervisor) api<LateLine[]>('/overdue-lines').then((rows) => setLate(rows.filter((l) => !lateSeen.current.has(l.lineId)))).catch(() => {})
+  }, [isSupervisor])
+  useRealtimeEvent('dispatch.overdue', loadLate)
+  useRealtimeEvent('reconnected', loadLate)
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
@@ -278,7 +284,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
                 </div>
               ))}
             </div>
-            <button className="secondary" onClick={() => setLate([])}>Đã biết</button>
+            <button className="secondary" onClick={() => { for (const l of late) lateSeen.current.add(l.lineId); setLate([]) }}>Đã biết</button>
           </div>
         )}
         {current === 'floor' && (
