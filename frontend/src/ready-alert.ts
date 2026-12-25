@@ -12,6 +12,7 @@ export const readyQty = (l: ReadyQty) => Math.max(0, Math.min(l.qtyReadyToServe,
 
 let audio: AudioContext | undefined
 let resuming = false
+let rungAt = -Infinity
 function context() {
   if (typeof AudioContext === 'undefined') return undefined
   try { return (audio ??= new AudioContext()) } catch { return undefined /* không có loa */ }
@@ -32,7 +33,12 @@ export function signal() {
   navigator.vibrate?.(200)
   const ctx = context()
   if (!ctx) return
-  if (ctx.state === 'running') return beep(ctx)
+  if (ctx.state === 'running') {
+    // Chuyển màn đúng lúc có món mới thì hai màn cùng báo: chỉ kêu một tiếng.
+    if (performance.now() - rungAt < 1000) return
+    rungAt = performance.now()
+    return beep(ctx)
+  }
   const resumed = ctx.resume() // lần nào cũng gọi: chỉ lần do người chạm mới mở được khóa
   if (resuming) return void resumed.catch(() => {}) // chỉ giữ một tiếng, kẻo mở khóa thì kêu dồn
   resuming = true
@@ -90,9 +96,9 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
     load()
   }, [on, load]))
   useRealtimeEvent('line.served', load)
-  useRealtimeEvent<{ sessionId: number; toTableCodes: string[] }>('session.table_changed', useCallback((e) => {
+  useRealtimeEvent<{ sessionId: number; toTableCodes: string[]; mergedSessionId?: number }>('session.table_changed', useCallback((e) => {
     // Món lùi hết không còn trong /ready-lines nên lấy bàn mới từ sự kiện (BR-D02).
-    setUndone((list) => list.map((l) => (l.sessionId === e.sessionId ? { ...l, tableCodes: e.toTableCodes } : l)))
+    setUndone((list) => list.map((l) => (l.sessionId === e.sessionId || l.sessionId === e.mergedSessionId ? { ...l, sessionId: e.sessionId, tableCodes: e.toTableCodes } : l)))
     load()
   }, [load]))
   useRealtimeEvent('cancel.updated', load)

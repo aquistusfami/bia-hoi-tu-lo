@@ -21,7 +21,7 @@ function setup(sessionStatus: string | null = 'SERVING') {
   const groups = {
     lockByIds: vi.fn().mockResolvedValue(sessionStatus ? [{ id: 5, status: sessionStatus }] : []),
     attach: vi.fn().mockResolvedValue(undefined),
-    openTables: vi.fn(),
+    openTables: vi.fn().mockResolvedValue([{ tableId: 1, code: 'A01' }, { tableId: 3, code: 'A03' }, { tableId: 4, code: 'A04' }]),
     moveOrders: vi.fn().mockResolvedValue(2),
     moveTableLinks: vi.fn().mockResolvedValue(undefined),
     closeMerged: vi.fn().mockResolvedValue(3),
@@ -68,7 +68,7 @@ describe('SessionGroupService.attachTables (UC-D02, BR-D03)', () => {
       sessionId: 5,
       fromTableIds: [],
       toTableIds: [3, 4],
-      toTableCodes: ['A03', 'A04'],
+      toTableCodes: ['A01', 'A03', 'A04'],
       changedAt: now,
     });
     expect(result).toEqual({ sessionId: 5, tableIds: [3, 4], tableCodes: ['A03', 'A04'] });

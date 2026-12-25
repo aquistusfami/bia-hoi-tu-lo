@@ -183,6 +183,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const payload = {
       sessionId: evt.sessionId,
       toTableCodes: evt.toTableCodes,
+      mergedSessionId: evt.mergedSessionId,
       changedAt: evt.changedAt.toISOString(),
     };
     this.realtime.notifyStation('KITCHEN', 'ticket.table_changed', payload);

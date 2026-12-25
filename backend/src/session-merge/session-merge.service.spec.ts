@@ -114,6 +114,7 @@ describe('SessionMergeService.merge (UC-D02 A1, BR-D05)', () => {
       fromTableIds: [],
       toTableIds: [10, 11],
       toTableCodes: ['A10', 'A11'],
+      mergedSessionId: input.mergeSessionId,
       changedAt: now,
     });
   });

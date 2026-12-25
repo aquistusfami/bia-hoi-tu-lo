@@ -136,5 +136,10 @@ it('BR-B08, BR-D02: thông báo chưa xong đổi theo bàn mới và số còn 
   expect(undone()).toBe('Bàn 8: Nem')
   await act(async () => handlers.get('session.table_changed')!({ sessionId: 1, toTableCodes: ['9'] }))
   expect(undone()).toBe('Bàn 9: Nem')
+  // Phiên bị gộp: món theo phiên nhận, lần đổi bàn sau vẫn cập nhật
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 2, mergedSessionId: 1, toTableCodes: ['9', '10'] }))
+  expect(undone()).toBe('Bàn 9, 10: Nem')
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 2, toTableCodes: ['10', '12'] }))
+  expect(undone()).toBe('Bàn 10, 12: Nem')
   act(() => root.unmount())
 })

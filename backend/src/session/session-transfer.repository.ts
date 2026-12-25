@@ -13,6 +13,15 @@ export class SessionTransferRepository {
     return link !== null;
   }
 
+  async openCodes(sessionId: number, tx: DbTx): Promise<string[]> {
+    const rows = await tx.sessionTable.findMany({
+      where: { sessionId, detachedAt: null },
+      select: { table: { select: { code: true } } },
+      orderBy: { tableId: 'asc' },
+    });
+    return rows.map((r) => r.table.code);
+  }
+
   /** Tháo bàn nguồn khỏi phiên rồi gắn bàn đích; order, dòng món và mã QR của phiên không đổi (BR-D02, BR-B12). */
   async moveTable(sessionId: number, fromTableId: number, toTableId: number, at: Date, tx: DbTx): Promise<void> {
     await tx.sessionTable.updateMany({

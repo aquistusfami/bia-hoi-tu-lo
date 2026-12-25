@@ -63,6 +63,7 @@ export class SessionGroupService {
     const label = TRANSFER_REASON_LABELS[input.reason];
 
     let tableCodes: string[];
+    let openCodes: string[] = [];
     try {
       tableCodes = await this.prisma.$transaction(async (tx) => {
         await this.currentShift.require(user.id, tx); // BR-F01
@@ -73,6 +74,7 @@ export class SessionGroupService {
         const codes = await this.tables.occupy(tableIds, tx); // BR-D03: bàn thêm phải Trống
         await this.reservations.assertNotHeld(tableIds, tx); // BR-A04: kiểm sau khi khóa bàn
         await this.groups.attach(sessionId, tableIds, changedAt, tx);
+        openCodes = (await this.groups.openTables(sessionId, tx)).map((t) => t.code);
         await this.audit.record(
           {
             action: 'SESSION_TABLES_ATTACHED',
@@ -100,7 +102,7 @@ export class SessionGroupService {
       sessionId,
       fromTableIds: [],
       toTableIds: tableIds,
-      toTableCodes: tableCodes,
+      toTableCodes: openCodes,
       changedAt,
     });
     return { sessionId, tableIds, tableCodes };

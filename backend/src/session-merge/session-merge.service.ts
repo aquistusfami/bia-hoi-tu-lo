@@ -151,6 +151,7 @@ export class SessionMergeService {
       fromTableIds: [],
       toTableIds: result.tableIds,
       toTableCodes: result.tableCodes,
+      mergedSessionId: result.mergedSessionId,
       changedAt,
     });
     const view: MergeResult = {
