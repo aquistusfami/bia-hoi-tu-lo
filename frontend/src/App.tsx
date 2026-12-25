@@ -178,6 +178,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
     if (isSupervisor) api<LateLine[]>('/overdue-lines').then((rows) => setLate(rows.filter((l) => !lateSeen.current.has(l.lineId)))).catch(() => {})
   }, [isSupervisor])
   useRealtimeEvent('dispatch.overdue', loadLate)
+  // Máy chủ chỉ báo mỗi món một lần, nên lần tải bị lỗi phải có lần sau bù.
+  useEffect(() => {
+    const timer = setInterval(loadLate, 60_000)
+    return () => clearInterval(timer)
+  }, [loadLate])
   useRealtimeEvent('reconnected', loadLate)
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)

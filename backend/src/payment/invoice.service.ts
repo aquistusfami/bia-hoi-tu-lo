@@ -66,6 +66,7 @@ export interface PaymentView {
   tenderedAmount: number | null;
   changeAmount: number | null;
   reference: string | null;
+  requestKey: string; // máy vừa gửi mà mất phản hồi nhận ra khoản của mình (BR-E12)
   paidAt: Date;
 }
 
@@ -169,6 +170,7 @@ export function paymentView(p: Payment): PaymentView {
     tenderedAmount: p.tenderedAmount,
     changeAmount: p.changeAmount,
     reference: p.reference,
+    requestKey: p.requestKey,
     paidAt: p.paidAt,
   };
 }
@@ -702,10 +704,14 @@ export class InvoiceService {
     const opens = (await this.invoices.findBySession(sessionId, tx)).filter(
       (i) => i.status === 'OPEN',
     );
-    for (const inv of opens.slice(1)) {
-      if (inv.lines.length) continue;
+    // Hóa đơn trống không thu được (NOTHING_DUE) nên giữ lại thì phiên không bao giờ sang Đã thanh toán (BR-E14).
+    // Chỉ giữ một hóa đơn trống khi mọi hóa đơn đều trống.
+    let left = opens.length;
+    for (const inv of opens.reverse()) {
+      if (inv.lines.length || left === 1) continue;
       if ((await this.payments.findByInvoice(inv.id, tx)).length) continue;
       await this.invoices.remove(inv.id, tx);
+      left--;
       await this.audit.record(
         {
           action: 'INVOICE_MERGED',

@@ -25,6 +25,7 @@ interface Payment {
   excessStatus: 'AWAITING_REFUND' | 'REFUNDED' | null
   tenderedAmount: number | null
   changeAmount: number | null
+  requestKey: string
 }
 interface Invoice extends Bill {
   id: number
@@ -547,10 +548,14 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     if (shownVersion.current === invoice.version) return
     shownVersion.current = invoice.version
     if (!request.current) return
+    // Khoản vừa gửi đã được ghi thì vẫn phải báo tiền thừa cho thu ngân trả khách (BR-E09).
+    const { key } = request.current
+    const recorded = invoice.payments.find((p) => p.requestKey === key)
+    if (recorded) setChange(recorded.changeAmount)
     request.current = null
     setAmount('')
     setError('Hóa đơn vừa thay đổi, có thể khoản vừa gửi đã được ghi. Xem các khoản đã thu rồi nhập lại số tiền.')
-  }, [invoice.version])
+  }, [invoice.version, invoice.payments])
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
   const [discounting, setDiscounting] = useState(false)
   const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
@@ -616,6 +621,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     const payment = method === 'CASH' ? { method, tendered: value } : { method, amount: value }
     const content = JSON.stringify(payment)
     if (request.current?.content !== content) request.current = { key: createIdempotencyKey(), content }
+    setChange(null) // tiền thừa của lần thu trước
     const r = await send(`/invoices/${invoice.id}/payments`, { ...payment, invoiceVersion: invoice.version, requestKey: request.current.key })
     if (r) {
       setChange(method === 'CASH' ? r.change : null)
