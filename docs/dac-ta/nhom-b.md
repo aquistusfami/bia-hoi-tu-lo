@@ -41,7 +41,7 @@ Biểu đồ hoạt động: [`activity-goi-mon.puml`](../uml/nhom-b/activity-go
 1. Nhân viên chọn một bàn đang có phiên mở và bấm "Gọi món" (hoặc "Gọi thêm").
 2. Hệ thống kiểm tra phiên chưa đóng (BR-B01) và hiển thị giao diện thực đơn. Bước này chỉ đọc: chưa đổi trạng thái phiên, chưa vô hiệu tạm tính, chưa mở hóa đơn.
 3. Hệ thống hiển thị danh sách món (ưu tiên nhóm món mồi ra nhanh cho tư vấn NV03), đánh dấu khóa các món đang **Hết món** (BR-B03).
-4. Nhân viên chọn món, chọn đơn vị bán (cốc, ca, chai, két, đĩa, nồi...), nhập số lượng ($> 0$) và ghi chú chế biến nếu có (BR-B02).
+4. Nhân viên chọn món, chọn đơn vị bán (cốc, ca, chai, két, đĩa, nồi...), nhập số lượng ($> 0$) và ghi chú chế biến nếu có (BR-B02). Phục vụ có thể chọn nhanh ghi chú thường dùng theo bếp/quầy hoặc nhập tự do.
 5. Hệ thống kiểm tra món vẫn còn phục vụ được, tạo dòng món ở trạng thái **Chưa gửi** và khóa đơn giá theo bảng giá tại thời điểm gọi (BR-B02, BR-G09).
 6. Nhân viên lặp lại bước 4–5 cho đến khi đủ món khách yêu cầu; có thể sửa số lượng, ghi chú hoặc xóa tự do các dòng đang ở trạng thái **Chưa gửi** (BR-B04).
 7. Nhân viên đọc lại toàn bộ danh sách món vừa chọn cho khách nghe và bấm xác nhận "Đã đọc lại" (BR-B04).
