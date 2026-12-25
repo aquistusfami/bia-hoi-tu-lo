@@ -42,21 +42,22 @@ const params = [
   { code: 'P20', name: 'Tài khoản nhận chuyển khoản của quán', value: { bankBin: '970436', accountNo: '0123456789', accountName: 'BIA HOI TU LO DEMO', demo: true } },
 ];
 
-// ---- Tài khoản: nhân sự một quán bia hơi cỡ vừa (ca tối 4–5 phục vụ). Tên là tên giả. ----
+// ---- Tài khoản: nhân sự một quán bia hơi cỡ vừa (ca tối 4–5 phục vụ). ----
+// Năm tài khoản 01 mang tên thành viên nhóm theo phần việc, còn lại là tên đặt thêm.
 // Test e2e dùng username 01/02: giữ nguyên; phucvu02 không vào ca sẵn để thử nhận bàn giao (UC-F02).
 const accounts: { username: string; fullName: string; role: Role; pin?: boolean }[] = [
-  { username: 'phucvu01', fullName: 'Lường Văn Tới', role: 'PHUC_VU' },
+  { username: 'phucvu01', fullName: 'Nguyễn Đăng Hiếu', role: 'PHUC_VU' },
   { username: 'phucvu02', fullName: 'Nguyễn Thị Hoài', role: 'PHUC_VU' },
   { username: 'phucvu03', fullName: 'Trịnh Đình Quyết', role: 'PHUC_VU' },
   { username: 'phucvu04', fullName: 'Hà Thị Nhàn', role: 'PHUC_VU' },
   { username: 'phucvu05', fullName: 'Cao Xuân Toản', role: 'PHUC_VU' },
-  { username: 'bep01', fullName: 'Phùng Bá Duẩn', role: 'BEP' },
+  { username: 'bep01', fullName: 'Lê Thanh Mai', role: 'BEP' },
   { username: 'bep02', fullName: 'Nguyễn Thị Quý', role: 'BEP' },
-  { username: 'quaybia01', fullName: 'Lê Khắc Chiến', role: 'QUAY_BIA' },
+  { username: 'quaybia01', fullName: 'Nguyễn Minh Trí', role: 'QUAY_BIA' },
   { username: 'quaybia02', fullName: 'Vi Văn Đạt', role: 'QUAY_BIA' },
-  { username: 'thungan01', fullName: 'Lại Thị Oanh', role: 'THU_NGAN' },
+  { username: 'thungan01', fullName: 'Phạm Thị Minh Thuý', role: 'THU_NGAN' },
   { username: 'thungan02', fullName: 'Đinh Thị Ngoan', role: 'THU_NGAN' },
-  { username: 'quanca01', fullName: 'Trịnh Văn Bình', role: 'QUAN_CA', pin: true }, // PIN để thử UC-G04
+  { username: 'quanca01', fullName: 'Nguyễn Văn Thế', role: 'QUAN_CA', pin: true }, // PIN để thử UC-G04
   { username: 'quanca02', fullName: 'Mai Thị Ngọc', role: 'QUAN_CA', pin: true },
 ];
 
