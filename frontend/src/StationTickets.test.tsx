@@ -222,3 +222,70 @@ it('BR-B09: số phút chờ tự tải lại; chưa tải được thì không 
     vi.useRealTimers()
   }
 })
+
+describe('StationTickets NV21 BR-B08 chuông báo món mới', () => {
+  // ready-alert giữ một AudioContext cho cả trang nên hai test dùng chung trạng thái này.
+  const audio = { state: 'running', beeps: 0, allow: () => {} }
+  class FakeAudioContext extends EventTarget {
+    currentTime = 0
+    destination = {}
+    get state() { return audio.state }
+    resume() {
+      return new Promise<void>((done) => {
+        const earlier = audio.allow
+        audio.allow = () => { audio.state = 'running'; this.dispatchEvent(new Event('statechange')); earlier(); done() }
+      })
+    }
+    createOscillator() {
+      return { frequency: {}, connect: () => ({ connect: () => {} }), start: () => { audio.beeps += 1 }, stop: () => {} }
+    }
+    createGain() { return { gain: {} } }
+  }
+  beforeEach(() => {
+    audio.beeps = 0
+    vi.stubGlobal('AudioContext', FakeAudioContext)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('lần tải đầu im lặng; có dòng SENT mới reo 1 lần; tải lại danh sách cũ im lặng; 2 dòng mới cùng lúc reo 1 lần', async () => {
+    audio.state = 'running'
+    let list = [nem]
+    apiMock.mockImplementation(async (path: string) => (path.endsWith('/tickets') ? list : []))
+
+    await act(async () => root.render(<StationTickets station="KITCHEN" />))
+    expect(audio.beeps).toBe(0)
+
+    list = [nem, { ...nem, lineId: 2, orderId: 2 }]
+    await act(async () => handlers.get('order.sent')?.())
+    expect(audio.beeps).toBe(1)
+
+    // Cùng danh sách tải lại: không reo
+    await act(async () => handlers.get('line.status_changed')?.())
+    expect(audio.beeps).toBe(1)
+
+    // Hai dòng SENT mới trong một lần tải: chỉ reo 1 lần
+    list = [...list, { ...nem, lineId: 3, orderId: 3 }, { ...nem, lineId: 4, orderId: 4 }]
+    await act(async () => handlers.get('order.sent')?.())
+    expect(audio.beeps).toBe(2)
+  })
+
+  it('trình duyệt chặn tiếng: hiện nút "Bật chuông"; mở khóa thì kêu một tiếng dù đã có nhiều món mới, rồi ẩn nút', async () => {
+    audio.state = 'suspended'
+    let list = [nem]
+    apiMock.mockImplementation(async (path: string) => (path.endsWith('/tickets') ? list : []))
+    await act(async () => root.render(<StationTickets station="KITCHEN" />))
+    expect(host.querySelector('.station-title button')).toBeNull()
+    await act(async () => { await new Promise((done) => setTimeout(done, 550)) })
+    const button = host.querySelector<HTMLButtonElement>('.station-title button')!
+    expect(button.textContent).toBe('Bật chuông')
+
+    for (const lineId of [2, 3]) {
+      list = [...list, { ...nem, lineId, orderId: lineId }]
+      await act(async () => handlers.get('order.sent')?.())
+    }
+    expect(audio.beeps).toBe(0)
+    await act(async () => { button.click(); audio.allow() })
+    expect(audio.beeps).toBe(1)
+    expect(host.querySelector('.station-title button')).toBeNull()
+  })
+})

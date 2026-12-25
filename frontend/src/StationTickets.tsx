@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fold } from './search'
 import { api } from './api'
 import type { MenuItem } from './MenuAdmin'
+import { signal, useSoundBlocked } from './ready-alert'
 import { useRealtimeEvent } from './realtime'
 import { Stepper } from './Stepper'
 
@@ -124,9 +125,12 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [menuError, setMenuError] = useState('') // riêng, kẻo phiếu tải xong thì xóa mất
   const [actionError, setActionError] = useState('') // riêng, kẻo phiếu tải lại xong thì xóa mất
   const [busy, setBusy] = useState(false)
+  const soundBlocked = useSoundBlocked()
 
   // BR-B08: phản hồi cũ về muộn không được ghi đè danh sách phiếu mới.
   const ticketRequest = useRef({ sent: 0, displayed: 0 })
+  // NV21 BR-B08: ghi nhớ lineId đã thấy ở trạm hiện tại để chỉ báo chuông khi có dòng SENT mới (lần tải đầu im lặng).
+  const seenLines = useRef({ station, ids: null as Set<number> | null })
   const loadTickets = useCallback(() => {
     const requests = ticketRequest.current
     const request = ++requests.sent
@@ -135,6 +139,18 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         if (request < requests.displayed) return
         requests.displayed = request
         setTickets(lines)
+        const seen = seenLines.current
+        if (seen.station !== station) {
+          seen.station = station
+          seen.ids = null
+        }
+        if (seen.ids === null) {
+          seen.ids = new Set(lines.map((l) => l.lineId))
+        } else {
+          const hasNewSent = lines.some((l) => l.status === 'SENT' && !seen.ids!.has(l.lineId))
+          for (const l of lines) seen.ids.add(l.lineId)
+          if (hasNewSent) signal()
+        }
         if (request === requests.sent) setError('')
       })
       .catch((err) => { if (request === requests.sent) setError((err as Error).message) })
@@ -231,6 +247,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
       <div className="station-title">
         <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'} · {dishes.length} món đang chờ</h2>
         {lateCount > 0 && <strong>{lateCount} món chậm</strong>}
+        {soundBlocked && <button type="button" className="secondary" onClick={signal}>Bật chuông</button>}
       </div>
       <details className="disclosure stock">
         <summary>Tình trạng thực đơn · {menu.filter((item) => item.soldOut).length} món hết</summary>
