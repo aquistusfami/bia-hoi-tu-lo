@@ -21,7 +21,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | P04 | Thời điểm bàn đã đặt không nhận khách vãng lai | 60 phút trước giờ đặt |
 | P05 | Giảm giá thu ngân được tự áp | ≤ 5% hóa đơn và ≤ 50.000đ |
 | P06 | Thời gian chờ món trước khi cảnh báo chậm | 15 phút |
-| P07 | Chính sách trả đồ uống | Chỉ chai/lon còn nguyên nắp; bia hơi đã rót không trả |
+| P07 | Chính sách trả đồ | Chai/lon còn nguyên nắp và hàng đóng gói chưa bóc (lạc gói, khăn lạnh); bia hơi đã rót và món đã chế biến không trả |
 | P08 | Thời gian chờ xác nhận chuyển khoản trước khi báo quản ca | 5 phút |
 | P09 | Chênh lệch tiền cuối ca phải lập biên bản | > 50.000đ |
 | P10 | Tự khóa thiết bị khi không thao tác | 5 phút |
@@ -73,10 +73,10 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-C05 | Đổi món = hủy dòng cũ theo BR-C04 + gọi dòng mới; hai dòng được liên kết để truy vết. | NV10 | Ràng buộc |
 | BR-C06 | Mọi hủy, đổi, trả phải có lý do chọn từ danh sách (khách đổi ý, hết món, ghi nhầm, lỗi chất lượng, phục vụ nhầm, khác). | NV10, NV11 | Ràng buộc |
 | BR-C07 | Không xóa dòng món đã gửi; hủy chỉ đổi trạng thái và số lượng hủy, lịch sử giữ nguyên. | NV10 | Ràng buộc |
-| BR-C08 | Trả đồ đã phục vụ chỉ theo P07 (chai/lon nguyên nắp); quầy bia phải xác nhận đã nhận lại đúng số lượng mới ghi số đã trả. | NV26 | Phê duyệt |
+| BR-C08 | Trả đồ đã phục vụ chỉ theo P07. Mỗi đơn vị bán khai báo có được trả hay không: chai, lon, két, gói thì có; cốc, ca, lít, tháp, đĩa thì không. Quầy bia phải xác nhận đã nhận lại đúng số lượng mới ghi số đã trả, kể cả hàng đóng gói do bếp chuẩn bị. Không ghi nhận đồ trả qua tin nhắn hay báo miệng. | NV26 | Phê duyệt |
 | BR-C09 | Phục vụ nhầm bàn: món mang nhầm không tính tiền cho phiên đúng: nếu dòng món gốc đã ghi phục vụ thì giữ nguyên số đã phục vụ và ghi phần nhầm vào số lượng được miễn; bếp/quầy làm lại cho phiên đúng bằng một dòng món mới liên kết dòng gốc (BR-C05). Phần mang nhầm: chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; bàn nhận nhầm đã dùng và đồng ý trả thì chuyển phần đã dùng sang phiên của bàn đó để tính tiền; không đồng ý thì miễn tiền theo BR-C10 (quản ca duyệt). | NV11 | Ràng buộc |
 | BR-C10 | Món lỗi chất lượng được làm lại hoặc miễn tiền; miễn tiền cần quản ca duyệt và ghi vào số lượng được miễn. | NV11 | Phê duyệt |
-| BR-C11 | Chăm sóc bàn (thay đá, dọn rác, hỏi hài lòng) không tạo dòng món; đồ tính tiền (khăn lạnh, đá thêm nếu quán tính) phải gọi như món. | NV08 | Ràng buộc |
+| BR-C11 | Chăm sóc bàn (thay đá, dọn rác, hỏi hài lòng) không tạo dòng món; đồ tính tiền (khăn lạnh, lạc gói, đá thêm nếu quán tính) phải gọi như món, kể cả hàng để sẵn trên bàn; phần chưa bóc thì trả theo BR-C08. | NV08 | Ràng buộc |
 
 ## D – Chuyển, ghép, tách bàn
 
@@ -106,10 +106,10 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
 | BR-E01 | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng món đã gửi nhưng chưa phục vụ phải được phục vụ hoặc hủy (BR-C04) trước khi lập tạm tính. | NV13 | Ràng buộc |
-| BR-E02 | Kiểm đồ diễn ra trước tạm tính, bắt buộc với mọi bàn còn món phải trả tiền: phục vụ đọc từng món đã dùng cho khách xác nhận tại bàn; khách trả lại chai/lon/két thì nhập số trả theo BR-C08. Chưa kiểm đồ thì không lập được tạm tính, hóa đơn. Phục vụ xác nhận đã kiểm đồ, thu ngân lập tạm tính tại quầy; quản ca kiểm được khi hỗ trợ, thu ngân kiểm hộ thì cần quản ca duyệt bằng PIN. Hệ thống ghi người, giờ xác nhận và người duyệt. Phiên có thêm món (gọi thêm, nhận món mang nhầm, gộp phiên) thì phải kiểm lại. | NV26 | Ràng buộc |
+| BR-E02 | Kiểm đồ diễn ra trước tạm tính, bắt buộc với mọi bàn còn món phải trả tiền: phục vụ đọc từng món đã dùng cho khách xác nhận tại bàn, kèm **phiếu kiểm đồ** xem trên thiết bị hoặc in ra. Phiếu kiểm đồ không ghi giá và tiền; mỗi món ghi số đã phục vụ, số đã trả, số được miễn, số còn tính tiền, và với món gọi nhiều lần thì ghi giờ gửi, số đã phục vụ của từng lượt gọi. Khách trả lại đồ thì nhập số trả theo BR-C08. Chưa kiểm đồ thì không lập được tạm tính, hóa đơn. Phục vụ xác nhận đã kiểm đồ, thu ngân lập tạm tính tại quầy; quản ca kiểm được khi hỗ trợ, thu ngân kiểm hộ thì cần quản ca duyệt bằng PIN. Hệ thống ghi người, giờ xác nhận và người duyệt. Phiên có thêm món (gọi thêm, nhận món mang nhầm, gộp phiên) thì phải kiểm lại. | NV26 | Ràng buộc |
 | BR-E03 | Số lượng tính tiền theo công thức trên, không âm; thành tiền dòng = số lượng tính tiền × đơn giá đã chốt lúc gọi (BR-B02). | NV26, NV13 | Tính toán |
 | BR-E04 | Chai trả lại từ két bán giá riêng được giảm theo giá hoàn mỗi chai khai báo trên đơn vị bán "két", không theo giá lẻ. | NV26 | Tính toán |
-| BR-E05 | Phiếu tạm tính chỉ để xem, không thu tiền; có thay đổi dòng món sau đó thì tạm tính cũ hết hiệu lực. | NV13 | Ràng buộc |
+| BR-E05 | Phiếu tạm tính chỉ để xem, không thu tiền; có thay đổi dòng món sau đó thì tạm tính cũ hết hiệu lực. Hệ thống đếm số lần in tạm tính của phiên: từ lần thứ hai phiếu ghi "In lần N"; mỗi lần in lưu người in, giờ in vào nhật ký. In lại không cần quản ca duyệt. | NV13 | Ràng buộc |
 | BR-E06 | Số phải trả theo công thức trên và không âm. | NV14 | Tính toán |
 | BR-E07 | Tách hóa đơn theo món (mỗi đơn vị số lượng thuộc đúng một hóa đơn), chia đều (làm tròn xuống đến 1.000đ, phần dư vào hóa đơn đầu), hoặc theo số tiền chỉ định. Tổng các hóa đơn luôn bằng số phải trả của phiên. | NV27 | Tính toán |
 | BR-E08 | Thanh toán một phần không đóng phiên; còn phải trả = phải trả − đã thu. Dòng món thuộc hóa đơn đã có giao dịch thành công không hủy hay miễn tiền được nữa; cần bớt cho khách thì dùng giảm giá (BR-E13). | NV14 | Tính toán |
@@ -175,7 +175,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-G02 | Mỗi nhân viên một tài khoản và PIN riêng, không dùng chung; mật khẩu và PIN lưu dạng băm; PIN gồm 4–6 chữ số. | Ràng buộc |
 | BR-G03 | Thiết bị tự khóa sau P10 không thao tác; nhập sai PIN theo P11 thì khóa tài khoản tạm thời. | Kích hoạt |
 | BR-G04 | Phê duyệt ghi người duyệt riêng với người thực hiện; quản ca không tự duyệt hoàn tiền cho giao dịch do chính mình thu. | Ràng buộc |
-| BR-G05 | Nhật ký chỉ ghi thêm cho: hủy/đổi/trả món, giảm giá, miễn tiền, hoàn tiền, chuyển/ghép/tách bàn, sửa giá, đổi tham số, đổi quyền, đăng nhập sai. Ghi ai, lúc nào, thiết bị nào, trước/sau, lý do. Lý do hủy đặt bàn, chuyển, ghép, tách bàn chọn từ danh sách: khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác (chọn "khác" thì phải nhập ghi chú). | Kích hoạt |
+| BR-G05 | Nhật ký chỉ ghi thêm cho: hủy/đổi/trả món, in tạm tính (BR-E05), giảm giá, miễn tiền, hoàn tiền, chuyển/ghép/tách bàn, sửa giá, đổi tham số, đổi quyền, đăng nhập sai. Ghi ai, lúc nào, thiết bị nào, trước/sau, lý do. Lý do hủy đặt bàn, chuyển, ghép, tách bàn chọn từ danh sách: khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác (chọn "khác" thì phải nhập ghi chú). | Kích hoạt |
 | BR-G06 | Số điện thoại khách chỉ hiện đầy đủ cho người có quyền đặt bàn và quản ca; vai trò khác thấy dạng che. Lưu trong CSDL dạng mã hóa. | Ràng buộc |
 | BR-G07 | Quá P12 kể từ giờ hẹn (với lượt đặt đã kết thúc: đã nhận khách, đã hủy hoặc không đến), số điện thoại của lượt đặt tự xóa; tên chỉ giữ dạng viết tắt. | Kích hoạt |
 | BR-G08 | Không lưu số thẻ, số tài khoản của khách; giao dịch chỉ lưu phương thức, số tiền, mã tham chiếu. | Ràng buộc |
@@ -193,7 +193,9 @@ Hệ thống phải tính đúng thuế GTGT trên hóa đơn và xuất đượ
 
 **Hiện trạng quy định (tra ngày 26/11/2026, cần kiểm tra lại khi viết báo cáo):**
 
-- **GTGT 8% cho đồ ăn và đồ uống không cồn**, từ 01/07/2025 đến hết 31/12/2026 (Nghị quyết 204/2025/QH15, Nghị định 174/2025/NĐ-CP). Tới ngày 13/11/2026 chưa có văn bản gia hạn, nên từ 01/01/2027 sẽ về 10% nếu không có quy định mới. Buổi demo tháng 12 có thể rơi đúng lúc đổi mức, nên có thể lấy đây làm kịch bản minh họa.
+- **GTGT 8% cho đồ ăn và đồ uống không cồn, trừ nước ngọt có đường ở dòng dưới**, từ 01/07/2025 đến hết 31/12/2026 (Nghị quyết 204/2025/QH15, Nghị định 174/2025/NĐ-CP). Tới ngày 13/11/2026 chưa có văn bản gia hạn, nên từ 01/01/2027 sẽ về 10% nếu không có quy định mới. Buổi demo tháng 12 có thể rơi đúng lúc đổi mức, nên có thể lấy đây làm kịch bản minh họa.
+- **Nước giải khát có hàm lượng đường trên 5g/100ml không được giảm, chịu 10%** từ 01/01/2026 (Phụ lục II Nghị định 174/2025/NĐ-CP, [Công văn 6465](https://thuvienphapluat.vn/ma-so-thue/phap-luat-thue/nuoc-giai-khat-co-ham-luong-duong-tren-5g100-ml-chiu-thue-gtgt-bao-nhieu-theo-cong-van-6465-218415.html), tra ngày 25/12/2026). Ví dụ: Coca-Cola. Nước suối, trà đá vẫn theo mức 8%.
+- **Giá niêm yết phải gồm thuế:** khoản 1 Điều 29 [Luật Giá 2023](https://thuvienphapluat.vn/van-ban/Tai-chinh-nha-nuoc/Luat-Gia-2023-16-2023-QH15-519324.aspx). Hai hóa đơn thật nhóm xem được ([Hải Xồm](https://www.tiktok.com/@chamlaixiu/video/7642367344425143573), [Thu Hằng](https://www.tiktok.com/@thitruongbiz.vn/video/7636256487857212692)) cộng thuế vào sau tiền hàng, và khách của Thu Hằng đã phản ánh vì khó hiểu. Hệ thống giữ P14 = Có.
 - **Bia, rượu không được giảm, vẫn 10%.** Quán có bán bia vẫn được giảm cho phần món ăn; ghi chung một hóa đơn, mỗi loại đúng mức của nó.
 - **Hộ kinh doanh tính thuế theo tỷ lệ % doanh thu:** dịch vụ ăn uống thuộc nhóm "dịch vụ có gắn với hàng hóa", GTGT 3% và TNCN 1,5%. Trong thời gian giảm thuế, tỷ lệ GTGT được giảm 20% (3% → 2,4%), trừ bia rượu. Hóa đơn bán hàng ghi đủ thành tiền trước giảm, dòng cộng ghi số sau giảm và ghi chú số tiền đã giảm.
 - **Ngưỡng doanh thu của hộ kinh doanh đang thay đổi:** nguồn tham khảo ghi ngưỡng không chịu thuế là 500 triệu hoặc 1 tỷ đồng/năm tùy thời điểm cập nhật. Luật sửa đổi thông qua ngày 20/11/2026 nâng ngưỡng được chọn cách tính thuế lên 10 tỷ, áp dụng từ kỳ tính thuế 2027. Hệ thống không phụ thuộc con số này: quán tự khai báo phương pháp (P15).
@@ -212,8 +214,8 @@ Hệ thống phải tính đúng thuế GTGT trên hóa đơn và xuất đượ
 
 | Mã | Tham số | Mặc định đề xuất |
 | --- | --- | --- |
-| P13 | Nhóm thuế và thuế suất có thời hạn (phương pháp khấu trừ) | Đồ ăn, đồ uống không cồn: 8% (01/07/2025–31/12/2026), từ 01/01/2027: 10% · Bia, rượu: 10% |
-| P14 | Giá niêm yết đã gồm thuế | Có |
+| P13 | Nhóm thuế và thuế suất có thời hạn (phương pháp khấu trừ) | Đồ ăn, đồ uống không cồn: 8% (01/07/2025–31/12/2026), từ 01/01/2027: 10% · Nước ngọt trên 5g đường/100ml: 10% · Bia, rượu: 10% |
+| P14 | Giá niêm yết đã gồm thuế | Có (Luật Giá 2023, khoản 1 Điều 29) |
 | P15 | Phương pháp tính thuế của quán | Khấu trừ, chỉ cài phương pháp này; tỷ lệ % và dưới ngưỡng chỉ trình bày trong phân tích và thiết kế |
 | P16 | Tỷ lệ % GTGT ngành ăn uống và mức giảm (phương pháp tỷ lệ %) | 3%; giảm 20% tỷ lệ đến 31/12/2026, không áp cho bia rượu |
 | P17 | Dùng hóa đơn điện tử từ máy tính tiền | Có |
@@ -225,7 +227,7 @@ Hệ thống phải tính đúng thuế GTGT trên hóa đơn và xuất đượ
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-H01 | Mỗi món thuộc đúng một nhóm thuế (P13). Món có cờ "bia, rượu" không bao giờ được áp mức giảm, ở cả hai phương pháp. | Danh mục | Ràng buộc |
+| BR-H01 | Mỗi món thuộc đúng một nhóm thuế (P13). Món có cờ "bia, rượu" không bao giờ được áp mức giảm, ở cả hai phương pháp. Nước ngọt trên 5g đường/100ml thuộc nhóm thuế riêng, không gán vào nhóm đồ uống không cồn. | Danh mục | Ràng buộc |
 | BR-H02 | Thuế suất và mức giảm lấy theo thời điểm hóa đơn sang Đã thanh toán, không theo lúc gọi món hay lúc lập hóa đơn. Hóa đơn sang Đã thanh toán từ 00:00 ngày 01/01/2027 tính theo mức mới; số khách trả không đổi vì giá đã gồm thuế (BR-H03). | NV14 | Tính toán |
 | BR-H03 | Khấu trừ, giá đã gồm thuế: tiền thuế từng nhóm = thành tiền sau giảm giá × t/(1+t), làm tròn đến đồng; giá chưa thuế = thành tiền − tiền thuế. Số khách trả không đổi. | NV13, NV14 | Tính toán |
 | BR-H04 | Tỷ lệ %: khoản giảm = doanh thu phần được giảm × P16 × 20%, trừ vào số khách phải trả; hóa đơn ghi đủ thành tiền trước giảm và ghi chú số đã giảm. Không ghi thuế suất từng dòng. | NV13, NV14 | Tính toán |

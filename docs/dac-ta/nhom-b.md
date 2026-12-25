@@ -228,7 +228,7 @@ UC-G03 trên biểu đồ tổng thể là "Quản lý danh mục và tham số"
   - trạm chế biến (`KITCHEN` hoặc `BAR` - BR-B05);
   - nhóm thuế (`taxGroupId` và cờ đồ uống có cồn `isAlcohol` - BR-H01);
   - cờ món ra nhanh (`quickServe` phục vụ tư vấn NV03);
-  - danh sách đơn vị bán (`SaleUnit`): tên đơn vị (cốc, ca, chai, két, đĩa...), đơn giá bán đã gồm thuế (BR-B02, P14) và giá hoàn trả mỗi chai nếu là đơn vị "két" (BR-E04).
+  - danh sách đơn vị bán (`SaleUnit`): tên đơn vị (cốc, ca, lít, tháp, chai, két, đĩa, gói...), đơn giá bán đã gồm thuế (BR-B02, P14), được trả lại khi chưa dùng hay không (P07, BR-C08) và giá hoàn trả mỗi chai nếu là đơn vị "két" (BR-E04).
 4. Hệ thống kiểm tra tính hợp lệ: tên món không trùng, có ít nhất một đơn vị bán, đơn giá $\ge 0$.
 5. Hệ thống lưu thông tin món và đơn vị bán; nếu có thay đổi đơn giá của đơn vị bán cũ, hệ thống ghi nhật ký "sửa giá" kèm giá trước/sau và lý do (BR-G05). Use case kết thúc.
 

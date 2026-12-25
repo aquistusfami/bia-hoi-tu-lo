@@ -15,7 +15,7 @@ Phạm vi issue #9 (NV06–NV08, NV10, NV11) so với use case:
 
 - NV06, NV10, NV11 thuộc UC-C02; NV07 thuộc UC-C01.
 - **NV08 Chăm sóc bàn không có use case**: thay đá, gạt tàn, dọn rác, hỏi hài lòng làm tay, không ghi vào hệ thống và không tạo dòng món; đồ tính tiền (khăn lạnh, đá thêm nếu quán tính) gọi như món qua UC-B01 (BR-C11; docs/01 mục 5, ghi chú dưới ma trận use case).
-- **Trả món**: trả đồ uống chai/lon chưa mở thuộc NV26, đặc tả ở UC-E01 Kiểm đồ (TV4, BR-C08). Nhóm C chỉ xử lý trả lại món do lỗi hoặc mang nhầm (UC-C02, A7, A8).
+- **Trả món**: trả chai/lon chưa mở, hàng đóng gói chưa bóc thuộc NV26, đặc tả ở UC-E01 Kiểm đồ (TV4, BR-C08). Nhóm C chỉ xử lý trả lại món do lỗi hoặc mang nhầm (UC-C02, A7, A8).
 
 ## 1. Đặc tả use case
 
@@ -88,7 +88,7 @@ Phạm vi issue #9 (NV06–NV08, NV10, NV11) so với use case:
 - **A3 – Đang làm, không dừng được** (bước 5; kịch bản 9): bếp/quầy báo không dừng được, hoặc chỉ dừng được một phần (phần dừng được hủy ngay như bước 6). Hệ thống báo nhân viên; nhân viên hỏi khách:
   - **A3.1 – Khách giữ món:** phần đó của yêu cầu chuyển Từ chối; món tiếp tục làm, phục vụ và tính tiền.
   - **A3.2 – Khách vẫn hủy hoặc đổi:** phần đó chuyển Chờ quản ca duyệt; tại điểm mở rộng *hủy món đã làm*, quản ca duyệt bằng PIN (UC-G04). Cùng dòng món còn phần chưa làm mà bếp/quầy chưa trả lời thì chờ trả lời rồi mới duyệt hủy. Duyệt: hủy, không tính tiền, tiếp bước 6. Không duyệt: yêu cầu chuyển Không duyệt; món tiếp tục làm, phục vụ và tính tiền như A3.1.
-- **A4 – Sẵn sàng trở đi** (bước 3): yêu cầu chuyển thẳng Chờ quản ca duyệt, xử lý như A3.2 (BR-C04). Món đã phục vụ thì không hủy: đồ chai/lon chưa mở trả theo UC-E01 (BR-C08), món lỗi xử lý theo A7.
+- **A4 – Sẵn sàng trở đi** (bước 3): yêu cầu chuyển thẳng Chờ quản ca duyệt, xử lý như A3.2 (BR-C04). Món đã phục vụ thì không hủy: chai/lon chưa mở, hàng đóng gói chưa bóc trả theo UC-E01 (BR-C08), món lỗi xử lý theo A7.
 - **A5 – Bếp/quầy từ chối vì vừa làm xong** (bước 5): yêu cầu chuyển Chờ quản ca duyệt, như A4.
 - **A6 – Hết món** (kịch bản 10): bếp/quầy báo hết món (UC-B03); hệ thống liệt kê các dòng đã gửi chưa làm của món đó (BR-B10). Nhân viên báo khách; phần chưa làm hủy với lý do "hết món" hoặc đổi sang món khác nếu khách đồng ý, tiếp bước 6–7; phần đã phục vụ giữ nguyên (BR-C03).
 - **A7 – Món lỗi chất lượng** (NV11): nhân viên chọn sự cố "lỗi chất lượng" và một trong hai cách (BR-C10):
