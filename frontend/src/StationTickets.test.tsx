@@ -172,6 +172,9 @@ it('BR-B08: mẻ đổi sang bàn khác thì phải chạm "Xong ngay" lại t�
   line = { ...nem, lineId: 9, orderId: 9, tableCodes: ['A09'] }
   await act(async () => handlers.get('order.sent')?.())
   expect(finish().textContent).toBe('Xong ngay 2')
+  line = nem // quay về mẻ cũ: xác nhận cũ không được sống lại
+  await act(async () => handlers.get('order.sent')?.())
+  expect(finish().textContent).toBe('Xong ngay 2')
 })
 
 it('gộp theo món: phần chưa làm, đang làm và phần có ghi chú tách mẻ riêng', async () => {

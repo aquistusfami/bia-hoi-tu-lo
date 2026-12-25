@@ -98,14 +98,14 @@ Biểu đồ hoạt động: [`activity-che-bien.puml`](../uml/nhom-b/activity-c
 
 - **A1 – Chuẩn bị và báo sẵn sàng từng phần** (bước 5–6): với mẻ có số lượng lớn (ví dụ 10 cốc bia hơi hoặc 3 đĩa đậu lướt ván), bếp/quầy làm xong trước một phần (ví dụ 5 cốc) và nhập số lượng hoàn thành là 5. Hệ thống chia số đã xong cho bàn gửi trước (BR-B08); với dòng món mới xong một phần, hệ thống cộng dồn `qtyPrepared`, giữ nguyên trạng thái **Đang làm** cho tới khi làm đủ số lượng còn hiệu lực mới chuyển **Sẵn sàng**, đồng thời vẫn báo phục vụ mang phần đã xong ra trước (BR-B08, BR-B09).
 - **A2 – Món chờ quá thời gian quy định P06** (bất kỳ lúc nào khi dòng ở **Đã gửi** hoặc **Đang làm**): tác vụ quét định kỳ phát hiện thời gian từ lúc gửi (`sentAt`) đến hiện tại vượt quá tham số `P06` (mặc định 15 phút). Hệ thống đổi màu cảnh báo trên màn hình bếp/quầy và gửi thông báo chậm tới màn hình Quản ca, sơ đồ bàn đánh dấu bàn có món chậm (BR-B09).
-- **A3 – Bếp/quầy làm nhanh, bấm "Báo sẵn sàng" trực tiếp từ Đã gửi** (bước 3–5): với đồ uống đóng chai/lon lấy ngay, nhân viên quầy bấm "Sẵn sàng" trực tiếp. Hệ thống ghi nhận chuyển tiếp hợp lệ qua **Đang làm → Sẵn sàng** theo đúng quy tắc không nhảy lùi (BR-B08).
+- **A3 – Bếp/quầy làm nhanh, bấm "Xong ngay"** (bước 3–5): với món lấy ngay như đồ uống đóng chai/lon, nhân viên bỏ qua "Bắt đầu" và bấm "Xong ngay"; ở bếp phải chạm hai lần để xác nhận. Hệ thống chuyển thẳng dòng món từ **Đã gửi** sang **Sẵn sàng**, không ghi trạng thái **Đang làm** ở giữa; vẫn là chuyển tới nên không trái quy tắc không nhảy lùi (BR-B08). Mới xong một phần thì theo A1.
 - **A4 – Chuyển bàn trong lúc món đang chế biến** (bước 2–5): khi phục vụ thực hiện chuyển bàn (UC-D01), hệ thống tự động cập nhật tên bàn mới trên phiếu của bếp/quầy và phát thông báo đổi bàn mà không tạo lại order (BR-D02).
 - **A5 – Mất kết nối WebSocket và kết nối lại** (bước 2): khi mạng Wi-Fi chập chờn rồi có lại, màn hình bếp/quầy tự động gọi API tải lại toàn bộ danh sách phiếu đang mở từ CSDL để đảm bảo không sót phiếu (NFR04).
 - **A6 – Lỗi giữa mẻ có nhiều bàn** (bước 4 hoặc 6; ví dụ một bàn vừa hủy món): hệ thống ghi lần lượt từng dòng món, dừng ở dòng bị lỗi và báo lý do. Các bàn đã ghi trước đó giữ nguyên, danh sách tải lại để bếp/quầy thấy đúng phần còn phải báo.
 
 **Yêu cầu đặc biệt**
 
-- Ràng buộc chuyển trạng thái một chiều: chỉ đi theo chiều **Đã gửi → Đang làm → Sẵn sàng**, tuyệt đối không cho phép thao tác nhảy lùi trạng thái (trừ luồng hủy món ở UC-C02 theo BR-B08).
+- Ràng buộc chuyển trạng thái một chiều: chỉ đi theo chiều **Đã gửi → Đang làm → Sẵn sàng** (làm nhanh theo A3 thì bỏ qua **Đang làm**), tuyệt đối không cho phép thao tác nhảy lùi trạng thái (trừ luồng hủy món ở UC-C02 theo BR-B08).
 - Giao diện tối ưu cho môi trường bếp/quầy: cỡ chữ $\ge 16\text{px}$, nút bấm $\ge 44\text{px}$, phân biệt trạng thái bằng cả màu sắc và nhãn chữ (NFR09).
 
 ---

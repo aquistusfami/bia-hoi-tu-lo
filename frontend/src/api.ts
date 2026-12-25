@@ -49,12 +49,21 @@ export class ApiError extends Error {
   }
 }
 
+// Mạng treo thì lệnh đọc phải dừng, kẻo màn chờ mãi và khóa nút. Lệnh ghi không tự ngắt vì máy chủ có thể đã ghi rồi.
+const READ_TIMEOUT_MS = 10_000
+
 async function request<T>(path: string, init: RequestInit, token: string | null): Promise<T> {
+  const timeout = init.method && init.method !== 'GET' ? undefined : AbortSignal.timeout(READ_TIMEOUT_MS)
+  const orTimeout = (err: unknown) => {
+    if (timeout?.aborted) throw new Error('Không kết nối được máy chủ') // không phải ApiError: máy chủ chưa trả lời
+    throw err
+  }
   const res = await fetch(`/api${path}`, {
     ...init,
+    signal: timeout && init.signal ? AbortSignal.any([timeout, init.signal]) : timeout ?? init.signal,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
-  })
-  const body = await res.json().catch(() => ({}))
+  }).catch(orTimeout)
+  const body = await res.json().catch((err) => (timeout?.aborted ? orTimeout(err) : {}))
   if (!res.ok) {
     const msg = Array.isArray(body.message) ? body.message[0].replace(/^\w+: /, '') : body.message
     throw new ApiError(msg ?? (res.status >= 502 && res.status <= 504 ? 'Không kết nối được máy chủ' : `Lỗi ${res.status}`), res.status, body.code, body)

@@ -80,6 +80,7 @@ function BatchActions({ batch, name, station, disabled, update }: {
   const content = batch.lines.map((l) => `${l.lineId}:${l.remainingToPrepare}`).join()
   const [askingFor, setAskingFor] = useState('')
   const asking = askingFor === content
+  if (askingFor && !asking) setAskingFor('') // bỏ hẳn, kẻo mẻ quay về như cũ thì xác nhận cũ sống lại
   const waiting = batch.status === 'SENT'
   const careful = station === 'KITCHEN' && waiting
   useEffect(() => {
