@@ -109,10 +109,17 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   }, [load])
   useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
 
-  async function run(path: string, body: unknown) {
+  // at: các phiên phải còn ngồi đúng bàn. Sơ đồ có thể cũ tới 15 giây, trong lúc đó bàn đã đổi khách thì không ghép, gộp nhầm.
+  async function run(path: string, body: unknown, at: { id: number; code: string }[] = []) {
     setBusy(true)
     setError('')
     try {
+      if (at.length) {
+        const [mine, info] = await Promise.all([api<MySession[]>('/sessions/open').catch(() => []), api<BusyInfo[]>('/checkout/sessions')])
+        const moved = at.find(({ id, code }) => !mine.some((s) => s.id === id && s.tables.some((t) => t.code === code))
+          && !info.some((s) => s.id === id && s.tables.includes(code)))
+        if (moved) throw new Error(`Bàn ${moved.code} vừa đổi khách, chọn lại bàn trên sơ đồ`)
+      }
       await api(path, { method: 'POST', body: JSON.stringify(body) })
       await load()
       onChange()
@@ -142,8 +149,8 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   async function attach() {
     if (!attaching) return
-    const { sessionId, tableIds, reason, note } = attaching
-    if (await run(`/sessions/${sessionId}/attach-tables`, { tableIds, reason, note: note || undefined })) setAttaching(null)
+    const { sessionId, code, tableIds, reason, note } = attaching
+    if (await run(`/sessions/${sessionId}/attach-tables`, { tableIds, reason, note: note || undefined }, [{ id: sessionId, code }])) setAttaching(null)
   }
 
   async function pickMergeTable(tableId: number) {
@@ -169,7 +176,8 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   async function merge() {
     if (!merging || !merging.otherSessionId) return
-    if (await run(`/sessions/${merging.sessionId}/merge`, { mergeSessionId: merging.otherSessionId, customersConfirmed: true })) setMerging(null)
+    const at = [{ id: merging.sessionId, code: merging.code }, { id: merging.otherSessionId, code: tables.find((t) => t.id === merging.otherTableId)?.code ?? '' }]
+    if (await run(`/sessions/${merging.sessionId}/merge`, { mergeSessionId: merging.otherSessionId, customersConfirmed: true }, at)) setMerging(null)
   }
 
   const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))

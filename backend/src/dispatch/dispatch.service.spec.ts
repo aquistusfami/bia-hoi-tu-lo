@@ -31,6 +31,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     notifyAllStaff: ReturnType<typeof vi.fn>;
     notifyRole: ReturnType<typeof vi.fn>;
   };
+  let currentShift: { require: ReturnType<typeof vi.fn> };
   let bus: DomainEventBus;
   let service: DispatchService;
 
@@ -62,6 +63,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
       notifyAllStaff: vi.fn(),
       notifyRole: vi.fn(),
     };
+    currentShift = { require: vi.fn().mockResolvedValue({}) };
     bus = new DomainEventBus();
     const prisma = { $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})) };
     const params = { get: vi.fn().mockResolvedValue({ minutes: 15 }) };
@@ -76,7 +78,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
       params as never,
       bus,
       realtime as never,
-      { require: vi.fn().mockResolvedValue({}) } as never,
+      currentShift as never,
     );
   });
 
@@ -197,6 +199,14 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     const out = await service.reprintTicket(50, 'KITCHEN', kitchenUser);
     expect(out.reprint).toBe(true);
     expect(out.printCount).toBe(2);
+  });
+
+  it('hết ca thì không in lại được phiếu, không tăng printCount (BR-F01, #122)', async () => {
+    currentShift.require.mockRejectedValue(new ForbiddenException('Bạn chưa nhận ca'));
+
+    await expect(service.reprintTicket(50, 'KITCHEN', kitchenUser)).rejects.toThrow(ForbiddenException);
+    expect(currentShift.require).toHaveBeenCalledWith(kitchenUser.id);
+    expect(tickets.incrementPrintCount).not.toHaveBeenCalled();
   });
 
   describe('đối soát phiếu bị thiếu sau crash/lỗi sự kiện (BR-B05, BR-B06)', () => {
