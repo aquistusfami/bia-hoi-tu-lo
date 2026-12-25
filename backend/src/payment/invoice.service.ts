@@ -269,7 +269,15 @@ export class InvoiceService {
         );
       }
 
-      return this.sessionInvoices(sessionId, snap, priced, tx);
+      const view = await this.sessionInvoices(sessionId, snap, priced, tx);
+      // BR-E14: khách đã trả đủ rồi gọi thêm, phần gọi thêm hủy hoặc miễn hết thì không còn gì để thu,
+      // không có giao dịch nào đưa phiên về Đã thanh toán nên chuyển ở đây.
+      if (
+        current.some((i) => i.status === 'PAID') &&
+        view.invoices.every((i) => !i.lines.length && i.remaining === 0)
+      )
+        await this.session.markPaid(sessionId, tx);
+      return view;
     });
   }
 

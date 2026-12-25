@@ -45,8 +45,17 @@ export function qtyCancellable(line: CancelLineQty): number {
 }
 
 /** Số còn miễn tiền được = đã phục vụ − đã trả − đã miễn (BR-E03, BR-C10). */
-export function qtyWaivable(line: CancelLineQty): number {
+export function qtyWaivable(
+  line: Pick<CancelLineQty, 'qtyServed' | 'qtyReturned' | 'qtyWaived'>,
+): number {
   return Math.max(0, line.qtyServed - line.qtyReturned - line.qtyWaived);
+}
+
+/** Dòng còn phải xử lý hoặc còn tính tiền: chặn đóng phiên theo luồng thường (BR-E16). */
+export function isChargeable(
+  line: Pick<CancelLineQty, 'status' | 'qtyServed' | 'qtyReturned' | 'qtyWaived'>,
+): boolean {
+  return CANCELLABLE.includes(line.status) || (line.status === 'SERVED' && qtyWaivable(line) > 0);
 }
 
 /**

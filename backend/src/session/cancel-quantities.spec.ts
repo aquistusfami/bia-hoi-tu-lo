@@ -3,6 +3,7 @@ import {
   applyWaive,
   type CancelLineQty,
   checkStoppable,
+  isChargeable,
   qtyCancellable,
   qtyUnprepared,
   qtyWaivable,
@@ -59,6 +60,19 @@ describe('qtyCancellable, qtyUnprepared, qtyWaivable', () => {
         }),
       ),
     ).toBe(1);
+  });
+});
+
+describe('isChargeable (BR-E16)', () => {
+  it.each([
+    ['chưa phục vụ xong', { status: 'READY' }, true],
+    ['đã phục vụ, còn tính tiền', { status: 'SERVED', qtyServed: 3, qtyWaived: 2 }, true],
+    ['đã miễn hết', { status: 'SERVED', qtyServed: 3, qtyWaived: 3 }, false],
+    ['phần trả, phần miễn', { status: 'SERVED', qtyServed: 3, qtyReturned: 1, qtyWaived: 2 }, false],
+    ['nháp', { status: 'NOT_SENT' }, false],
+    ['đã hủy', { status: 'CANCELLED', qtyCancelled: 3 }, false],
+  ] as const)('%s', (_name, part, expected) => {
+    expect(isChargeable(line(part))).toBe(expected);
   });
 });
 
