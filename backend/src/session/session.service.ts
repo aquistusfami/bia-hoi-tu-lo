@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { isChargeable, owesCrate } from './cancel-quantities.js';
+import { qtyServable } from './line-quantities.js';
 import { SessionRepository } from './session.repository.js';
 
 // Việc dở của một phiên cho biên bản bàn giao (BR-F05).
@@ -134,6 +135,7 @@ export class SessionService implements OnModuleInit {
                 id: true,
                 status: true,
                 qtyOrdered: true,
+                qtyPrepared: true,
                 qtyCancelled: true,
                 qtyServed: true,
                 saleUnit: { select: { name: true, menuItem: { select: { name: true } } } },
@@ -150,12 +152,16 @@ export class SessionService implements OnModuleInit {
         id: s.id,
         status: s.status,
         tables: s.tables.map((t) => t.table.code),
-        lines: lines.map((l) => ({
-          orderLineId: l.id,
-          item: `${l.saleUnit.menuItem.name} (${l.saleUnit.name})`,
-          qty: l.qtyOrdered - l.qtyCancelled - l.qtyServed,
-          status: l.status,
-        })),
+        // Dòng xong một phần (BR-B08) tách hai: phần còn làm và phần chờ mang ra.
+        lines: lines.flatMap((l) => {
+          const line = { orderLineId: l.id, item: `${l.saleUnit.menuItem.name} (${l.saleUnit.name})` };
+          const ready = qtyServable(l);
+          const left = l.qtyOrdered - l.qtyCancelled - l.qtyServed - ready;
+          return [
+            ...(left > 0 ? [{ ...line, qty: left, status: l.status }] : []),
+            ...(ready > 0 ? [{ ...line, qty: ready, status: 'READY' as const }] : []),
+          ];
+        }),
         pendingCancelRequests: lines.reduce((n, l) => n + l._count.cancelRequests, 0),
       };
     });

@@ -122,7 +122,7 @@ Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-
 2. Hệ thống tự lập biên bản bàn giao (BR-F05) gồm:
    - bàn đang phục vụ;
    - order chờ làm;
-   - món sẵn sàng chưa mang ra;
+   - món sẵn sàng chưa mang ra (dòng món mới xong một phần thì ghi riêng số đang làm và số chờ mang ra);
    - hóa đơn chưa trả;
    - yêu cầu đổi/hủy chưa xử lý;
    - phần chuyển khoản dư còn **Chờ hoàn** của giao dịch trong ca (BR-E09, UC-E02 A1);

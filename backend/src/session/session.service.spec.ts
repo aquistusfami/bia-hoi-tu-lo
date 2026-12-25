@@ -38,6 +38,18 @@ describe('SessionService billing integration', () => {
     expect(sessions.findQrTracking).toHaveBeenCalledWith('active-token');
   });
 
+  it('BR-F05: dòng xong một phần thì biên bản tách phần đang làm và phần chờ mang ra', async () => {
+    const saleUnit = { name: 'đĩa', menuItem: { name: 'Nem' } };
+    const line = { id: 7, status: 'IN_PROGRESS', qtyOrdered: 5, qtyPrepared: 3, qtyServed: 1, qtyCancelled: 0, saleUnit, _count: { cancelRequests: 0 } };
+    const tx = { serviceSession: { findMany: vi.fn().mockResolvedValue([{ id: 1, status: 'SERVING', tables: [], orders: [{ lines: [line] }] }]) } };
+    const service = new SessionService({} as never, {} as never, {} as never);
+    const [open] = await service.getOpenWorkForStaff(1, [], tx as never);
+    expect(open.lines).toEqual([
+      { orderLineId: 7, item: 'Nem (đĩa)', qty: 2, status: 'IN_PROGRESS' },
+      { orderLineId: 7, item: 'Nem (đĩa)', qty: 2, status: 'READY' },
+    ]);
+  });
+
   it('BR-B12: giữ số lượng ban đầu của món đã hủy toàn bộ', async () => {
     const line = { id: 7, status: 'CANCELLED', qtyOrdered: 3, qtyCancelled: 3, saleUnit: { name: 'Cốc', menuItem: { name: 'Trà đá' } } };
     const sessions = { findQrTracking: vi.fn().mockResolvedValue({ tables: [], orders: [{ lines: [line] }] }) };

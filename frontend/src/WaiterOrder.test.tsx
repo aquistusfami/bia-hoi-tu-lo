@@ -522,6 +522,12 @@ describe('WaiterOrder NV05 ghi chú một chạm', () => {
     await typeNote('chia 1,5 phần, ít cay, còn lại thường')
     await act(async () => chipButton('không hành').click())
     expect(input().value).toBe('không hành, chia 1,5 phần, ít cay, còn lại thường')
+    await typeNote('ít cay, ít cay cho bé, ít cay')
+    await act(async () => chipButton('không hành').click())
+    expect(input().value).toBe('ít cay, không hành, ít cay cho bé, ít cay')
+    await typeNote('ít cay, ít cay')
+    await act(async () => chipButton('không hành').click())
+    expect(input().value).toBe('ít cay, không hành, ít cay') // chữ gõ trùng nhãn không bị xóa
     await typeNote('ít cay, không hành, thêm chanh')
 
     // Cặp loại trừ: chạm "không cay" thay "ít cay"

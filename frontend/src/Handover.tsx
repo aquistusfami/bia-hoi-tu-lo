@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, type User } from './api'
+import { signal } from './ready-alert'
 import { useRealtimeEvent } from './realtime'
 
 // Khi mất WebSocket, vẫn đồng bộ được kết quả duyệt trên các máy đang ở màn ca.
@@ -41,7 +42,7 @@ function SnapshotView({ s }: { s: Snapshot }) {
       {s.sessions.map((x) => (
         <li key={x.id}>
           Bàn {x.tables.join(', ')}
-          {x.lines.map((l) => <div key={l.orderLineId}>{l.qty} × {l.item}: {lineStatus[l.status] ?? l.status}</div>)}
+          {x.lines.map((l) => <div key={`${l.orderLineId}-${l.status}`}>{l.qty} × {l.item}: {lineStatus[l.status] ?? l.status}</div>)}
           {x.pendingCancelRequests > 0 && <div>{x.pendingCancelRequests} yêu cầu đổi/hủy chưa xử lý</div>}
         </li>
       ))}
@@ -59,7 +60,7 @@ function StationWork({ station }: { station: 'KITCHEN' | 'BAR' }) {
     .then((rows) => { setLines(rows); setError('') })
     .catch((e: Error) => setError(e.message)), [station])
   useEffect(() => { void load() }, [load])
-  useRealtimeEvent('order.sent', load)
+  useRealtimeEvent('order.sent', useCallback(() => { signal(); void load() }, [load])) // màn này che màn phiếu nên tự báo chuông (NV21)
   useRealtimeEvent('line.status_changed', load)
   useRealtimeEvent('ticket.table_changed', load)
   useRealtimeEvent('reconnected', load)

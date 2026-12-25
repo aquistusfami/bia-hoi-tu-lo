@@ -5,7 +5,7 @@ import { useRealtimeEvent, useRealtimeRooms } from './realtime'
 /** Dòng của GET /ready-lines, chỉ lấy trường dùng để đếm. */
 export interface ReadyQty { qtyReadyToServe: number; qtyOrdered: number; qtyCancelled: number; qtyServed: number }
 /** Sự kiện line.ready (dispatch.service.ts). */
-interface ReadyEvent { lineId: number; menuItemName: string; saleUnitName: string; tableCodes: string[] }
+interface ReadyEvent { lineId: number; sessionId: number; menuItemName: string; saleUnitName: string; tableCodes: string[] }
 
 // qtyReadyToServe chưa trừ phần hủy sau khi làm xong (BR-C01), tính như màn Mang món.
 export const readyQty = (l: ReadyQty) => Math.max(0, Math.min(l.qtyReadyToServe, l.qtyOrdered - l.qtyCancelled - l.qtyServed))
@@ -65,9 +65,10 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
     api<(ReadyQty & { id: number; tables: { code: string }[] })[]>('/ready-lines').then((lines) => {
       if (request !== latest.current) return
       setWaiting(lines.reduce((sum, l) => sum + readyQty(l), 0))
-      const now = new Map(lines.filter((l) => readyQty(l) > 0).map((l) => [l.id, l.tables.map((t) => t.code)]))
+      const now = new Map(lines.filter((l) => readyQty(l) > 0).map((l) => [l.id, { tableCodes: l.tables.map((t) => t.code), qtyLeft: readyQty(l) }]))
       // Người khác đã mang thì thôi báo; khách chuyển bàn thì báo bàn mới (BR-D02).
-      setFresh((list) => list.filter((l) => now.has(l.lineId)).map((l) => ({ ...l, tableCodes: now.get(l.lineId)! })))
+      setFresh((list) => list.filter((l) => now.has(l.lineId)).map((l) => ({ ...l, tableCodes: now.get(l.lineId)!.tableCodes })))
+      setUndone((list) => list.map((l) => ({ ...l, qtyLeft: 0, ...now.get(l.lineId) })))
     }).catch(() => {})
   }, [on])
   useEffect(() => {
@@ -89,7 +90,11 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
     load()
   }, [on, load]))
   useRealtimeEvent('line.served', load)
-  useRealtimeEvent('session.table_changed', load)
+  useRealtimeEvent<{ sessionId: number; toTableCodes: string[] }>('session.table_changed', useCallback((e) => {
+    // Món lùi hết không còn trong /ready-lines nên lấy bàn mới từ sự kiện (BR-D02).
+    setUndone((list) => list.map((l) => (l.sessionId === e.sessionId ? { ...l, tableCodes: e.toTableCodes } : l)))
+    load()
+  }, [load]))
   useRealtimeEvent('cancel.updated', load)
   useRealtimeEvent('reconnected', load)
   return {

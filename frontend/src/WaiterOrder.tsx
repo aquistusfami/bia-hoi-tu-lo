@@ -50,7 +50,7 @@ function parseNote(note: string, presets: readonly string[]) {
   const picked = new Set<string>()
   let free = note.trim()
   for (;;) {
-    const chip = presets.find((p) => free === p || free.startsWith(`${p}, `))
+    const chip = presets.find((p) => !picked.has(p) && (free === p || free.startsWith(`${p}, `))) // chữ gõ trùng nhãn vẫn là chữ gõ tay
     if (!chip) return { picked, free }
     picked.add(chip)
     free = free.slice(chip.length + 2)
