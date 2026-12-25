@@ -34,7 +34,7 @@ export class RealtimeClient {
   private hasConnectedOnce = false
   private manualDisconnect = false
   private reconnectTimer: number | null = null
-  private readonly subscribedRooms = new Set<string>()
+  private readonly subscribedRooms = new Map<string, number>() // phòng → số màn đang nghe
   private readonly eventListeners = new Map<string, Set<RealtimeHandler>>()
   private readonly statusListeners = new Set<(s: RealtimeStatus) => void>()
 
@@ -81,10 +81,9 @@ export class RealtimeClient {
   subscribe(rooms: string[]): void {
     const added: string[] = []
     for (const room of rooms) {
-      if (!this.subscribedRooms.has(room)) {
-        this.subscribedRooms.add(room)
-        added.push(room)
-      }
+      const users = this.subscribedRooms.get(room) ?? 0
+      this.subscribedRooms.set(room, users + 1)
+      if (users === 0) added.push(room)
     }
     if (added.length > 0 && this.mode?.kind === 'staff') {
       this.send({ type: 'subscribe', rooms: added })
@@ -94,7 +93,9 @@ export class RealtimeClient {
   unsubscribe(rooms: string[]): void {
     const removed: string[] = []
     for (const room of rooms) {
-      if (this.subscribedRooms.delete(room)) removed.push(room)
+      const users = this.subscribedRooms.get(room) ?? 0
+      if (users > 1) this.subscribedRooms.set(room, users - 1)
+      else if (this.subscribedRooms.delete(room)) removed.push(room)
     }
     if (removed.length > 0 && this.mode?.kind === 'staff') {
       this.send({ type: 'unsubscribe', rooms: removed })
@@ -165,7 +166,7 @@ export class RealtimeClient {
       this.setStatus('connected')
 
       if (this.mode?.kind === 'staff' && this.subscribedRooms.size > 0) {
-        this.send({ type: 'subscribe', rooms: [...this.subscribedRooms] })
+        this.send({ type: 'subscribe', rooms: [...this.subscribedRooms.keys()] })
       }
       // Kể cả lần nối đầu: phiếu gửi sau khi màn đã tải mà trước khi nối xong thì không có sự kiện nào báo.
       this.emitLocal('reconnected', undefined)

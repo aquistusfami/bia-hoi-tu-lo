@@ -57,7 +57,7 @@ async function request<T>(path: string, init: RequestInit, token: string | null)
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const msg = Array.isArray(body.message) ? body.message[0].replace(/^\w+: /, '') : body.message
-    throw new ApiError(msg ?? `Lỗi ${res.status}`, res.status, body.code, body)
+    throw new ApiError(msg ?? (res.status >= 502 && res.status <= 504 ? 'Không kết nối được máy chủ' : `Lỗi ${res.status}`), res.status, body.code, body)
   }
   return body as T
 }

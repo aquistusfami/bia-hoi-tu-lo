@@ -126,3 +126,42 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
   expect(remaining).toBe(0)
   expect(host.querySelector('.ticket-line')).toBeNull()
 })
+
+const nem = { lineId: 1, orderId: 1, status: 'SENT', tableCodes: ['A01'], menuItemName: 'Nem', saleUnitName: 'đĩa', remainingToPrepare: 2, effectiveQty: 2, qtyPrepared: 0, waitingMinutes: 1, note: null }
+
+it('BR-B08: bếp chạm "Xong ngay" hai lần mới báo xong vì không lùi lại được', async () => {
+  const sent: unknown[] = []
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') { sent.push(JSON.parse(String(init.body))); return {} }
+    return path.endsWith('/tickets') ? [nem] : []
+  })
+  await act(async () => root.render(<StationTickets station="KITCHEN" />))
+  const finish = () => host.querySelector<HTMLButtonElement>('.acts button:not([type="button"])')!
+  await act(async () => finish().click())
+  expect(sent).toEqual([])
+  expect(finish().textContent).toContain('Chạm lại')
+  await act(async () => finish().click())
+  expect(sent).toEqual([{ action: 'READY', qty: 2 }])
+})
+
+it('dải tổng tách phần chưa làm, đang làm và phần có ghi chú', async () => {
+  apiMock.mockImplementation(async (path: string) => path.endsWith('/tickets')
+    ? [nem, { ...nem, lineId: 2, orderId: 2, remainingToPrepare: 1, note: 'ít cay' }, { ...nem, lineId: 3, orderId: 3, status: 'IN_PROGRESS', remainingToPrepare: 4 }]
+    : [])
+  await act(async () => root.render(<StationTickets station="KITCHEN" />))
+  expect(host.querySelector('.to-make')?.textContent).toBe('3 Nem (đĩa) · 1 có ghi chú · đang làm 4')
+})
+
+it('BR-B09: số phút chờ tự tải lại; chưa tải được thì không báo hết phiếu', async () => {
+  vi.useFakeTimers()
+  try {
+    apiMock.mockRejectedValueOnce(new Error('Không kết nối được máy chủ'))
+    await act(async () => root.render(<StationTickets station="KITCHEN" />))
+    expect(host.textContent).not.toContain('Không có phiếu')
+    apiMock.mockImplementation(async (path: string) => (path.endsWith('/tickets') ? [{ ...nem, waitingMinutes: 16 }] : []))
+    await act(async () => vi.advanceTimersByTimeAsync(30_000))
+    expect(host.textContent).toContain('16 phút')
+  } finally {
+    vi.useRealTimers()
+  }
+})

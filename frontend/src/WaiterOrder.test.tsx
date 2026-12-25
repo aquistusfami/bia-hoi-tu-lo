@@ -399,3 +399,31 @@ it('BR-B04: mở ghi chú dòng khác không mất chữ đang gõ; lưu xong m�
   await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
   expect(host.querySelector('.cart-lines > li')!.textContent).toContain('· ít cay')
 })
+
+it('BR-B05: ghi chú gõ dở thì đóng ô là lưu, gửi thì bị giữ lại để lưu trước', async () => {
+  const base = makeDraftOrder(101)
+  const draft = { ...base, lines: [base.lines[0], { ...base.lines[0], id: 1011 }] }
+  const patched: unknown[] = []
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    if (init?.method === 'PATCH') { patched.push([path, JSON.parse(String(init.body))]); return {} }
+    if (init) throw new Error(`Không được gửi: ${path}`)
+    return { orders: [draft] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  const note = (i: number) => act(async () => host.querySelectorAll<HTMLButtonElement>('[aria-label="Ghi chú cho Lạc rang"]')[i].click())
+  await note(0)
+  await typeNote('ít cay')
+  await note(0)
+  expect(patched).toEqual([['/order-lines/1010', { note: 'ít cay' }]])
+  // Gõ ở dòng thứ hai rồi chuyển sang ô dòng đầu: chữ chưa lưu, bấm gửi phải bị giữ lại.
+  await note(1)
+  await typeNote('không hành')
+  await note(0)
+  await note(0)
+  await act(async () => host.querySelector<HTMLInputElement>('.cart input[type="checkbox"]')?.click())
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Gửi'))!.click())
+  expect(host.textContent).toContain('chưa lưu')
+  expect(host.querySelector<HTMLInputElement>('.cart-note input')!.value).toBe('không hành')
+})

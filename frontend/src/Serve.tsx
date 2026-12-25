@@ -210,7 +210,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
  * line.ready phát vào user:{người phụ trách phiên} và area:{khu vực của bàn} (dispatch.service.ts), gateway không tự cho
  * vào phòng khu vực nên màn này đăng ký area:{id} theo khu vực của ca; rớt mạng thì tải lại khi reconnected.
  */
-export function ServeScreen({ areaIds }: { areaIds: number[] }) {
+export function ServeScreen({ areaIds, onDetail }: { areaIds: number[]; onDetail?: (open: boolean) => void }) {
   const [sessions, setSessions] = useState<ReadySession[] | null>(null)
   const [selected, setSelected] = useState<ReadySession | null>(null)
   const [open, setOpen] = useState<OpenSession[]>([])
@@ -221,6 +221,12 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [notice, setNotice] = useState('')
   const [serveError, setServeError] = useState('')
   const [needShift, setNeedShift] = useState(false)
+
+  // Đang mở chi tiết một bàn thì không thấy danh sách, App vẫn phải báo món xong của bàn khác (BR-B09).
+  useEffect(() => {
+    onDetail?.(!!selected)
+    return () => onDetail?.(false)
+  }, [selected, onDetail])
 
   const latest = useRef(0)
   const load = useCallback(() => {

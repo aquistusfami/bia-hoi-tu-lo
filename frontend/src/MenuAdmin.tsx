@@ -80,8 +80,8 @@ export function MenuAdmin() {
     <section>
       <h2>Thực đơn và đơn vị bán</h2>
       <form onSubmit={create} className="row">
-        <input required placeholder="Tên món" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <select value={form.station} onChange={(e) => setForm({ ...form, station: e.target.value as 'KITCHEN' | 'BAR' })}>
+        <input required aria-label="Tên món" placeholder="Tên món" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <select aria-label="Nơi chuẩn bị" value={form.station} onChange={(e) => setForm({ ...form, station: e.target.value as 'KITCHEN' | 'BAR' })}>
           <option value="KITCHEN">Bếp</option>
           <option value="BAR">Quầy bia</option>
         </select>
@@ -89,13 +89,13 @@ export function MenuAdmin() {
           <input type="checkbox" checked={form.isAlcohol} onChange={(e) => setForm({ ...form, isAlcohol: e.target.checked, taxGroupId: '' })} />
           Bia, rượu
         </label>
-        <select required value={form.taxGroupId} onChange={(e) => setForm({ ...form, taxGroupId: e.target.value })}>
+        <select required aria-label="Nhóm thuế" value={form.taxGroupId} onChange={(e) => setForm({ ...form, taxGroupId: e.target.value })}>
           <option value="">Nhóm thuế</option>
           {/* BR-H01: món bia, rượu chỉ chọn được nhóm thuế bia rượu */}
           {taxGroups.filter((g) => !form.isAlcohol || g.forAlcohol).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
-        <input required placeholder="Đơn vị" value={form.unitName} onChange={(e) => setForm({ ...form, unitName: e.target.value })} />
-        <input required type="number" min="0" placeholder="Giá" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+        <input required aria-label="Đơn vị bán" placeholder="Đơn vị" value={form.unitName} onChange={(e) => setForm({ ...form, unitName: e.target.value })} />
+        <input required type="number" min="0" aria-label="Giá" placeholder="Giá" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
         <button disabled={busy}>Thêm món</button>
       </form>
       <table>

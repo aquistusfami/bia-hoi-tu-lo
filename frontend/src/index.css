@@ -117,6 +117,16 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
   .workspace > section:has(table) { overflow-x: auto; }
   .workspace .opener { bottom: calc(88px + env(safe-area-inset-bottom)); }
 }
+.nav-badge { min-width: 24px; padding: 1px 7px; border-radius: 999px; background: var(--beer); color: var(--on-beer); font-weight: 700; line-height: 1.4; text-align: center; }
+.appnav button { position: relative; }
+.appnav .nav-badge { position: absolute; top: 4px; left: calc(50% + 6px); }
+/* Vàng bia: món vừa xong, hiện ở mọi màn của phục vụ (BR-B09). */
+.ready-alert { position: fixed; top: 4px; left: 50%; z-index: 5; translate: -50% 0; width: min(100vw - 8px, 560px); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--beer); color: var(--on-beer); box-shadow: 0 6px 18px rgba(17, 24, 39, 0.35); line-height: 1.3; }
+.ready-alert > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ready-alert button { flex: none; }
+.ready-alert button { background: var(--on-beer); color: #fff; }
+.ready-alert button.secondary { background: transparent; color: var(--on-beer); border-color: currentColor; }
+.ready-alert :focus-visible { outline-color: var(--on-beer); }
 .appnav button:hover { background: var(--well); color: var(--text); }
 .appnav button[aria-current='page'], .appnav .more-trigger[data-active='true'] { color: var(--accent-strong); background: var(--accent-soft); }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -163,6 +173,11 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .flag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 5px; border-radius: 8px; background: var(--beer); color: var(--on-beer); font-size: 1rem; font-weight: 700; }
 .table-tile .flag { position: absolute; top: -7px; right: -5px; min-height: 30px; border: 2px solid var(--surface); }
 .table-tile .held { margin-top: 4px; padding: 1px 6px; border-radius: 6px; background: var(--info-soft); color: var(--info); font-weight: 600; }
+.table-tile .joined { font-size: 1rem; font-weight: 600; }
+.table-tile .slow { margin-top: 4px; padding: 1px 6px; border-radius: 6px; background: var(--error-soft); color: var(--error); font-weight: 700; }
+.table-tile.OCCUPIED.paid, .table-tile.OCCUPIED.paid:not(:disabled):hover { background: var(--ok-soft); border-color: var(--accent); }
+.table-tile.OCCUPIED.paid, .table-tile.OCCUPIED.paid .meta { color: var(--accent-strong); }
+.swatch.paid { background: var(--ok-soft); border-color: var(--accent); }
 .swatch.pay { background: var(--pay); border-color: var(--pay); }
 .swatch.booked { background: var(--info-soft); border-color: var(--info); }
 .legend strong { color: var(--text); }
@@ -214,6 +229,23 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .to-make { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .to-make li { padding: 6px 12px; border-radius: 8px; background: var(--well); }
 .to-make b { font-size: 1.25rem; }
+.to-make .started { background: var(--info-soft); }
+.to-make .doing { color: var(--info); font-weight: 600; }
+.to-make .noted { color: var(--warn); font-weight: 600; }
+.ticket-line .acts .start { flex: 1 1 7em; }
+.ticket-line .acts .start:has(+ .stepper) { flex-basis: 100%; } /* số lượng chỉ dùng cho Xong ngay */
+/* TV bếp: đọc từ vài mét, tên món là chữ to nhất trên phiếu. */
+@media (min-width: 1600px) {
+  .tickets { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  .ticket header .code { font-size: 1.75rem; }
+  .ticket header .age { font-size: 1.375rem; }
+  .ticket-line { grid-template-columns: 2.4ch minmax(0, 1fr); font-size: 1.375rem; }
+  .ticket-line .qty { font-size: 2.25rem; line-height: 1.1; }
+  .ticket-line .what > strong { font-size: 2rem; line-height: 1.2; }
+  .to-make { gap: 12px; }
+  .to-make li { font-size: 1.5rem; padding: 10px 16px; }
+  .to-make b { font-size: 2rem; }
+}
 .ticket-line .acts button { min-height: 52px; padding: 8px 10px; }
 .ticket-line .acts .ok { flex: 1 1 7em; }
 .ticket-line .acts .secondary { color: var(--accent-strong); border-color: currentColor; }
@@ -380,8 +412,6 @@ button.pick { text-align: left; }
   .order .menu-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
   .cart-head { font-size: 1rem; }
   .cart-head > span { text-align: center; }
-  .to-make { flex-wrap: nowrap; overflow-x: auto; }
-  .to-make li { flex: none; }
   .order .chips { min-width: 0; }
   .order .chip { padding-inline: 10px; }
 }

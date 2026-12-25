@@ -14,8 +14,9 @@ import { ServeScreen } from './Serve'
 import { TableAdmin } from './TableAdmin'
 import { MenuAdmin } from './MenuAdmin'
 import { StationTickets } from './StationTickets'
-import { WaiterOrder } from './WaiterOrder'
+import { type TypedNotes, WaiterOrder } from './WaiterOrder'
 import { QrTracking } from './QrTracking'
+import { useReadyAlert } from './ready-alert'
 
 
 // UC-G01: màn hình đăng nhập (LoginForm «boundary»). Đăng nhập xong mở màn hình theo vai trò.
@@ -167,7 +168,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
   const [ending, setEnding] = useState(false)
   const [ended, setEnded] = useState<number | null>(null)
-  const [view, setView] = useState<View>('floor')
+  const [view, setView] = useState<View>(viewsFor[user.role][0])
   const [excessAlert, setExcessAlert] = useState(false)
   useRealtimeEvent('TRANSFER_EXCESS', useCallback(() => setExcessAlert(true), []))
   // BR-B09: có món vừa quá giờ hoặc vừa nối mạng lại thì tải cả danh sách, nên quản ca đăng nhập muộn vẫn thấy.
@@ -179,6 +180,14 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [isSupervisor])
   useRealtimeEvent('dispatch.overdue', loadLate)
   useRealtimeEvent('reconnected', loadLate)
+  const areaIds = shift?.areas.map((a) => a.areaId) ?? []
+  const canServe = !!shift && viewsFor[user.role].includes('serve')
+  const { waiting: readyCount, fresh: justReady, dismiss: dismissReady } = useReadyAlert(canServe, areaIds)
+  const [servingDetail, setServingDetail] = useState(false)
+  const [serveRev, setServeRev] = useState(0)
+  const [typedNotes, setTypedNotes] = useState<TypedNotes>({}) // ghi chú gõ dở còn nguyên khi sang màn khác rồi quay lại
+  const onReadyList = view === 'serve' && !servingDetail
+  useEffect(() => { if (onReadyList && justReady.length) dismissReady() }, [onReadyList, justReady, dismissReady])
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
@@ -231,7 +240,6 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   if (ending) return <EndShift role={user.role} onDone={done} onCancel={() => setEnding(false)} />
   const views = viewsFor[user.role]
   const current = views.includes(view) ? view : views[0]
-  const areaIds = shift.areas.map((a) => a.areaId)
   return (
     <div className="app">
       <header className="topbar">
@@ -245,9 +253,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
       </header>
       <nav className={views.length > 6 ? 'appnav extended' : 'appnav'} aria-label="Chức năng">
         {views.map((v) => (
-          <button key={v} type="button" aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}>
+          <button key={v} type="button" aria-current={current === v ? 'page' : undefined} onClick={() => setView(v)}
+            aria-label={v === 'serve' && readyCount > 0 ? `${viewInfo[v].label}, ${readyCount} phần chờ mang ra` : undefined}>
             <Icon name={viewInfo[v].icon} />
             {viewInfo[v].label}
+            {v === 'serve' && readyCount > 0 && <span className="nav-badge">{readyCount}</span>}
           </button>
         ))}
         {views.length > 6 && (
@@ -269,6 +279,17 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
       </nav>
       <div className="workspace">
+        {/* BR-B09: món xong thì báo ở mọi màn, không chỉ màn Mang món. */}
+        {!onReadyList && justReady.length > 0 && (
+          <div className="ready-alert" role="status">
+            <div>
+              <b>Bàn {justReady.at(-1)!.tableCodes.join(', ')}</b>: {justReady.at(-1)!.menuItemName} đã xong
+              {justReady.length > 1 && ` và ${justReady.length - 1} món khác`}
+            </div>
+            <button type="button" onClick={() => { dismissReady(); setServeRev((n) => n + 1); setView('serve') }}>Mang món</button>
+            <button type="button" className="secondary" aria-label="Đã biết" onClick={dismissReady}>✕</button>
+          </div>
+        )}
         {user.role === 'QUAN_CA' && excessAlert && (
           <div className="row notice" role="status">
             Có chuyển khoản dư. Xem mục Hoàn tiền dư trong Tài chính.
@@ -294,8 +315,8 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           />
         )}
         {current === 'reservations' && <Reservations />}
-        {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} />}
-        {current === 'serve' && <ServeScreen areaIds={areaIds} />}
+        {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} notes={[typedNotes, setTypedNotes]} />}
+        {current === 'serve' && <ServeScreen key={serveRev} areaIds={areaIds} onDetail={setServingDetail} />}
         {current === 'station' && (
           <>
             <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
