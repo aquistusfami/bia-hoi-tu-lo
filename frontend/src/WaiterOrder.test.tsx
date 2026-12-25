@@ -294,6 +294,44 @@ describe('WaiterOrder tìm món', () => {
   })
 })
 
+it('BR-B04: sửa giỏ mà mất phản hồi thì bỏ xác nhận cũ, lấy lại giỏ thật mới cho gửi', async () => {
+  let online = true
+  let saved = 2
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    if (init?.method === 'PATCH') { saved = 3; online = false }
+    if (!online) throw new TypeError('Failed to fetch')
+    return { orders: [makeDraftOrder(101, saved)] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  const confirm = () => host.querySelector<HTMLInputElement>('.cart input[type="checkbox"]')!
+  await act(async () => confirm().click())
+  expect(confirm().checked).toBe(true)
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Thêm 1"]')!.click())
+  expect([confirm().checked, confirm().disabled]).toEqual([false, true])
+  online = true
+  await act(async () => { clickButton('Tải lại giỏ món') })
+  expect(host.textContent).toContain('3 phần')
+  expect(confirm().disabled).toBe(false)
+})
+
+it('BR-B04: giỏ tải lúc mở bàn về muộn không ghi đè giỏ mới', async () => {
+  let first!: (r: unknown) => void
+  let asked = 0
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    if (init) return {}
+    return asked++ === 0 ? new Promise((done) => { first = done }) : { orders: [makeDraftOrder(101, 3)] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  await act(async () => { host.querySelector<HTMLButtonElement>('.menu-grid button, .menu button')!.click() })
+  expect(host.textContent).toContain('3 phần')
+  await act(async () => first({ orders: [makeDraftOrder(101, 2)] }))
+  expect(host.textContent).toContain('3 phần')
+})
+
 it('BR-B04: thu gọn giỏ giữ nháp, muốn gửi phải mở lại và xác nhận', async () => {
   apiMock.mockImplementation(async (path: string) => {
     if (path === '/sessions/open') return sessions

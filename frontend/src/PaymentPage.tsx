@@ -46,6 +46,7 @@ interface Seller { name: string; address: string; taxCode: string }
 // GET /payments/:id/transfer-qr (BR-E11): tài khoản theo P20, demo = tài khoản thử.
 interface TransferQr { amount: number; content: string; bankBin: string; accountNo: string; accountName: string; demo: boolean; payload: string }
 
+const wholeMoney = /^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/ // "150000.00" không phải 15.000.000
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
 const methodName = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ' }
@@ -766,7 +767,8 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
-              onPaste={(e) => { if (!/^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/.test(e.clipboardData.getData('text'))) e.preventDefault() }} // "150000.00" không phải 15.000.000
+              onPaste={(e) => { if (!wholeMoney.test(e.clipboardData.getData('text'))) e.preventDefault() }}
+              onDrop={(e) => { if (!wholeMoney.test(e.dataTransfer.getData('text'))) e.preventDefault() }}
               value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
                 // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
                 const digits = e.target.value.replace(/[.\sđ]/g, '')

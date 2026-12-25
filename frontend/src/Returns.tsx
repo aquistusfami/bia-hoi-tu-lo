@@ -98,8 +98,10 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
   const qtyOf = (l: ReturnableLine) => Math.min(qty[l.lineId] ?? 0, l.maxReturn)
   const picked = lines?.some((l) => !l.pending && qtyOf(l) > 0) ?? false
 
-  async function submit() {
+  async function submit(e: { currentTarget: HTMLElement }) {
     if (!lines) return
+    const blank = e.currentTarget.closest('section')!.querySelector<HTMLInputElement>('.return-line input:invalid')
+    if (blank) return void blank.reportValidity() // ô số đang xóa trắng: không gửi số cũ
     setError('')
     setNotice('')
     const items = lines
@@ -226,18 +228,18 @@ export function ReturnConfirmPanel() {
       {rows === null && !error && <p>Đang tải…</p>}
       {rows?.length === 0 && <p>Không có đồ trả chờ xác nhận.</p>}
       {rows?.map((r) => (
-        <div key={r.id} className="return-line">
+        <form key={r.id} className="return-line" onSubmit={(e) => { e.preventDefault(); void confirm(r) }}>
           <div>
             <strong>Bàn {r.tables.join(', ') || '?'}</strong>: {r.menuItemName} ({r.saleUnitName})
             <div className="muted">Ghi {r.quantity} {unitLabel(r.byBottle, r.saleUnitName)} · {r.requestedBy} · {new Date(r.createdAt).toLocaleTimeString('vi-VN')}</div>
           </div>
           <div className="row">
             <Stepper label={`Số nhận ${r.menuItemName}`} value={countOf(r)} min={0} max={r.quantity} disabled={busyId !== null} onChange={(n) => setQty({ ...qty, [r.id]: n })} />
-            <button type="button" disabled={busyId !== null} onClick={() => confirm(r)}>
+            <button disabled={busyId !== null}>
               {busyId === r.id ? 'Đang ghi…' : countOf(r) === r.quantity ? `Nhận đủ ${r.quantity}` : countOf(r) > 0 ? `Chỉ nhận ${countOf(r)}` : 'Không nhận được'}
             </button>
           </div>
-        </div>
+        </form>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
