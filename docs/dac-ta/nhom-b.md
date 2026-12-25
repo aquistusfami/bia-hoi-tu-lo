@@ -82,7 +82,7 @@ Biểu đồ hoạt động: [`activity-che-bien.puml`](../uml/nhom-b/activity-c
 | Mục đích | Điều phối thứ tự chế biến tại bếp/quầy và thông báo tức thời cho phục vụ khi món hoàn thành |
 | Tiền điều kiện | Nhân viên bếp/quầy đã đăng nhập (UC-G01), đang trong ca **Mở** (BR-F01); có dòng món ở trạng thái **Đã gửi** hoặc **Đang làm** thuộc trạm mình |
 | Hậu điều kiện (thành công) | Dòng món cập nhật số lượng đã chuẩn bị và chuyển sang **Đang làm** hoặc **Sẵn sàng**; phục vụ và khách (qua QR) nhận cập nhật thời gian thực |
-| Hậu điều kiện (thất bại) | Trạng thái và số lượng dòng món không thay đổi |
+| Hậu điều kiện (thất bại) | Trạng thái và số lượng của dòng món bị lỗi không thay đổi |
 
 **Luồng sự kiện chính**
 
@@ -101,6 +101,7 @@ Biểu đồ hoạt động: [`activity-che-bien.puml`](../uml/nhom-b/activity-c
 - **A3 – Bếp/quầy làm nhanh, bấm "Báo sẵn sàng" trực tiếp từ Đã gửi** (bước 3–5): với đồ uống đóng chai/lon lấy ngay, nhân viên quầy bấm "Sẵn sàng" trực tiếp. Hệ thống ghi nhận chuyển tiếp hợp lệ qua **Đang làm → Sẵn sàng** theo đúng quy tắc không nhảy lùi (BR-B08).
 - **A4 – Chuyển bàn trong lúc món đang chế biến** (bước 2–5): khi phục vụ thực hiện chuyển bàn (UC-D01), hệ thống tự động cập nhật tên bàn mới trên phiếu của bếp/quầy và phát thông báo đổi bàn mà không tạo lại order (BR-D02).
 - **A5 – Mất kết nối WebSocket và kết nối lại** (bước 2): khi mạng Wi-Fi chập chờn rồi có lại, màn hình bếp/quầy tự động gọi API tải lại toàn bộ danh sách phiếu đang mở từ CSDL để đảm bảo không sót phiếu (NFR04).
+- **A6 – Lỗi giữa mẻ có nhiều bàn** (bước 4 hoặc 6; ví dụ một bàn vừa hủy món): hệ thống ghi lần lượt từng dòng món, dừng ở dòng bị lỗi và báo lý do. Các bàn đã ghi trước đó giữ nguyên, danh sách tải lại để bếp/quầy thấy đúng phần còn phải báo.
 
 **Yêu cầu đặc biệt**
 

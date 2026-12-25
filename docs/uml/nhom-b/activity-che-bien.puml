@@ -9,10 +9,10 @@ skinparam SwimlaneBorderColor #8899AA
 
 |Bếp / Quầy bia|
 start
-:Xem danh sách phiếu chờ theo thứ tự gửi (BR-B08);
-:Chọn dòng món và bấm "Bắt đầu làm";
+:Xem món đang chờ, gộp theo món,\ntheo thứ tự gửi (BR-B08);
+:Chọn món và bấm "Bắt đầu" cho cả mẻ;
 |Hệ thống|
-:Cập nhật dòng món: Đã gửi → Đang làm (BR-B08);\ncập nhật trạng thái lên trang QR phiên (BR-B12);
+:Cập nhật từng dòng món trong mẻ: Đã gửi → Đang làm (BR-B08);\ncập nhật trạng thái lên trang QR phiên (BR-B12);
 
 |Bếp / Quầy bia|
 repeat

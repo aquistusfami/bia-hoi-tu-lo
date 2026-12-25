@@ -76,36 +76,36 @@ function BatchActions({ batch, name, station, disabled, update }: {
   const remaining = total(batch.lines)
   const [picked, setPicked] = useState<number | null>(null) // null: cả mẻ
   const qty = Math.min(picked ?? remaining, remaining)
-  const [asking, setAsking] = useState(false)
+  // Xác nhận chỉ đúng cho mẻ đang thấy: bàn khác gọi thêm hoặc hủy thì phải chạm lại từ đầu.
+  const content = batch.lines.map((l) => `${l.lineId}:${l.remainingToPrepare}`).join()
+  const [askingFor, setAskingFor] = useState('')
+  const asking = askingFor === content
   const waiting = batch.status === 'SENT'
   const careful = station === 'KITCHEN' && waiting
   useEffect(() => {
     if (!asking) return
-    const timer = window.setTimeout(() => setAsking(false), 5000)
+    const timer = window.setTimeout(() => setAskingFor(''), 5000)
     return () => window.clearTimeout(timer)
   }, [asking])
-  // Bàn khác vừa gọi thêm thì số trên nút đổi ngay dưới ngón tay: bỏ qua cú chạm trong nửa giây đó, vì báo xong không lùi được.
-  const seen = useRef({ remaining, at: 0 })
-  useEffect(() => {
-    if (seen.current.remaining === remaining) return
-    seen.current = { remaining, at: Date.now() }
-    setAsking(false)
-  }, [remaining])
+  // Mẻ vừa đổi thì số trên nút đổi ngay dưới ngón tay: bỏ qua cú chạm trong nửa giây đó, vì báo xong không lùi được.
+  // Mẻ mới hiện cũng tính, để chạm đúp không ăn sang mẻ sau.
+  const changedAt = useRef(0)
+  useEffect(() => { changedAt.current = Date.now() }, [content])
   const send = (action: 'START' | 'READY', n: number) => {
-    if (Date.now() - seen.current.at < 500) return
-    setAsking(false)
+    if (Date.now() - changedAt.current < 500) return
+    setAskingFor('')
     void update(batch.lines, action, n).then(() => setPicked(null))
   }
   return (
     <form className="acts" onSubmit={(e) => {
       e.preventDefault()
-      if (careful && !asking) return setAsking(true)
+      if (careful && !asking) return setAskingFor(content)
       send('READY', qty)
     }}>
       {waiting && (
         <button type="button" className={careful ? 'start' : 'secondary'} disabled={disabled} onClick={() => send('START', remaining)}>Bắt đầu{remaining > 1 ? ` ${remaining}` : ''}</button>
       )}
-      {remaining > 1 && <Stepper label={`Số vừa làm xong ${name}`} value={qty} min={1} max={remaining} disabled={disabled} onChange={(n) => { setAsking(false); setPicked(n) }} />}
+      {remaining > 1 && <Stepper label={`Số vừa làm xong ${name}`} value={qty} min={1} max={remaining} disabled={disabled} onChange={(n) => { setAskingFor(''); setPicked(n) }} />}
       <button className={careful && !asking ? 'secondary' : 'ok'} disabled={disabled}>
         {asking ? `Chạm lại: xong ${qty}` : qty < remaining ? `Xong ${qty}/${remaining}` : `${waiting ? 'Xong ngay' : 'Xong'}${remaining > 1 ? ` ${qty}` : ''}`}
       </button>
@@ -134,7 +134,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         if (request < requests.displayed) return
         requests.displayed = request
         setTickets(lines)
-        setError('')
+        if (request === requests.sent) setError('')
       })
       .catch((err) => { if (request === requests.sent) setError((err as Error).message) })
   }, [station])
@@ -279,7 +279,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
                 <ul>
                   {batch.lines.map((line) => (
                     <li key={line.lineId} className={line.isLate ? 'late' : undefined}>
-                      <strong>Bàn {line.tableCodes.join(', ')}</strong> {line.remainingToPrepare} {dish.unit}
+                      <strong>Bàn {line.tableCodes.join(', ')}:</strong> {line.remainingToPrepare} {dish.unit}
                       {line.qtyPrepared > 0 && ` (đã xong ${line.qtyPrepared}/${line.effectiveQty})`} · {line.waitingMinutes} phút
                     </li>
                   ))}

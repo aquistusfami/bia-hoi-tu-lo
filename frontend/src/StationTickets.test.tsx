@@ -24,6 +24,7 @@ vi.mock('./realtime', () => ({
 
 let host: HTMLDivElement
 let root: Root
+let tick = 1000 // mỗi lần hỏi giờ trôi 1 giây: nút không còn bị khóa nửa giây sau khi mẻ đổi
 
 async function flush() {
   await act(async () => {
@@ -37,12 +38,16 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   handlers.clear()
+  tick = 1000
+  let now = 1_800_000_000_000
+  vi.spyOn(Date, 'now').mockImplementation(() => (now += tick))
   apiMock.mockReset()
   apiMock.mockImplementation(async () => [])
 })
 
 afterEach(() => {
   act(() => root.unmount())
+  vi.restoreAllMocks()
   host.remove()
 })
 
@@ -119,7 +124,7 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
       return {}
     }
     if (path.endsWith('/tickets') && remaining) return [{
-      lineId: 4, orderId: 8, status: 'IN_PROGRESS', tableCodes: ['A02'], menuItemName: 'Bia hơi',
+      lineId: 4, orderId: 8, status: remaining === 4 ? 'SENT' : 'IN_PROGRESS', tableCodes: ['A02'], menuItemName: 'Bia hơi',
       remainingToPrepare: remaining, effectiveQty: 4, qtyPrepared: 4 - remaining, waitingMinutes: 2,
     }]
     return []
@@ -128,15 +133,14 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
   await act(async () => host.querySelector<HTMLButtonElement>('.acts [aria-label="Bớt 1"]')!.click())
   const finish = () => host.querySelector<HTMLButtonElement>('.acts .ok')!.click()
   expect(host.textContent).toContain('Xong 3/4')
+  tick = 0
   await act(async () => finish())
   expect(remaining).toBe(1)
   expect(host.textContent).toContain('đã xong 3/4')
   await act(async () => finish()) // chạm đúp: số trên nút vừa đổi nên bỏ qua
   expect(remaining).toBe(1)
-  const now = Date.now()
-  vi.spyOn(Date, 'now').mockReturnValue(now + 600)
+  tick = 1000
   await act(async () => finish())
-  vi.restoreAllMocks()
   expect(remaining).toBe(0)
   expect(host.querySelector('.ticket-line')).toBeNull()
 })
@@ -156,6 +160,18 @@ it('BR-B08: bếp chạm "Xong ngay" hai lần mới báo xong vì không lùi l
   expect(finish().textContent).toContain('Chạm lại')
   await act(async () => finish().click())
   expect(sent).toEqual([{ action: 'READY', qty: 2 }])
+})
+
+it('BR-B08: mẻ đổi sang bàn khác thì phải chạm "Xong ngay" lại từ đầu', async () => {
+  let line = nem
+  apiMock.mockImplementation(async (path: string) => (path.endsWith('/tickets') ? [line] : []))
+  await act(async () => root.render(<StationTickets station="KITCHEN" />))
+  const finish = () => host.querySelector<HTMLButtonElement>('.acts button:not([type="button"])')!
+  await act(async () => finish().click())
+  expect(finish().textContent).toContain('Chạm lại')
+  line = { ...nem, lineId: 9, orderId: 9, tableCodes: ['A09'] }
+  await act(async () => handlers.get('order.sent')?.())
+  expect(finish().textContent).toBe('Xong ngay 2')
 })
 
 it('gộp theo món: phần chưa làm, đang làm và phần có ghi chú tách mẻ riêng', async () => {
