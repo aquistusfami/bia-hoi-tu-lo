@@ -56,7 +56,7 @@ Quy ước chung cho cả nhóm:
 - **A2 – Không còn món phải trả tiền** (bước 4; mọi món đã hủy, miễn, trả hết hoặc đã thu tiền): bỏ qua kiểm đồ, sang bước 8.
 - **A3 – Đồ trả không hợp lệ** (bước 5): với đơn vị thường, số trả vượt `số đã phục vụ − số đã trả − số được miễn`; với đơn vị két, tổng số chai trả vượt `(số đã phục vụ − số được miễn) × số chai/két`; hoặc đơn vị bán không được trả (bia hơi đã rót, món đã chế biến, P07): hệ thống báo lỗi, quay lại bước 5.
 - **A4 – Quầy bia xác nhận số khác** (bước 7): quầy bia nhập số thực nhận (nhỏ hơn số nhân viên ghi); hệ thống chỉ ghi số quầy xác nhận và báo nhân viên. Tiếp bước 8.
-- **A5 – Quầy bia chưa xác nhận** (bước 7): hệ thống chưa lập tạm tính, hiện "Chờ quầy bia xác nhận đồ trả". Nhân viên có thể rút yêu cầu trả (khách giữ lại đồ) rồi sang bước 8.
+- **A5 – Quầy bia chưa xác nhận** (bước 7): hệ thống chưa lập tạm tính, hiện "Chờ quầy bia xác nhận đồ trả". Nhân viên có thể rút yêu cầu trả (khách giữ lại đồ) rồi sang bước 8. Hóa đơn đã lập mà chưa thu tiền thì cũng đợi quầy xác nhận xong mới thu hoặc xác nhận chuyển khoản (UC-E02).
 - **A6 – Két bán giá riêng** (bước 7–8; BR-E04): chai trả lại từ dòng đơn vị "két" được trừ theo giá hoàn mỗi chai khai báo trên đơn vị bán "két", không theo giá lẻ (xem mục 2.2).
 - **A7 – Khách gọi thêm sau khi có tạm tính** (kịch bản 22; BR-B01, BR-E05): gọi món theo UC-B01; phiên về Đang phục vụ, phiếu tạm tính đã in hết hiệu lực. Dấu đã kiểm đồ bị xóa (BR-E02), lần yêu cầu thanh toán sau làm lại từ bước 1. Phiên nhận món mang nhầm hoặc nhận phiên gộp cũng phải kiểm lại.
 - **A8 – Dòng món thay đổi sau khi in** (BR-E05): có hủy, đổi, miễn tiền hay trả đồ sau thời điểm lập phiếu thì màn hình thu ngân đánh dấu phiếu đã in "hết hiệu lực"; thanh toán luôn theo số tính lại.

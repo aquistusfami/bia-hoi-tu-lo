@@ -545,6 +545,21 @@ describe('InvoiceService.prebill (UC-E01 bước 8–9)', () => {
   });
 });
 
+describe('PaymentService – đồ trả còn chờ quầy bia (BR-E02)', () => {
+  it('hóa đơn Mở thì chưa thu, chưa xác nhận chuyển khoản; quầy xử lý xong thì thu được', async () => {
+    const { db, invoices, payments } = setup();
+    const { invoices: [inv] } = await invoices.openForSession(cashier, SESSION);
+    const { payment } = await payments.record(cashier, inv.id, transfer(inv.version));
+    db.pendingReturns = true;
+    const { version } = db.invoices[0];
+    await rejects(payments.record(cashier, inv.id, cash(version, 1_000_000)), ConflictException, 'RETURN_PENDING');
+    await rejects(payments.confirmTransfer(cashier, payment.id, 1_000_000), ConflictException, 'RETURN_PENDING');
+    expect(db.payments.map((p) => p.status)).toEqual(['PENDING']);
+    db.pendingReturns = false;
+    expect((await payments.confirmTransfer(cashier, payment.id, 1_000_000)).invoice.status).toBe('PAID');
+  });
+});
+
 describe('PaymentService.record – tiền mặt (UC-E02 luồng chính)', () => {
   it('đủ tiền: Đã thanh toán, tiền thối, issuedAt, chốt thuế (V1), phiên Đã thanh toán (BR-E14), gắn ca (BR-F06)', async () => {
     const { db, invoices, payments } = setup();
