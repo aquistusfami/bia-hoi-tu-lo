@@ -125,15 +125,31 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
     }
   }, [sessionId])
 
+  const groups = groupLines(lines ?? [])
+  const typed = useRef({ groups, qty, busy })
+  useEffect(() => { typed.current = { groups, qty, busy } })
+
   const load = useCallback(
     () =>
       api<ReturnableLine[]>(`/sessions/${sessionId}/returnable-lines`)
         .then((r) => {
+          const entered = typed.current.groups.filter((g) => Math.min(typed.current.qty[g.key] ?? 0, g.maxReturn) > 0)
+          // Máy khác vừa ghi trả lượt đang định trừ: có thể là cùng chai đó, giữ số cũ thì trừ tiếp sang lượt khác (BR-E03).
+          const taken = typed.current.busy ? [] : entered.filter((g) => g.open.some((o) => {
+            const now = r.find((l) => l.lineId === o.lineId)
+            return !now || now.pending || now.maxReturn < o.maxReturn
+          })).map((g) => g.key)
+          if (taken.length) {
+            setQty((q) => Object.fromEntries(Object.entries(q).filter(([key]) => !taken.includes(key))))
+            setNotice(`Đồ trả của ${taken.join(', ')} vừa thay đổi. Hỏi lại khách rồi nhập lại số trả nếu còn.`)
+          }
           setLines(r)
           const waiting = r.some((l) => l.pending)
           if (r.length === 0) onCheckedRef.current() // A2: không còn món phải trả tiền
           else if (sent && !waiting) {
-            setNotice('Quầy bia đã xác nhận đồ trả.')
+            if (!taken.length) setNotice('Quầy bia đã xác nhận đồ trả.')
+            // Đang nhập số trả món khác thì chưa kiểm xong, để người dùng tự bấm.
+            if (entered.length) return setSent(null)
             // Món mới thêm trong lúc chờ quầy thì chưa đọc cho khách, không tự xác nhận.
             if (!needsApproval && r.every((l) => sent.has(l.lineId))) return finish(r[0].lineVersion)
           }
@@ -165,7 +181,6 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
 
   const waiting = lines?.some((l) => l.pending) ?? false
   // A3: không vượt số còn trả được, kể cả khi danh sách vừa tải lại với số nhỏ hơn.
-  const groups = groupLines(lines ?? [])
   const qtyOf = (g: Group) => Math.min(qty[g.key] ?? 0, g.maxReturn)
   const picked = groups.some((g) => qtyOf(g) > 0)
   useEffect(() => { onEntering?.(picked) }, [onEntering, picked])

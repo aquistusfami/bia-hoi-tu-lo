@@ -617,6 +617,15 @@ describe('ReturnRequestService.needsCheck (BR-E02, cho payment)', () => {
     ]);
     expect(await service.needsCheck(1)).toBe(false);
   });
+
+  it('két trả hết chai mà còn chênh lệch giá thì vẫn phải kiểm (BR-E04)', async () => {
+    const { service, returns } = setup();
+    const ket = { ...lockedLine({ status: 'RETURNED', saleUnit: unitKet, qtyServed: 1, qtyReturned: 1, bottlesReturned: 20 }), returnRequests: [] };
+    returns.findServedLines.mockResolvedValue([{ ...ket, unitPrice: 400_000 }]);
+    expect(await service.needsCheck(1)).toBe(true);
+    returns.findServedLines.mockResolvedValue([{ ...ket, unitPrice: 380_000 }]);
+    expect(await service.needsCheck(1)).toBe(false);
+  });
 });
 
 describe('ReturnRequestService.markChecked (BR-E02)', () => {
