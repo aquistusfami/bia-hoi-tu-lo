@@ -74,7 +74,7 @@ describe('StationTickets realtime reload', () => {
     expect(host.querySelector('.ticket-line')?.textContent).toContain('Lạc rang')
   })
 
-  it('chỉ tải lại phiếu với order.sent, line.status_changed, ticket.table_changed; tải cả hai khi reconnected hoặc đổi thực đơn', async () => {
+  it('chỉ tải lại phiếu với order.sent, line.status_changed, ticket.table_changed, cancel.updated (BR-C04); tải cả hai khi reconnected hoặc đổi thực đơn', async () => {
     act(() => { root.render(<StationTickets station="KITCHEN" />) })
     await flush()
 
@@ -83,7 +83,7 @@ describe('StationTickets realtime reload', () => {
       '/menu?includeInactive=true&station=KITCHEN',
     ])
 
-    for (const ev of ['order.sent', 'line.status_changed', 'ticket.table_changed']) {
+    for (const ev of ['order.sent', 'line.status_changed', 'ticket.table_changed', 'cancel.updated']) {
       apiMock.mockClear()
       act(() => { handlers.get(ev)?.() })
       await flush()
@@ -116,11 +116,7 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
     return []
   })
   await act(async () => root.render(<StationTickets station="BAR" />))
-  const input = host.querySelector<HTMLInputElement>('.acts input')!
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '3')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  await act(async () => host.querySelector<HTMLButtonElement>('.acts [aria-label="Bớt 1"]')!.click())
   const finish = () => host.querySelector<HTMLButtonElement>('.acts .ok')!.click()
   expect(host.textContent).toContain('Xong 3/4')
   await act(async () => finish())

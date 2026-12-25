@@ -1,4 +1,4 @@
-// UC-B04: hiển thị cùng dữ liệu với nút chọn bàn, không tải danh sách thứ hai.
+// UC-B04: dòng món sẵn sàng, chờ mang ra (GET /ready-lines).
 export interface ReadyLine {
   id: number
   sessionId: number
@@ -6,14 +6,5 @@ export interface ReadyLine {
   menuItemName: string
   saleUnitName: string
   qtyReadyToServe: number
-}
-
-export function ReadyLines({ lines }: { lines: ReadyLine[] }) {
-  return (
-    <span className="ready-items">
-      {lines.map((line) => (
-        <span key={line.id}>{line.qtyReadyToServe} × {line.menuItemName} ({line.saleUnitName})</span>
-      ))}
-    </span>
-  )
+  version: number
 }

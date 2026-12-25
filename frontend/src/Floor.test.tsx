@@ -192,3 +192,93 @@ it('lọc mã bàn không phân biệt hoa thường, giữ lựa chọn khi đ�
   clickButton('Xóa bộ lọc')
   expect(button('A3').getAttribute('aria-pressed')).toBe('true')
 })
+
+it('BR-A10: chạm bàn, chọn số khách một chạm rồi mở bàn; quá số chỗ thì nhắc (BR-A11)', async () => {
+  const bodies: unknown[] = []
+  mockFloor(async (path, init) => { if (path === '/sessions') { bodies.push(JSON.parse(String(init?.body))); return {} } })
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  clickTable('A3')
+  expect(button('Chọn số khách').disabled).toBe(true)
+  const guests = (n: number) => act(() => host.querySelector<HTMLButtonElement>(`[aria-label="${n} khách"]`)!.click())
+  guests(4)
+  expect(host.textContent).toContain('Quá số chỗ')
+  guests(2)
+  expect(host.textContent).not.toContain('Quá số chỗ')
+  clickButton('Mở bàn, 2 khách')
+  await flush()
+  expect(bodies).toEqual([{ guestCount: 2, tableIds: [3] }])
+})
+
+it('BR-A10: ô Khác gõ được số khách có hai chữ số', async () => {
+  const bodies: unknown[] = []
+  mockFloor(async (path, init) => { if (path === '/sessions') { bodies.push(JSON.parse(String(init?.body))); return {} } })
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  clickTable('A3')
+  const other = host.querySelector<HTMLInputElement>('[aria-label="Số khách khác"]')!
+  // Gõ từng phím: phím sau nối vào số đang hiện trong ô.
+  for (const key of ['1', '2']) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(other, other.value + key)
+      other.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  expect(other.value).toBe('12')
+  clickButton('Mở bàn, 12 khách')
+  await flush()
+  expect(bodies).toEqual([{ guestCount: 12, tableIds: [3] }])
+})
+
+it('đếm bàn theo trạng thái, món chờ mang không tính phần đã hủy', async () => {
+  mockFloor(() => undefined)
+  const base = apiMock.getMockImplementation()!
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) =>
+    path === '/ready-lines' ? [{ tables: [{ code: 'A1' }], qtyReadyToServe: 3, qtyOrdered: 3, qtyCancelled: 1, qtyServed: 0 }]
+      : path === '/checkout/sessions' ? [busy[0], { ...busy[1], status: 'AWAITING_PAYMENT' }] : base(path, init))
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  await flush()
+  const legend = host.querySelector('.legend')!.textContent
+  for (const part of ['Trống 1', 'Có khách 1', 'Chờ thanh toán 1', 'Chờ dọn 0', '2phần chờ mang ra']) expect(legend).toContain(part)
+  expect(host.querySelector('.table-tile [aria-label="2 phần chờ mang ra"]')).not.toBeNull()
+})
+
+it('lỗi mạng một nhịp giữ khung bàn đang mở, hai nhịp liền thì đóng để không mở nhầm phiên', async () => {
+  vi.useFakeTimers()
+  try {
+    mockFloor(() => undefined)
+    const base = apiMock.getMockImplementation()!
+    let down = false
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (down && path === '/checkout/sessions') throw new TypeError('Failed to fetch')
+      return base(path, init)
+    })
+    await act(async () => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />); await vi.advanceTimersByTimeAsync(0) })
+    clickTable('A2')
+    expect(host.querySelector('.opener')).not.toBeNull()
+    down = true
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(host.querySelector('.opener')).not.toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(host.querySelector('.opener')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('BR-D09: bàn vừa đổi khách ở máy khác thì không ghép nhầm vào phiên cũ', async () => {
+  let current = busy
+  const attach = vi.fn()
+  mockFloor(async (path) => { if (path.endsWith('/attach-tables')) attach(); return undefined })
+  const base = apiMock.getMockImplementation()!
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) =>
+    path === '/checkout/sessions' ? current : path === '/sessions/open' ? [] : base(path, init))
+  act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+  await flush()
+  clickTable('A1')
+  clickButton('Ghép bàn')
+  act(() => { host.querySelector<HTMLInputElement>('.transfer input[type="checkbox"]')!.click() })
+  current = [{ ...busy[0], tables: ['B1'] }, busy[1]]
+  clickButton('Ghép bàn')
+  await flush()
+  expect(attach).not.toHaveBeenCalled()
+  expect(host.textContent).toContain('Bàn A1 vừa đổi khách')
+})

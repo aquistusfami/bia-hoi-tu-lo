@@ -1,8 +1,9 @@
-import { ReadyLines, type ReadyLine } from './ReadyLines'
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import type { ReadyLine } from './ReadyLines'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { CancelPanel } from './Cancel'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
+import { Stepper } from './Stepper'
 
 // UC-C01 Phục vụ món (NV06). Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 3.1 (ServePanel), 4.1.
 // API: backend/src/session/serve.controller.ts; chọn phiên qua GET /ready-lines (UC-B04).
@@ -22,7 +23,16 @@ interface ServeLine {
   version: number
 }
 
-interface ReadySession { sessionId: number; tables: string[]; lines: ReadyLine[] }
+/** GET /ready-lines còn trả giờ bếp/quầy báo xong, ghi chú và các số lượng của dòng. */
+interface ReadyItem extends ReadyLine {
+  qtyOrdered: number
+  qtyCancelled: number
+  qtyServed: number
+  readyAt: string | null
+  note: string | null
+}
+
+interface ReadySession { sessionId: number; tables: string[]; lines: ReadyItem[] }
 
 /** Sự kiện menu.sold_out_impacted (dispatch.service.ts): một dòng đã gửi chưa làm của món vừa hết (BR-B10). */
 interface SoldOutLine {
@@ -42,8 +52,12 @@ const statusLabel: Record<ServeLine['status'], string> = { SENT: 'Đã gửi', I
 const tableLabel = (tables: string[]) => (tables.length ? `Bàn ${tables.join(', ')}` : 'Bàn ?')
 
 // Gom dòng sẵn sàng theo phiên, giữ thứ tự sẵn sàng sớm nhất trước (backend đã sắp theo readyAt).
-function groupBySession(lines: ReadyLine[]): ReadySession[] {
+// qtyReadyToServe chưa trừ phần hủy sau khi làm xong, nên chặn thêm theo số còn hiệu lực (BR-C01).
+function groupBySession(items: ReadyItem[]): ReadySession[] {
   const map = new Map<number, ReadySession>()
+  const lines = items
+    .map((l) => ({ ...l, qtyReadyToServe: Math.min(l.qtyReadyToServe, l.qtyOrdered - l.qtyCancelled - l.qtyServed) }))
+    .filter((l) => l.qtyReadyToServe > 0)
   for (const l of lines) {
     const s = map.get(l.sessionId)
     if (s) s.lines.push(l)
@@ -52,20 +66,51 @@ function groupBySession(lines: ReadyLine[]): ReadySession[] {
   return [...map.values()]
 }
 
+/** Số phút món chờ lâu nhất của bàn. */
+function waitingMinutes(lines: ReadyItem[]): number | null {
+  const times = lines.flatMap((l) => (l.readyAt ? [new Date(l.readyAt).getTime()] : []))
+  return times.length ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / 60_000)) : null
+}
+
+/** Một món chờ mang: chọn số bằng nút − / +, mặc định là toàn bộ phần đang chờ (BR-C01). */
+function ServeRow({ name, table, unit, max, detail, busy, disabled, onServe }: {
+  name: string
+  table?: string // tên bàn khi màn có nhiều bàn, để nút không trùng tên
+  unit: string
+  max: number
+  detail?: string
+  busy: boolean
+  disabled: boolean
+  onServe: (quantity: number) => Promise<boolean> // true: đã ghi
+}) {
+  // Chưa chỉnh thì theo số đang chờ; đã chỉnh thì giữ nguyên khi bếp/quầy báo xong thêm hoặc máy khác vừa mang.
+  const [picked, setPicked] = useState<number | null>(null)
+  const quantity = Math.min(picked ?? max, max)
+  const label = table ? `${name}, ${table}` : name
+  return (
+    <form className="serve-line" onSubmit={(e) => { e.preventDefault(); void onServe(quantity).then((ok) => { if (ok) setPicked(null) }) }}>
+      <div>
+        <strong>{max} × {name}</strong> ({unit})
+        {detail && <div className="muted">{detail}</div>}
+      </div>
+      {max > 1 && <Stepper label={`Số lượng ${label}`} value={quantity} min={1} max={max} disabled={disabled} onChange={setPicked} />}
+      <button aria-label={`Đã mang ${quantity} ${label}`} disabled={disabled}>{busy ? 'Đang ghi…' : `Đã mang ${quantity}`}</button>
+    </form>
+  )
+}
+
 /**
  * Khối phục vụ món của một phiên (ServePanel). Mở theo sessionId.
  * Nghe phòng session:{id}: máy khác phục vụ (line.served) hoặc bếp/quầy báo xong (line.ready) thì tải lại.
  * Đổi phiên thì truyền key={sessionId} để làm mới trạng thái của khối.
  */
-export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssues }: {
-  showIssues?: boolean
+export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
   sessionId: number
   soldOutLineId?: number
   title?: string
   onClose?: () => void
 }) {
   const [lines, setLines] = useState<ServeLine[] | null>(null)
-  const [qty, setQty] = useState<Record<string, string>>({}) // khóa lineId:version, phiên bản mới thì về mặc định
   const [busyLine, setBusyLine] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -89,26 +134,18 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssue
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('reconnected', reload)
 
-  const key = (l: ServeLine) => `${l.lineId}:${l.version}`
-  const qtyOf = (l: ServeLine) => qty[key(l)] ?? String(l.qtyServable)
-
-  async function serve(e: FormEvent<HTMLFormElement>, line: ServeLine) {
-    e.preventDefault()
+  async function serve(line: ServeLine, quantity: number) {
+    let ok = false
     setError('')
     setNotice('')
-    const quantity = Number(qtyOf(line))
-    // A2: kiểm sơ bộ ở giao diện; backend kiểm lại (BR-C01).
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.qtyServable) {
-      setError(`Số lượng phục vụ phải là số nguyên từ 1 đến ${line.qtyServable}`)
-      return
-    }
     setBusyLine(line.lineId)
     try {
       await api(`/order-lines/${line.lineId}/serve`, {
         method: 'POST',
         body: JSON.stringify({ quantity, version: line.version }),
       })
-      setNotice(`Đã phục vụ ${quantity} × ${line.menuItemName} (${line.saleUnitName})`)
+      ok = true
+      setNotice(`Đã mang ${quantity} × ${line.menuItemName} (${line.saleUnitName})`)
       await load()
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0
@@ -131,6 +168,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssue
     } finally {
       setBusyLine(null)
     }
+    return ok
   }
 
   return (
@@ -142,35 +180,22 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssue
       {lines === null && !error && <p>Đang tải…</p>}
       {lines?.length === 0 && <p>Không còn món chờ phục vụ.</p>}
       {lines?.map((l) => (
-        <form key={l.lineId} className="serve-line" onSubmit={(e) => serve(e, l)}>
-          <div>
-            <strong>{l.menuItemName}</strong> ({l.saleUnitName})
-            <div className="muted">
-              {statusLabel[l.status]} · gọi {l.qtyOrdered - l.qtyCancelled} · đã làm {l.qtyPrepared} · đã phục vụ {l.qtyServed}
-            </div>
-            <div>Còn phục vụ được: <strong>{l.qtyServable}</strong></div>
-          </div>
-          <input
-            aria-label={`Số lượng phục vụ ${l.menuItemName}`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={l.qtyServable}
-            step={1}
-            value={qtyOf(l)}
-            onChange={(e) => setQty({ ...qty, [key(l)]: e.target.value })}
-            disabled={closed || needShift}
-          />
-          <button disabled={busyLine !== null || closed || needShift}>
-            {busyLine === l.lineId ? 'Đang ghi…' : 'Phục vụ'}
-          </button>
-        </form>
+        <ServeRow
+          key={l.lineId}
+          name={l.menuItemName}
+          unit={l.saleUnitName}
+          max={l.qtyServable}
+          detail={`${statusLabel[l.status]} · gọi ${l.qtyOrdered - l.qtyCancelled} · đã làm ${l.qtyPrepared} · đã mang ${l.qtyServed}`}
+          busy={busyLine === l.lineId}
+          disabled={busyLine !== null || closed || needShift}
+          onServe={(quantity) => serve(l, quantity)}
+        />
       ))}
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
       {!closed && !needShift && (
-        <details className="disclosure incidents" open={showIssues || !!soldOutLineId}>
+        <details className="disclosure incidents" open>
           <summary>Đổi, hủy món hoặc miễn tiền</summary>
           <CancelPanel sessionId={sessionId} onChanged={reload} soldOutLineId={soldOutLineId} />
         </details>
@@ -180,7 +205,8 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId, showIssue
 }
 
 /**
- * Màn phục vụ: chọn phiên có món sẵn sàng (GET /ready-lines), mở ServePanel của phiên đó.
+ * Màn phục vụ: món sẵn sàng gom theo bàn (GET /ready-lines), ghi đã mang ngay trên thẻ của bàn.
+ * ServePanel mở khi cần đổi, hủy món hoặc phục vụ bàn khác.
  * line.ready phát vào user:{người phụ trách phiên} và area:{khu vực của bàn} (dispatch.service.ts), gateway không tự cho
  * vào phòng khu vực nên màn này đăng ký area:{id} theo khu vực của ca; rớt mạng thì tải lại khi reconnected.
  */
@@ -191,12 +217,16 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   const [error, setError] = useState('')
   const [soldOut, setSoldOut] = useState<SoldOutLine[]>([])
   const [soldOutLineId, setSoldOutLineId] = useState<number>()
+  const [busyLine, setBusyLine] = useState<number | null>(null)
+  const [notice, setNotice] = useState('')
+  const [serveError, setServeError] = useState('')
+  const [needShift, setNeedShift] = useState(false)
 
   const latest = useRef(0)
   const load = useCallback(() => {
     const request = ++latest.current
     // Gộp hai lời gọi để lỗi của lời này không bị lời kia xóa mất.
-    return Promise.all([api<OpenSession[]>('/sessions/open'), api<ReadyLine[]>('/ready-lines')])
+    return Promise.all([api<OpenSession[]>('/sessions/open'), api<ReadyItem[]>('/ready-lines')])
       .then(([o, r]) => {
         if (request !== latest.current) return
         setOpen(o)
@@ -226,6 +256,29 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
     setSoldOut((list) => [...list.filter((x) => x.lineId !== e.lineId), e])
   }, [])
   useRealtimeEvent('menu.sold_out_impacted', addSoldOut)
+
+  async function serve(s: ReadySession, item: ReadyItem, quantity: number) {
+    let ok = false
+    setNotice('')
+    setServeError('')
+    setBusyLine(item.id)
+    try {
+      // BR-C01, UC-C01 A5: gửi version đang hiện trên máy này; máy khác vừa ghi hoặc món vừa bị hủy thì máy chủ từ chối.
+      await api(`/order-lines/${item.id}/serve`, { method: 'POST', body: JSON.stringify({ quantity, version: item.version }) })
+      ok = true
+      setNotice(`Đã mang ${quantity} × ${item.menuItemName} (${item.saleUnitName}) ra ${tableLabel(s.tables)}`)
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined
+      const status = err instanceof ApiError ? err.status : 0
+      if (status === 403) setNeedShift(true) // BR-F01
+      setServeError(code === 'LINE_CHANGED'
+        ? `${item.menuItemName} của ${tableLabel(s.tables)} vừa thay đổi, đã tải lại danh sách. Kiểm tra rồi ghi lại.`
+        : status === 403 ? `${(err as Error).message}. Tải lại trang để nhận ca.` : (err as Error).message)
+    }
+    await load()
+    setBusyLine(null)
+    return ok
+  }
 
   const dropSoldOut = (lineId: number) => setSoldOut((list) => list.filter((x) => x.lineId !== lineId))
   // A6, BR-B10, BR-C03: báo khách rồi hủy với lý do "Hết món" hoặc đổi món.
@@ -258,7 +311,6 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
           key={`${selected.sessionId}:${soldOutLineId ?? ''}`}
           sessionId={selected.sessionId}
           title={tableLabel(selected.tables)}
-          showIssues={!selected.lines.length}
           soldOutLineId={soldOutLineId}
           onClose={() => { setSelected(null); setSoldOutLineId(undefined) }}
         />
@@ -270,29 +322,56 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   return (
     <section aria-label="Món sẵn sàng">
       <div className="row">
-        <h2>Phục vụ món</h2>
+        <h2>Mang ra bàn</h2>
         <button type="button" className="secondary" onClick={reload}>Tải lại</button>
       </div>
       {soldOutAlerts}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {serveError && <p className="error" role="alert">{serveError}</p>}
+      {needShift && <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>}
       {sessions === null && !error && <p>Đang tải…</p>}
-      {sessions?.length === 0 && <p>Chưa có món sẵn sàng chờ mang ra.</p>}
-      {sessions?.map((s) => (
-        <button key={s.sessionId} type="button" className="secondary pick" onClick={() => setSelected(s)}>
-          <strong>{tableLabel(s.tables)} · {s.lines.reduce((sum, l) => sum + l.qtyReadyToServe, 0)} phần sẵn sàng</strong>
-          <ReadyLines lines={s.lines} />
-        </button>
-      ))}
+      {sessions?.length === 0 && <p>Chưa có món chờ mang ra. Bếp hoặc quầy bia báo xong là món hiện ở đây.</p>}
+      <div className="ready-cards">
+        {sessions?.map((s) => {
+          const minutes = waitingMinutes(s.lines)
+          return (
+            <article key={s.sessionId} className="ready-card">
+              <header>
+                <h3>{tableLabel(s.tables)}</h3>
+                <span> · {s.lines.reduce((sum, l) => sum + l.qtyReadyToServe, 0)} phần sẵn sàng</span>
+                {minutes !== null && <span className="wait">chờ {minutes} phút</span>}
+              </header>
+              {s.lines.map((l) => (
+                <ServeRow
+                  key={l.id}
+                  name={l.menuItemName}
+                  table={tableLabel(s.tables)}
+                  unit={l.saleUnitName}
+                  max={l.qtyReadyToServe}
+                  detail={l.note ? `Ghi chú: ${l.note}` : undefined}
+                  busy={busyLine === l.id}
+                  disabled={busyLine !== null || needShift}
+                  onServe={(quantity) => serve(s, l, quantity)}
+                />
+              ))}
+              <button type="button" className="secondary" onClick={() => setSelected(s)}>Đổi, hủy món</button>
+            </article>
+          )
+        })}
+      </div>
       {others.length > 0 && <h3>Bàn khác · Đổi, hủy món hoặc miễn tiền</h3>}
-      {others.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          className="secondary pick"
-          onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: [] })}
-        >
-          {tableLabel(s.tables.map((t) => t.code))}
-        </button>
-      ))}
+      {others.length > 0 && <div className="row">
+        {others.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className="secondary pick"
+            onClick={() => setSelected({ sessionId: s.id, tables: s.tables.map((t) => t.code), lines: [] })}
+          >
+            {tableLabel(s.tables.map((t) => t.code))}
+          </button>
+        ))}
+      </div>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   )

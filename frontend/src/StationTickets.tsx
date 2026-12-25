@@ -3,6 +3,7 @@ import { fold } from './search'
 import { api } from './api'
 import type { MenuItem } from './MenuAdmin'
 import { useRealtimeEvent } from './realtime'
+import { Stepper } from './Stepper'
 
 interface AvailabilityAffectedLine {
   lineId: number
@@ -39,27 +40,18 @@ function TicketActions({ line, disabled, update }: {
   disabled: boolean
   update: (lineId: number, action: 'START' | 'READY', qty?: number) => Promise<void>
 }) {
-  const [qty, setQty] = useState(String(line.remainingToPrepare))
   const remaining = line.remainingToPrepare
-  const valid = Number.isInteger(Number(qty)) && Number(qty) >= 1 && Number(qty) <= remaining
+  const [qty, setQty] = useState(remaining)
   return (
-    <div className="acts">
+    <form className="acts" onSubmit={(e) => { e.preventDefault(); void update(line.lineId, 'READY', qty) }}>
       {line.status === 'SENT' && (
         <button type="button" className="secondary" disabled={disabled} onClick={() => void update(line.lineId, 'START')}>Bắt đầu</button>
       )}
-      <form onSubmit={(e) => { e.preventDefault(); if (valid && !disabled) void update(line.lineId, 'READY', Number(qty)) }}>
-        {remaining > 1 && (
-          <label>
-            Số xong
-            <input required aria-label={`Số vừa làm xong ${line.menuItemName}`} type="number" inputMode="numeric"
-              min={1} max={remaining} value={qty} disabled={disabled} onChange={(e) => setQty(e.target.value)} />
-          </label>
-        )}
-        <button className="ok" disabled={disabled || !valid}>
-          {valid && Number(qty) < remaining ? `Xong ${qty}/${remaining}` : line.status === 'SENT' ? 'Xong ngay' : 'Xong'}
-        </button>
-      </form>
-    </div>
+      {remaining > 1 && <Stepper label={`Số vừa làm xong ${line.menuItemName}`} value={qty} min={1} max={remaining} disabled={disabled} onChange={setQty} />}
+      <button className="ok" disabled={disabled}>
+        {qty < remaining ? `Xong ${qty}/${remaining}` : `${line.status === 'SENT' ? 'Xong ngay' : 'Xong'}${remaining > 1 ? ` ${qty}` : ''}`}
+      </button>
+    </form>
   )
 }
 
@@ -98,6 +90,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   useRealtimeEvent('order.sent', loadTickets)
   useRealtimeEvent('line.status_changed', loadTickets)
   useRealtimeEvent('ticket.table_changed', loadTickets)
+  useRealtimeEvent('cancel.updated', loadTickets) // BR-C04: hủy xong thì số cần làm phải giảm
   useRealtimeEvent('menu.availability_changed', loadAll)
   useRealtimeEvent<{ menuItemName: string; lineId: number; tableCodes: string[]; qtyEffective: number; saleUnitName: string }>(
     'menu.sold_out_impacted',
@@ -139,7 +132,13 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const byOrder = new Map<number, TicketLine[]>()
   for (const t of tickets) byOrder.set(t.orderId, [...(byOrder.get(t.orderId) ?? []), t])
   const orders = [...byOrder.values()]
-  const visibleMenu = menu.filter((item) => fold(item.name).includes(fold(query.trim())))
+  // Cộng món giống nhau của mọi phiếu để làm chung một mẻ.
+  const totals = new Map<string, number>()
+  for (const t of tickets) {
+    const name = `${t.menuItemName} (${t.saleUnitName})`
+    totals.set(name, (totals.get(name) ?? 0) + t.remainingToPrepare)
+  }
+  const visibleMenu = menu.filter((item) => fold(item.name).includes(fold(query.trim()))).sort((a, b) => Number(b.soldOut) - Number(a.soldOut))
   const lateCount = orders.filter((lines) => lines.some((line) => line.isLate)).length
 
   async function setAvailability(item: MenuItem) {
@@ -198,6 +197,11 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {tickets.length === 0 && <p className="muted">Không có phiếu đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
+      {orders.length > 1 && (
+        <ul className="to-make" aria-label="Tổng cần làm">
+          {[...totals].sort((a, b) => b[1] - a[1]).map(([name, qty]) => <li key={name}><b>{qty}</b> {name}</li>)}
+        </ul>
+      )}
       <div className="tickets">
         {orders.map((lines) => {
           const late = lines.some((l) => l.isLate)
@@ -205,7 +209,10 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
             <article className={`ticket${late ? ' late' : ''}`} key={lines[0].orderId}>
               <header>
                 <span className="code">{lines[0].tableCodes.join(', ')}</span>
-                <span className="age">{Math.max(...lines.map((l) => l.waitingMinutes))} phút{late ? ' · chậm' : ''}</span>
+                <span className="age">
+                  {Math.max(...lines.map((l) => l.waitingMinutes))} phút{late ? ' · chậm' : ''}
+                  {lines[0].sentAt && <small>gửi {new Date(lines[0].sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</small>}
+                </span>
               </header>
               {lines.map((line) => (
                 <div className="ticket-line" key={line.lineId}>

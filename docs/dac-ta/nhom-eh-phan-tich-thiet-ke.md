@@ -369,9 +369,9 @@ if (inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion)
 
 1. Phục vụ hoặc thu ngân chọn bàn → **Yêu cầu thanh toán**: phiên sang Chờ thanh toán; còn món chưa phục vụ thì liệt kê (A1).
 2. **Kiểm đồ trả lại**: nhập số chai/lon trả, gửi quầy bia; quầy xác nhận số thực nhận. Không có đồ trả thì bấm "Không có đồ trả" (BR-E02).
-3. **Tạm tính**: in phiếu "TẠM TÍNH – CHƯA THU TIỀN" kèm thuế tham khảo; khách gọi thêm thì phiếu hết hiệu lực.
+3. **Tạm tính**: màn hình hiện thuế tham khảo, bản in ghi "PHIẾU TẠM TÍNH – CHƯA THANH TOÁN" và câu "Giá đã gồm thuế GTGT"; khách gọi thêm thì phiếu hết hiệu lực.
 4. Thu ngân bấm **Thanh toán**: lập hóa đơn. Có thể **Tách hóa đơn** theo món (nhập số lượng cho hóa đơn 2..n), chia đều (nhập số phần) hoặc theo số tiền, hoặc **Gộp lại** khi chưa thu hóa đơn chia nào. **Giảm giá** theo % hoặc số tiền, nhập lý do; vượt hạn mức thì chọn quản ca và nhập PIN.
-5. Mỗi hóa đơn: tiền mặt (tiền thối), chuyển khoản (Chờ xác nhận → "Đã nhận tiền" hoặc "Khách đổi cách trả"), hoặc thu một phần rồi đổi phương thức (hỗn hợp). Đủ tiền thì in hóa đơn; trả đủ mọi hóa đơn thì phiên Đã thanh toán, bàn vẫn Có khách.
+5. Mỗi hóa đơn: tiền mặt (tiền thối, màn hình và bản in ghi "Tiền thừa trả khách"), chuyển khoản (Chờ xác nhận → "Đã nhận tiền" hoặc "Khách đổi cách trả"), hoặc thu một phần rồi đổi phương thức (hỗn hợp). Đủ tiền thì in hóa đơn; trả đủ mọi hóa đơn thì phiên Đã thanh toán, bàn vẫn Có khách.
 6. Khách bỏ về: **Khách bỏ về không trả…** → nhập lý do, quản ca chọn tên và nhập PIN → hóa đơn chưa trả sang Thất thu, phiên đóng, bàn sang Chờ dọn (BR-E16).
 
 ### 10.4 Kết quả kiểm thử
