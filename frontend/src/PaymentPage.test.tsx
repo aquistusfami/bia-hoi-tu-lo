@@ -491,6 +491,38 @@ it('BR-E02: gọi nhiều lần thì gộp một món, phiếu kiểm đồ ghi 
   print.mockRestore()
 })
 
+it('UC-E01: gửi trả đồ mà mất phản hồi thì bỏ số đang chọn, bấm lại không trừ sang lượt gọi trước', async () => {
+  const line = { menuItemName: 'Bia Tiger', saleUnitName: 'chai', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 2, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 2, lineVersion: 1 }
+  const [first, second] = [{ ...line, lineId: 3, version: 6, sentAt: '2026-12-24T11:00:00Z', pending: null }, { ...line, lineId: 4, version: 7, sentAt: '2026-12-24T12:00:00Z', pending: null }]
+  responses['/sessions/1/request-payment'] = { unserved: [], itemsChecked: false }
+  responses['/sessions/1/returnable-lines'] = [first, second]
+  await requestPayment()
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Thêm 1"]')!.click())
+  responses['/sessions/1/returnable-lines'] = [first, { ...second, pending: { id: 9, quantity: 1, requestedBy: 'Lan', createdAt: '2026-12-24T13:00:00Z' } }]
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/return-requests') throw new TypeError('Failed to fetch')
+    return responses[path]
+  })
+  await click('Gửi quầy xác nhận')
+  await act(async () => { await new Promise((r) => setTimeout(r)) })
+  expect(host.textContent).toContain('Chờ quầy bia xác nhận 1 chai')
+  expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Gửi quầy xác nhận')!.disabled).toBe(true)
+})
+
+it('BR-E05: máy khác vừa giảm giá thì không in số cũ, hiện số mới', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+  await requestPayment()
+  responses['/sessions/1/prebill'] = { ...prebill, discountAmount: 10000, amountDue: 90000, remaining: 90000 }
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/prebill/prints') throw new ApiError('Máy khác vừa đổi giảm giá', 409, 'PREBILL_AMOUNT_CHANGED')
+    return responses[path]
+  })
+  await click('In tạm tính')
+  expect(print).not.toHaveBeenCalled()
+  expect(host.textContent).toContain('90.000đ')
+  print.mockRestore()
+})
+
 it('BR-E05: in tạm tính lần hai ghi In lần 2; máy chủ không đếm được thì không in', async () => {
   const print = vi.spyOn(window, 'print').mockImplementation(() => {})
   await requestPayment()

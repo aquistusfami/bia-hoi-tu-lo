@@ -58,7 +58,7 @@ export function MenuAdmin() {
     setBusy(true)
     setError('')
     try {
-      await api(`/menu-items/${item.id}/sale-units`, { method: 'PUT', body: JSON.stringify({ saleUnits: [{ ...unit, returnable: !unit.returnable }] }) })
+      await api(`/menu-items/${item.id}/sale-units`, { method: 'PUT', body: JSON.stringify({ saleUnits: [{ id: unit.id, name: unit.name, price: unit.price, returnable: !unit.returnable }] }) })
       load()
     } catch (err) {
       setError((err as Error).message)

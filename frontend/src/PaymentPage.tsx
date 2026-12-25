@@ -328,12 +328,17 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     setBusy(true)
     setError('')
     try {
-      const r = await api<{ printNo: number }>(`/sessions/${session.id}/prebill/prints`, { method: 'POST', body: JSON.stringify({ lineVersion: bill!.lineVersion }) })
+      const r = await api<{ printNo: number }>(`/sessions/${session.id}/prebill/prints`, { method: 'POST', body: JSON.stringify({ lineVersion: bill!.lineVersion, amountDue: bill!.amountDue, paid: bill!.paid }) })
       setPrintNo(r.printNo)
       return true
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'PREBILL_STALE') onStale()
-      else setError((err as Error).message)
+      const code = err instanceof ApiError ? err.code : undefined
+      if (code === 'PREBILL_STALE') onStale()
+      else {
+        setError((err as Error).message)
+        // Lấy số tiền mới để thu ngân xem lại rồi mới in.
+        if (code === 'PREBILL_AMOUNT_CHANGED' || code === 'RETURN_PENDING') await prebill().catch(() => {})
+      }
       return false
     } finally {
       setBusy(false)

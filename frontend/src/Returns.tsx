@@ -193,7 +193,12 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
       setNotice('Đã gửi quầy bia, chờ xác nhận đồ trả.')
     } catch (err) {
       setError((err as Error).message)
-      if (codeOf(err) === 'LINE_CHANGED' || codeOf(err) === 'RETURN_PENDING') await load()
+      // Mất phản hồi thì máy chủ có thể đã nhận, hai mã kia là máy khác vừa ghi. Bỏ số đang chọn,
+      // nếu không lần bấm sau trừ tiếp sang lượt gọi trước đó.
+      if (!codeOf(err) || codeOf(err) === 'LINE_CHANGED' || codeOf(err) === 'RETURN_PENDING') {
+        setQty({})
+        await load()
+      }
     } finally {
       setBusy(false)
     }

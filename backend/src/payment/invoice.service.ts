@@ -398,64 +398,66 @@ export class InvoiceService {
   }
 
   /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). */
-  async prebill(sessionId: number): Promise<PreBill> {
-    return this.prisma.$transaction(async (tx) => {
-      const snap = await this.session.getForBilling(sessionId, tx);
-      if (snap.status !== 'SERVING' && snap.status !== 'AWAITING_PAYMENT')
-        throw conflict(
-          'SESSION_NOT_BILLABLE',
-          'Phiên đã thanh toán hoặc đã đóng, không lập tạm tính',
-        );
-      await this.requireAllServed(sessionId, tx);
-      await this.requireNoPendingReturns(sessionId, tx);
-      await this.requireItemsChecked(sessionId, tx);
-      const priced = await this.price(snap);
-      const all = await this.invoices.findBySession(sessionId, tx);
-      const unpaid = all.filter((i) => i.status !== 'PAID');
-      // Tạm tính gồm mọi dòng chưa thuộc hóa đơn đã thanh toán (BR-E15); giảm giá và số đã thu
-      // lấy từ các hóa đơn chưa trả xong của phiên.
-      const lines = uncoveredLines(
-        priced.billed,
-        snap.lines,
-        coverage(all.filter((i) => i.status === 'PAID')),
+  prebill(sessionId: number): Promise<PreBill> {
+    return this.prisma.$transaction((tx) => this.prebillIn(sessionId, tx));
+  }
+
+  async prebillIn(sessionId: number, tx: DbTx): Promise<PreBill> {
+    const snap = await this.session.getForBilling(sessionId, tx);
+    if (snap.status !== 'SERVING' && snap.status !== 'AWAITING_PAYMENT')
+      throw conflict(
+        'SESSION_NOT_BILLABLE',
+        'Phiên đã thanh toán hoặc đã đóng, không lập tạm tính',
       );
-      const lineSubtotal = this.calc.subtotal(lines);
-      // Hóa đơn chia đều / theo số tiền chứa dòng của cả phần tách, nên khi một phần đã trả thì phần còn lại
-      // không nằm trong `lines`; cộng lại theo số đã chốt của từng hóa đơn (BR-E07).
-      const paidShare = all.some((i) => i.status === 'PAID' && isShare(i));
-      const shareGross = paidShare
-        ? unpaid.filter(isShare).reduce((s, i) => s + (i.assignedAmount ?? 0), 0)
-        : 0;
-      const subtotal = lineSubtotal + shareGross;
-      const discount = Math.min(
-        subtotal,
-        unpaid.reduce((s, i) => s + i.discountAmount, 0),
-      );
-      let paid = 0;
-      for (const i of unpaid) paid += await this.payments.sumAllocated(i.id, tx);
-      const at = this.clock.now();
-      const amountDue = Math.max(0, subtotal - discount);
-      const rates = await this.taxRates.effectiveRates(groupsOf(lines), at, tx);
-      return {
-        sessionId,
-        sessionStatus: snap.status,
-        lineVersion: snap.lineVersion,
-        at,
-        lines: this.lineViews(lines, snap, priced),
-        subtotal,
-        discountAmount: discount,
-        amountDue,
-        paid,
-        remaining: Math.max(0, amountDue - paid),
-        // shortcut: khi đã có hóa đơn chia đều / theo số tiền được trả, thuế tạm tính chỉ còn trên dòng chưa thuộc
-        // hóa đơn đã trả (thuế từng hóa đơn chốt lúc thanh toán, BR-H02); nâng cấp khi cần tạm tính đủ thuế cả phần tách.
-        taxLines: this.calc.taxByGroup(
-          lines,
-          Math.min(discount, lineSubtotal),
-          rates,
-        ),
-      };
-    });
+    await this.requireAllServed(sessionId, tx);
+    await this.requireNoPendingReturns(sessionId, tx);
+    await this.requireItemsChecked(sessionId, tx);
+    const priced = await this.price(snap);
+    const all = await this.invoices.findBySession(sessionId, tx);
+    const unpaid = all.filter((i) => i.status !== 'PAID');
+    // Tạm tính gồm mọi dòng chưa thuộc hóa đơn đã thanh toán (BR-E15); giảm giá và số đã thu
+    // lấy từ các hóa đơn chưa trả xong của phiên.
+    const lines = uncoveredLines(
+      priced.billed,
+      snap.lines,
+      coverage(all.filter((i) => i.status === 'PAID')),
+    );
+    const lineSubtotal = this.calc.subtotal(lines);
+    // Hóa đơn chia đều / theo số tiền chứa dòng của cả phần tách, nên khi một phần đã trả thì phần còn lại
+    // không nằm trong `lines`; cộng lại theo số đã chốt của từng hóa đơn (BR-E07).
+    const paidShare = all.some((i) => i.status === 'PAID' && isShare(i));
+    const shareGross = paidShare
+      ? unpaid.filter(isShare).reduce((s, i) => s + (i.assignedAmount ?? 0), 0)
+      : 0;
+    const subtotal = lineSubtotal + shareGross;
+    const discount = Math.min(
+      subtotal,
+      unpaid.reduce((s, i) => s + i.discountAmount, 0),
+    );
+    let paid = 0;
+    for (const i of unpaid) paid += await this.payments.sumAllocated(i.id, tx);
+    const at = this.clock.now();
+    const amountDue = Math.max(0, subtotal - discount);
+    const rates = await this.taxRates.effectiveRates(groupsOf(lines), at, tx);
+    return {
+      sessionId,
+      sessionStatus: snap.status,
+      lineVersion: snap.lineVersion,
+      at,
+      lines: this.lineViews(lines, snap, priced),
+      subtotal,
+      discountAmount: discount,
+      amountDue,
+      paid,
+      remaining: Math.max(0, amountDue - paid),
+      // shortcut: khi đã có hóa đơn chia đều / theo số tiền được trả, thuế tạm tính chỉ còn trên dòng chưa thuộc
+      // hóa đơn đã trả (thuế từng hóa đơn chốt lúc thanh toán, BR-H02); nâng cấp khi cần tạm tính đủ thuế cả phần tách.
+      taxLines: this.calc.taxByGroup(
+        lines,
+        Math.min(discount, lineSubtotal),
+        rates,
+      ),
+    };
   }
 
   /** Dòng món đã tính của cả phiên (BR-E03, BR-E04). */
@@ -476,7 +478,12 @@ export class InvoiceService {
   ): { billed: BilledLine[]; amountDue: number } {
     // BR-E15, BR-G09: hóa đơn Đã thanh toán dùng dòng đã chốt, sửa danh mục sau đó không làm đổi (#120).
     const frozen = invoice.status === 'PAID' ? frozenBilled(invoice.lines) : null;
-    const billed = frozen ?? billedForInvoice(invoice.lines, priced.billed, snap.lines);
+    let billed = frozen ?? billedForInvoice(invoice.lines, priced.billed, snap.lines);
+    // Hóa đơn trả trước khi có cột chốt thành tiền: nhóm thuế đã ghi trên dòng vẫn thắng danh mục hiện tại (BR-H13).
+    if (invoice.status === 'PAID' && !frozen) {
+      const group = new Map(invoice.lines.map((l) => [l.orderLineId, l.taxGroupId]));
+      billed = billed.map((b) => ({ ...b, taxGroupId: group.get(b.orderLineId) ?? b.taxGroupId }));
+    }
     if (isShare(invoice))
       return {
         billed,

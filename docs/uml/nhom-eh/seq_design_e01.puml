@@ -71,7 +71,7 @@ note right of F : lập tạm tính không ghi gì; hết hiệu lực khi lineV
 
 == In tạm tính (BR-E05, BR-G05) ==
 NV -> F : 30: "In tạm tính"
-F -> C : 31: POST /api/sessions/{id}/prebill/prints {lineVersion}
+F -> C : 31: POST /api/sessions/{id}/prebill/prints {lineVersion, amountDue, paid}
 C -> CK : 32: recordPrebillPrint(user, sessionId, lineVersion)
 group tx
   CK -> SS : 33: getForBilling(sessionId, tx)

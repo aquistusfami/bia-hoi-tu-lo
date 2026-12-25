@@ -4,7 +4,7 @@ import type { AuthUser } from '../auth/auth-user.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { ParamService } from '../common/param.service.js';
 import { PrismaService } from '../common/prisma.service.js';
-import { conflict } from './invoice.service.js';
+import { conflict, InvoiceService } from './invoice.service.js';
 import {
   type CheckoutSession,
   ROLE_NOTIFIER,
@@ -37,6 +37,7 @@ export class CheckoutService {
     private readonly currentShift: CurrentShift,
     @Inject(SESSION_BILLING) private readonly session: SessionBilling,
     @Inject(ROLE_NOTIFIER) private readonly notifier: RoleNotifier,
+    private readonly invoices: InvoiceService,
   ) {}
 
   listSessions(): Promise<CheckoutSession[]> {
@@ -95,7 +96,7 @@ export class CheckoutService {
   recordPrebillPrint(
     user: AuthUser,
     sessionId: number,
-    lineVersion: number,
+    seen: { lineVersion: number; amountDue: number; paid: number },
     device?: string,
   ): Promise<{ printNo: number }> {
     return this.prisma.$transaction(async (tx) => {
@@ -103,11 +104,18 @@ export class CheckoutService {
       const snap = await this.session.getForBilling(sessionId, tx);
       if (
         snap.status !== 'AWAITING_PAYMENT' ||
-        snap.lineVersion !== lineVersion
+        snap.lineVersion !== seen.lineVersion
       )
         throw conflict(
           'PREBILL_STALE',
           'Món của bàn vừa thay đổi, phiếu tạm tính này không còn dùng được',
+        );
+      // Giảm giá, thu một phần hay đồ trả đang chờ không đổi lineVersion nên phải tính lại số tiền trên phiếu.
+      const { amountDue, paid } = await this.invoices.prebillIn(sessionId, tx);
+      if (amountDue !== seen.amountDue || paid !== seen.paid)
+        throw conflict(
+          'PREBILL_AMOUNT_CHANGED',
+          'Máy khác vừa thu tiền hoặc đổi giảm giá, xem lại số tiền rồi in',
         );
       const printNo = await this.session.countPrebillPrint(sessionId, tx);
       await this.audit.record(

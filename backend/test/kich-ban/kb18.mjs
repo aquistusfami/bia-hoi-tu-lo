@@ -167,8 +167,8 @@ r = await call(tn, 'POST', `/sessions/${sessionId}/prebill`);
 const same = r.status === 200 && r.data.amountDue === pre1.amountDue && r.data.lineVersion === pre1.lineVersion;
 check('Tạm tính chỉ để xem: lập lại cho cùng số, không đổi phiên bản dòng món', same, `phiên bản ${pre1.lineVersion}`);
 
-const print = (t, lineVersion) => call(t, 'POST', `/sessions/${sessionId}/prebill/prints`, { lineVersion });
-const prints = [await print(tn, pre1.lineVersion), await print(pv, pre1.lineVersion)];
+const print = (t, { lineVersion, amountDue, paid }) => call(t, 'POST', `/sessions/${sessionId}/prebill/prints`, { lineVersion, amountDue, paid });
+const prints = [await print(tn, pre1), await print(pv, pre1)];
 check('In tạm tính hai lần, không cần quản ca duyệt: lần 1 rồi lần 2 (BR-E05)', prints.map((p) => p.data.printNo).join() === '1,2', prints.map((p) => `${p.status} lần ${p.data.printNo}`).join(', '));
 r = await must(qc, 'GET', '/audit?action=PREBILL_PRINTED');
 const logged = r.items.filter((a) => a.target === `session:${sessionId}`);
@@ -178,7 +178,7 @@ await submit([{ saleUnitId: TRA_DA, qtyOrdered: 2 }, { saleUnitId: TIGER, qtyOrd
 list = await must(tn, 'GET', '/checkout/sessions');
 row = list.find((s) => s.id === sessionId || s.sessionId === sessionId);
 check('Khách gọi thêm 2 trà đá, 1 Tiger, 4 gói lạc: phiên về Đang phục vụ (BR-B01)', row?.status === 'SERVING', row?.status);
-r = await print(tn, pre1.lineVersion);
+r = await print(tn, pre1);
 check('Tạm tính cũ không in được nữa: 409 PREBILL_STALE (BR-E05)', r.status === 409 && r.data.code === 'PREBILL_STALE', r.data.message);
 
 lines = await allLines();
@@ -211,7 +211,7 @@ check(
   `phiên bản ${pre1.lineVersion} → ${pre2.lineVersion}, ${pre2.amountDue}đ`,
 );
 
-r = await print(tn, pre2.lineVersion);
+r = await print(tn, pre2);
 check('In tạm tính mới: vẫn đếm tiếp trong phiên, lần 3 (BR-E05)', r.data.printNo === 3, `lần ${r.data.printNo}`);
 
 const inv = (await must(tn, 'POST', `/sessions/${sessionId}/invoice`)).invoices[0];

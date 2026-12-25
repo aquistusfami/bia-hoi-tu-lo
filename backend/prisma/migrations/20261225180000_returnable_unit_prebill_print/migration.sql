@@ -23,5 +23,10 @@ ON CONFLICT ("name") DO NOTHING;
 INSERT INTO "tax_rate" ("tax_group_id", "rate", "valid_from")
 SELECT g."id", 10, '2026-01-01' FROM "tax_group" g
 WHERE g."name" = 'Nước ngọt trên 5g đường/100ml' AND NOT EXISTS (SELECT 1 FROM "tax_rate" r WHERE r."tax_group_id" = g."id");
+-- Hóa đơn đã thanh toán giữ nhóm thuế lúc trả tiền, không đổi theo danh mục mới (BR-H13).
+UPDATE "invoice_line" il SET "tax_group_id" = m."tax_group_id"
+FROM "invoice" i, "order_line" ol, "sale_unit" u, "menu_item" m
+WHERE i."id" = il."invoice_id" AND i."status" = 'PAID' AND il."tax_group_id" IS NULL
+  AND ol."id" = il."order_line_id" AND u."id" = ol."sale_unit_id" AND m."id" = u."menu_item_id" AND m."name" = 'Coca-Cola';
 UPDATE "menu_item" SET "tax_group_id" = (SELECT "id" FROM "tax_group" WHERE "name" = 'Nước ngọt trên 5g đường/100ml')
 WHERE "name" = 'Coca-Cola' AND "tax_group_id" = (SELECT "id" FROM "tax_group" WHERE "name" = 'Đồ ăn, đồ uống không cồn');

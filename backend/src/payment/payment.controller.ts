@@ -92,7 +92,7 @@ const writeOffSchema = z.object({
   expectedAmount: money,
 });
 
-const prebillPrintSchema = z.object({ lineVersion: z.number().int().min(0) });
+const prebillPrintSchema = z.object({ lineVersion: z.number().int().min(0), amountDue: z.number().int().min(0), paid: z.number().int().min(0) });
 
 const refundSchema = z.object({
   refundRef: z.string().trim().min(1, 'Nhập mã chuyển trả').max(128),
@@ -301,6 +301,6 @@ export class PaymentController {
     @Body({ schema: prebillPrintSchema }) body: z.infer<typeof prebillPrintSchema>,
     @Headers('user-agent') device?: string,
   ) {
-    return this.checkout.recordPrebillPrint(user, sessionId, body.lineVersion, device);
+    return this.checkout.recordPrebillPrint(user, sessionId, body, device);
   }
 }
