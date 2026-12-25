@@ -316,6 +316,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
         {current === 'floor' && (
           <FloorPlan
+            areaIds={areaIds}
             onChange={() => setFloorRev((n) => n + 1)}
             onOpenSession={(id) => { setOrderSession(id); setView(views.includes('order') ? 'order' : 'payment') }}
           />

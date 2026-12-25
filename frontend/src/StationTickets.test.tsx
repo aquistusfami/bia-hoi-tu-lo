@@ -24,6 +24,7 @@ vi.mock('./realtime', () => ({
 
 let host: HTMLDivElement
 let root: Root
+let tick = 1000 // mỗi lần hỏi giờ trôi 1 giây: nút không còn bị khóa nửa giây sau khi mẻ đổi
 
 async function flush() {
   await act(async () => {
@@ -37,12 +38,16 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   handlers.clear()
+  tick = 1000
+  let now = 1_800_000_000_000
+  vi.spyOn(Date, 'now').mockImplementation(() => (now += tick))
   apiMock.mockReset()
   apiMock.mockImplementation(async () => [])
 })
 
 afterEach(() => {
   act(() => root.unmount())
+  vi.restoreAllMocks()
   host.remove()
 })
 
@@ -56,7 +61,7 @@ describe('StationTickets realtime reload', () => {
     await act(async () => {
       resolveFirst([{ lineId: 2, orderId: 2, tableCodes: ['A02'], menuItemName: 'Bia hơi', status: 'SENT' }])
     })
-    expect(host.querySelector('.ticket-line')?.textContent).toContain('Bia hơi')
+    expect(host.querySelector('.ticket')?.textContent).toContain('Bia hơi')
   })
 
   it('BR-B08: phản hồi tải ban đầu đến muộn không làm mất phiếu vừa nhận', async () => {
@@ -71,7 +76,7 @@ describe('StationTickets realtime reload', () => {
     act(() => { handlers.get('order.sent')?.() })
     await flush()
     await act(async () => { resolveInitial([]) })
-    expect(host.querySelector('.ticket-line')?.textContent).toContain('Lạc rang')
+    expect(host.querySelector('.ticket')?.textContent).toContain('Lạc rang')
   })
 
   it('thực đơn tải lỗi thì phiếu tải xong không xóa mất báo lỗi', async () => {
@@ -119,7 +124,7 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
       return {}
     }
     if (path.endsWith('/tickets') && remaining) return [{
-      lineId: 4, orderId: 8, status: 'IN_PROGRESS', tableCodes: ['A02'], menuItemName: 'Bia hơi',
+      lineId: 4, orderId: 8, status: remaining === 4 ? 'SENT' : 'IN_PROGRESS', tableCodes: ['A02'], menuItemName: 'Bia hơi',
       remainingToPrepare: remaining, effectiveQty: 4, qtyPrepared: 4 - remaining, waitingMinutes: 2,
     }]
     return []
@@ -128,9 +133,13 @@ it('BR-B08: báo xong từng phần rồi chỉ gửi số còn lại', async ()
   await act(async () => host.querySelector<HTMLButtonElement>('.acts [aria-label="Bớt 1"]')!.click())
   const finish = () => host.querySelector<HTMLButtonElement>('.acts .ok')!.click()
   expect(host.textContent).toContain('Xong 3/4')
+  tick = 0
   await act(async () => finish())
   expect(remaining).toBe(1)
   expect(host.textContent).toContain('đã xong 3/4')
+  await act(async () => finish()) // chạm đúp: số trên nút vừa đổi nên bỏ qua
+  expect(remaining).toBe(1)
+  tick = 1000
   await act(async () => finish())
   expect(remaining).toBe(0)
   expect(host.querySelector('.ticket-line')).toBeNull()
@@ -153,12 +162,51 @@ it('BR-B08: bếp chạm "Xong ngay" hai lần mới báo xong vì không lùi l
   expect(sent).toEqual([{ action: 'READY', qty: 2 }])
 })
 
-it('dải tổng tách phần chưa làm, đang làm và phần có ghi chú', async () => {
+it('BR-B08: mẻ đổi sang bàn khác thì phải chạm "Xong ngay" lại từ đầu', async () => {
+  let line = nem
+  apiMock.mockImplementation(async (path: string) => (path.endsWith('/tickets') ? [line] : []))
+  await act(async () => root.render(<StationTickets station="KITCHEN" />))
+  const finish = () => host.querySelector<HTMLButtonElement>('.acts button:not([type="button"])')!
+  await act(async () => finish().click())
+  expect(finish().textContent).toContain('Chạm lại')
+  line = { ...nem, lineId: 9, orderId: 9, tableCodes: ['A09'] }
+  await act(async () => handlers.get('order.sent')?.())
+  expect(finish().textContent).toBe('Xong ngay 2')
+  line = nem // quay về mẻ cũ: xác nhận cũ không được sống lại
+  await act(async () => handlers.get('order.sent')?.())
+  expect(finish().textContent).toBe('Xong ngay 2')
+})
+
+it('gộp theo món: phần chưa làm, đang làm và phần có ghi chú tách mẻ riêng', async () => {
   apiMock.mockImplementation(async (path: string) => path.endsWith('/tickets')
     ? [nem, { ...nem, lineId: 2, orderId: 2, remainingToPrepare: 1, note: 'ít cay' }, { ...nem, lineId: 3, orderId: 3, status: 'IN_PROGRESS', remainingToPrepare: 4 }]
     : [])
   await act(async () => root.render(<StationTickets station="KITCHEN" />))
-  expect(host.querySelector('.to-make')?.textContent).toBe('3 Nem (đĩa) · 1 có ghi chú · đang làm 4')
+  expect(host.querySelectorAll('.ticket')).toHaveLength(1)
+  expect(host.querySelector('.ticket .total')?.textContent).toBe('3')
+  expect([...host.querySelectorAll('.ticket-line .state')].map((el) => el.textContent)).toEqual(['Chưa làm 2', 'Chưa làm 1', 'Đang làm 4'])
+})
+
+it('BR-B08: báo xong một mẻ thì bàn gửi trước nhận trước; lỗi giữa chừng vẫn hiện sau khi tải lại', async () => {
+  const sent: unknown[] = []
+  const cooking = { ...nem, status: 'IN_PROGRESS' }
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') {
+      if (path.includes('/3/')) throw new Error('Món đã hủy')
+      sent.push([path, JSON.parse(String(init.body))])
+      return {}
+    }
+    return path.endsWith('/tickets') ? [cooking, { ...cooking, lineId: 2, orderId: 2, tableCodes: ['A02'] }, { ...cooking, lineId: 3, orderId: 3, tableCodes: ['A03'] }] : []
+  })
+  await act(async () => root.render(<StationTickets station="KITCHEN" />))
+  const finish = () => host.querySelector<HTMLButtonElement>('.acts .ok')!.click()
+  for (let i = 0; i < 3; i++) await act(async () => host.querySelector<HTMLButtonElement>('.acts [aria-label="Bớt 1"]')!.click())
+  await act(async () => finish())
+  const first = ['/order-lines/1/status', { action: 'READY', qty: 2 }]
+  expect(sent).toEqual([first, ['/order-lines/2/status', { action: 'READY', qty: 1 }]])
+  await act(async () => finish())
+  expect(sent.slice(2)).toEqual([first, ['/order-lines/2/status', { action: 'READY', qty: 2 }]])
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Món đã hủy')
 })
 
 it('BR-B09: số phút chờ tự tải lại; chưa tải được thì không báo hết phiếu', async () => {

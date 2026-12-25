@@ -34,35 +34,81 @@ interface TicketLine {
   note: string | null
 }
 
+// Các bàn cùng gọi một món, cùng tình trạng, cùng ghi chú: làm chung một mẻ.
+interface Batch { key: string; status: TicketLine['status']; note: string | null; lines: TicketLine[] }
+
+const total = (lines: TicketLine[]) => lines.reduce((n, l) => n + l.remainingToPrepare, 0)
+
+/** Gộp dòng món thành thẻ theo món, giữ thứ tự gửi trước đứng trước như backend trả về (BR-B08). */
+function byDish(tickets: TicketLine[]) {
+  const dishes = new Map<string, { name: string; unit: string; batches: Map<string, Batch> }>()
+  for (const line of tickets) {
+    const id = `${line.menuItemName}|${line.saleUnitName}`
+    const dish = dishes.get(id) ?? { name: line.menuItemName, unit: line.saleUnitName, batches: new Map<string, Batch>() }
+    const key = `${line.status}|${line.note ?? ''}`
+    const batch = dish.batches.get(key) ?? { key, status: line.status, note: line.note, lines: [] }
+    batch.lines.push(line)
+    dish.batches.set(key, batch)
+    dishes.set(id, dish)
+  }
+  return [...dishes].map(([id, { name, unit, batches }]) => {
+    const list = [...batches.values()]
+    const lines = list.flatMap((b) => b.lines)
+    return {
+      id, name, unit, batches: list,
+      todo: total(lines.filter((l) => l.status === 'SENT')), // phần đang làm tách riêng để không làm thừa
+      doing: total(lines.filter((l) => l.status !== 'SENT')),
+      late: lines.some((l) => l.isLate),
+      waiting: Math.max(...lines.map((l) => l.waitingMinutes)),
+    }
+  })
+}
+
 // BR-B08: số báo xong là phần vừa làm thêm, không phải số cộng dồn.
 // Bếp: món chưa bắt đầu thì "Bắt đầu" là nút chính; "Xong ngay" phải chạm hai lần vì báo xong rồi không lùi được.
-function TicketActions({ line, station, disabled, update }: {
-  line: TicketLine
+function BatchActions({ batch, name, station, disabled, update }: {
+  batch: Batch
+  name: string
   station: 'KITCHEN' | 'BAR'
   disabled: boolean
-  update: (lineId: number, action: 'START' | 'READY', qty?: number) => Promise<void>
+  update: (lines: TicketLine[], action: 'START' | 'READY', qty: number) => Promise<void>
 }) {
-  const remaining = line.remainingToPrepare
-  const [qty, setQty] = useState(remaining)
-  const [asking, setAsking] = useState(false)
-  const careful = station === 'KITCHEN' && line.status === 'SENT'
+  const remaining = total(batch.lines)
+  const [picked, setPicked] = useState<number | null>(null) // null: cả mẻ
+  const qty = Math.min(picked ?? remaining, remaining)
+  // Xác nhận chỉ đúng cho mẻ đang thấy: bàn khác gọi thêm hoặc hủy thì phải chạm lại từ đầu.
+  const content = batch.lines.map((l) => `${l.lineId}:${l.remainingToPrepare}`).join()
+  const [askingFor, setAskingFor] = useState('')
+  const asking = askingFor === content
+  if (askingFor && !asking) setAskingFor('') // bỏ hẳn, kẻo mẻ quay về như cũ thì xác nhận cũ sống lại
+  const waiting = batch.status === 'SENT'
+  const careful = station === 'KITCHEN' && waiting
   useEffect(() => {
     if (!asking) return
-    const timer = window.setTimeout(() => setAsking(false), 5000)
+    const timer = window.setTimeout(() => setAskingFor(''), 5000)
     return () => window.clearTimeout(timer)
   }, [asking])
+  // Mẻ vừa đổi thì số trên nút đổi ngay dưới ngón tay: bỏ qua cú chạm trong nửa giây đó, vì báo xong không lùi được.
+  // Mẻ mới hiện cũng tính, để chạm đúp không ăn sang mẻ sau.
+  const changedAt = useRef(0)
+  useEffect(() => { changedAt.current = Date.now() }, [content])
+  const send = (action: 'START' | 'READY', n: number) => {
+    if (Date.now() - changedAt.current < 500) return
+    setAskingFor('')
+    void update(batch.lines, action, n).then(() => setPicked(null))
+  }
   return (
     <form className="acts" onSubmit={(e) => {
       e.preventDefault()
-      if (careful && !asking) return setAsking(true)
-      void update(line.lineId, 'READY', qty)
+      if (careful && !asking) return setAskingFor(content)
+      send('READY', qty)
     }}>
-      {line.status === 'SENT' && (
-        <button type="button" className={careful ? 'start' : 'secondary'} disabled={disabled} onClick={() => void update(line.lineId, 'START')}>Bắt đầu</button>
+      {waiting && (
+        <button type="button" className={careful ? 'start' : 'secondary'} disabled={disabled} onClick={() => send('START', remaining)}>Bắt đầu{remaining > 1 ? ` ${remaining}` : ''}</button>
       )}
-      {remaining > 1 && <Stepper label={`Số vừa làm xong ${line.menuItemName}`} value={qty} min={1} max={remaining} disabled={disabled} onChange={(n) => { setAsking(false); setQty(n) }} />}
+      {remaining > 1 && <Stepper label={`Số vừa làm xong ${name}`} value={qty} min={1} max={remaining} disabled={disabled} onChange={(n) => { setAskingFor(''); setPicked(n) }} />}
       <button className={careful && !asking ? 'secondary' : 'ok'} disabled={disabled}>
-        {asking ? `Chạm lại: xong ${qty}` : qty < remaining ? `Xong ${qty}/${remaining}` : `${line.status === 'SENT' ? 'Xong ngay' : 'Xong'}${remaining > 1 ? ` ${qty}` : ''}`}
+        {asking ? `Chạm lại: xong ${qty}` : qty < remaining ? `Xong ${qty}/${remaining}` : `${waiting ? 'Xong ngay' : 'Xong'}${remaining > 1 ? ` ${qty}` : ''}`}
       </button>
     </form>
   )
@@ -76,7 +122,8 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [affectedMenuName, setAffectedMenuName] = useState('')
   const [error, setError] = useState('')
   const [menuError, setMenuError] = useState('') // riêng, kẻo phiếu tải xong thì xóa mất
-  const [busy, setBusy] = useState<number | null>(null)
+  const [actionError, setActionError] = useState('') // riêng, kẻo phiếu tải lại xong thì xóa mất
+  const [busy, setBusy] = useState(false)
 
   // BR-B08: phản hồi cũ về muộn không được ghi đè danh sách phiếu mới.
   const ticketRequest = useRef({ sent: 0, displayed: 0 })
@@ -88,7 +135,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         if (request < requests.displayed) return
         requests.displayed = request
         setTickets(lines)
-        setError('')
+        if (request === requests.sent) setError('')
       })
       .catch((err) => { if (request === requests.sent) setError((err as Error).message) })
   }, [station])
@@ -132,44 +179,36 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   )
   useRealtimeEvent('reconnected', loadAll)
 
-  async function update(lineId: number, action: 'START' | 'READY', qty?: number) {
-    setBusy(lineId)
-    setError('')
+  // Báo xong một mẻ: bàn gửi trước nhận trước (BR-B08). Mỗi dòng món vẫn là một lần cập nhật riêng để phục vụ của từng bàn được báo (BR-B09).
+  async function update(lines: TicketLine[], action: 'START' | 'READY', qty: number) {
+    setBusy(true)
+    setActionError('')
     try {
-      await api(`/order-lines/${lineId}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ action, qty }),
-      })
-      await loadTickets()
+      let left = qty
+      for (const line of lines) {
+        const n = Math.min(left, line.remainingToPrepare)
+        if (!n) break
+        await api(`/order-lines/${line.lineId}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify(action === 'READY' ? { action, qty: n } : { action }),
+        })
+        left -= n
+      }
     } catch (err) {
-      setError((err as Error).message)
+      setActionError((err as Error).message)
     } finally {
-      setBusy(null)
+      await loadTickets() // lỗi giữa mẻ thì các bàn đã báo vẫn được ghi: tải lại để thấy đúng phần còn
+      setBusy(false)
     }
   }
 
-  // Một phiếu cho một lượt gửi của một bàn (cùng orderId), giữ thứ tự cũ nhất trước như backend trả về.
-  const byOrder = new Map<number, TicketLine[]>()
-  for (const t of tickets ?? []) byOrder.set(t.orderId, [...(byOrder.get(t.orderId) ?? []), t])
-  const orders = [...byOrder.values()]
-  // Cộng món giống nhau của mọi phiếu để làm chung một mẻ; phần đang làm và phần có ghi chú tách riêng để không làm thừa, làm nhầm.
-  const totals = new Map<string, { todo: number; doing: number; noted: number }>()
-  for (const t of tickets ?? []) {
-    const name = `${t.menuItemName} (${t.saleUnitName})`
-    const sum = totals.get(name) ?? { todo: 0, doing: 0, noted: 0 }
-    if (t.status === 'IN_PROGRESS') sum.doing += t.remainingToPrepare
-    else {
-      sum.todo += t.remainingToPrepare
-      if (t.note) sum.noted += t.remainingToPrepare
-    }
-    totals.set(name, sum)
-  }
+  const dishes = byDish(tickets ?? [])
   const visibleMenu = menu.filter((item) => fold(item.name).includes(fold(query.trim()))).sort((a, b) => Number(b.soldOut) - Number(a.soldOut))
-  const lateCount = orders.filter((lines) => lines.some((line) => line.isLate)).length
+  const lateCount = dishes.filter((d) => d.late).length
 
   async function setAvailability(item: MenuItem) {
-    setBusy(item.id)
-    setError('')
+    setBusy(true)
+    setActionError('')
     setAffectedLines([])
     setAffectedMenuName('')
     try {
@@ -181,17 +220,17 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
       setAffectedLines(r.item.soldOut ? r.affectedLines : [])
       loadAll()
     } catch (err) {
-      setError((err as Error).message)
+      setActionError((err as Error).message)
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
 
   return (
     <section>
       <div className="station-title">
-        <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'} · {orders.length} phiếu</h2>
-        {lateCount > 0 && <strong>{lateCount} phiếu chậm</strong>}
+        <h2>{station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'} · {dishes.length} món đang chờ</h2>
+        {lateCount > 0 && <strong>{lateCount} món chậm</strong>}
       </div>
       <details className="disclosure stock">
         <summary>Tình trạng thực đơn · {menu.filter((item) => item.soldOut).length} món hết</summary>
@@ -201,7 +240,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
           {visibleMenu.map((item) => (
             <div className="stock-item" key={item.id}>
               <span>{item.name}{item.soldOut && <strong> · Hết món</strong>}</span>
-              <button className="secondary" disabled={busy !== null} onClick={() => void setAvailability(item)}>
+              <button className="secondary" disabled={busy} onClick={() => void setAvailability(item)}>
                 {item.soldOut ? 'Báo có lại' : 'Báo hết'}
               </button>
             </div>
@@ -222,47 +261,35 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {actionError && <p className="error" role="alert">{actionError}</p>}
       {menuError && <p className="error" role="alert">{menuError}</p>}
-      {tickets === null && !error && <p>Đang tải phiếu…</p>}
-      {tickets?.length === 0 && !error && <p className="muted">Không có phiếu đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
-      {orders.length > 1 && (
-        <ul className="to-make" aria-label="Tổng cần làm">
-          {[...totals].sort(([, a], [, b]) => b.todo - a.todo || b.doing - a.doing).map(([name, { todo, doing, noted }]) => (
-            <li key={name} className={todo ? undefined : 'started'}>
-              {todo > 0 && <b>{todo}</b>} {name}
-              {noted > 0 && <span className="noted"> · {noted} có ghi chú</span>}
-              {doing > 0 && <span className="doing"> · đang làm {doing}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {tickets === null && !error && <p>Đang tải món…</p>}
+      {tickets?.length === 0 && !error && <p className="muted">Không có món đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
       <div className="tickets">
-        {orders.map((lines) => {
-          const late = lines.some((l) => l.isLate)
-          return (
-            <article className={`ticket${late ? ' late' : ''}`} key={lines[0].orderId}>
-              <header>
-                <span className="code">Bàn {lines[0].tableCodes.join(', ')}</span>
-                <span className="age">
-                  {Math.max(...lines.map((l) => l.waitingMinutes))} phút{late ? ' · chậm' : ''}
-                  {lines[0].sentAt && <small>gửi {new Date(lines[0].sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</small>}
-                </span>
-              </header>
-              {lines.map((line) => (
-                <div className="ticket-line" key={line.lineId}>
-                  <span className="qty">{line.remainingToPrepare}</span>
-                  <div className="what">
-                    <strong>{line.menuItemName}</strong> <span className="muted">{line.saleUnitName}</span>
-                    {line.qtyPrepared > 0 && <span className="muted"> · đã xong {line.qtyPrepared}/{line.effectiveQty}</span>}
-                    {line.status === 'IN_PROGRESS' && <span className="doing"> · đang làm</span>}
-                    {line.note && <p className="note">Ghi chú: {line.note}</p>}
-                  </div>
-                  <TicketActions key={`${line.status}-${line.remainingToPrepare}`} line={line} station={station} disabled={busy !== null} update={update} />
-                </div>
-              ))}
-            </article>
-          )
-        })}
+        {dishes.map((dish) => (
+          <article className={`ticket${dish.late ? ' late' : ''}`} key={dish.id}>
+            <header>
+              <span className={`total${dish.todo ? '' : ' doing'}`}>{dish.todo || dish.doing}</span>
+              <h3>{dish.name} <small>{dish.unit}</small></h3>
+              <span className="age">{dish.waiting} phút{dish.late && <small>chậm</small>}</span>
+            </header>
+            {dish.batches.map((batch) => (
+              <div className="ticket-line" key={batch.key}>
+                <p className={batch.status === 'SENT' ? 'state' : 'state doing'}>{batch.status === 'SENT' ? 'Chưa làm' : 'Đang làm'} {total(batch.lines)}</p>
+                {batch.note && <p className="note">Ghi chú: {batch.note}</p>}
+                <ul>
+                  {batch.lines.map((line) => (
+                    <li key={line.lineId} className={line.isLate ? 'late' : undefined}>
+                      <strong>Bàn {line.tableCodes.join(', ')}:</strong> {line.remainingToPrepare} {dish.unit}
+                      {line.qtyPrepared > 0 && ` (đã xong ${line.qtyPrepared}/${line.effectiveQty})`} · {line.waitingMinutes} phút
+                    </li>
+                  ))}
+                </ul>
+                <BatchActions batch={batch} name={dish.name} station={station} disabled={busy} update={update} />
+              </div>
+            ))}
+          </article>
+        ))}
       </div>
     </section>
   )

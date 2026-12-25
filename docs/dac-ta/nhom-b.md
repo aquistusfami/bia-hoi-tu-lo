@@ -82,29 +82,30 @@ Biểu đồ hoạt động: [`activity-che-bien.puml`](../uml/nhom-b/activity-c
 | Mục đích | Điều phối thứ tự chế biến tại bếp/quầy và thông báo tức thời cho phục vụ khi món hoàn thành |
 | Tiền điều kiện | Nhân viên bếp/quầy đã đăng nhập (UC-G01), đang trong ca **Mở** (BR-F01); có dòng món ở trạng thái **Đã gửi** hoặc **Đang làm** thuộc trạm mình |
 | Hậu điều kiện (thành công) | Dòng món cập nhật số lượng đã chuẩn bị và chuyển sang **Đang làm** hoặc **Sẵn sàng**; phục vụ và khách (qua QR) nhận cập nhật thời gian thực |
-| Hậu điều kiện (thất bại) | Trạng thái và số lượng dòng món không thay đổi |
+| Hậu điều kiện (thất bại) | Trạng thái và số lượng của dòng món bị lỗi không thay đổi |
 
 **Luồng sự kiện chính**
 
 1. Nhân viên bếp hoặc quầy bia mở màn hình điều phối của trạm (`KITCHEN` hoặc `BAR`).
-2. Hệ thống hiển thị danh sách các phiếu/dòng món ở trạng thái **Đã gửi** và **Đang làm**, sắp xếp theo thứ tự thời gian gửi tăng dần (FIFO - BR-B08), kèm thời gian đã chờ.
-3. Nhân viên chọn dòng món ở đầu hàng đợi và bấm "Bắt đầu làm".
-4. Hệ thống cập nhật trạng thái dòng món từ **Đã gửi** sang **Đang làm** (BR-B08) và phát WebSocket cập nhật trạng thái lên trang QR của phiên (BR-B12).
-5. Sau khi chế biến/pha chế xong, nhân viên bấm "Báo sẵn sàng" cho toàn bộ số lượng của dòng món.
-6. Hệ thống cập nhật `qtyPrepared` bằng số lượng còn hiệu lực (`qtyOrdered - qtyCancelled`), chuyển trạng thái dòng món sang **Sẵn sàng** (BR-B08).
-7. Hệ thống đẩy thông báo qua WebSocket tới nhân viên phục vụ phụ trách khu vực của bàn đó (BR-B09) và cập nhật trang QR của phiên. Use case kết thúc.
+2. Hệ thống hiển thị các dòng món ở trạng thái **Đã gửi** và **Đang làm**, gộp theo món: tổng số cần làm và tên món ở trên, bên dưới là các bàn đang chờ kèm số lượng, thời gian đã chờ. Món có bàn gửi sớm nhất đứng trước (BR-B08); phần có ghi chú riêng và phần đang làm tách thành mẻ riêng.
+3. Nhân viên chọn món ở đầu hàng đợi và bấm "Bắt đầu" cho cả mẻ.
+4. Hệ thống cập nhật trạng thái từng dòng món trong mẻ từ **Đã gửi** sang **Đang làm** (BR-B08) và phát WebSocket cập nhật trạng thái lên trang QR của phiên (BR-B12).
+5. Sau khi chế biến/pha chế xong, nhân viên bấm "Xong" một lần cho cả mẻ.
+6. Với từng dòng món trong mẻ, hệ thống cập nhật `qtyPrepared` bằng số lượng còn hiệu lực (`qtyOrdered - qtyCancelled`), chuyển trạng thái dòng món sang **Sẵn sàng** (BR-B08).
+7. Hệ thống đẩy thông báo qua WebSocket tới nhân viên phục vụ phụ trách khu vực của từng bàn (BR-B09) và cập nhật trang QR của phiên. Use case kết thúc.
 
 **Luồng thay thế**
 
-- **A1 – Chuẩn bị và báo sẵn sàng từng phần** (bước 5–6): với dòng món gọi số lượng lớn (ví dụ 10 cốc bia hơi hoặc 3 đĩa đậu lướt ván), bếp/quầy làm xong trước một phần (ví dụ 5 cốc) và nhập số lượng hoàn thành là 5. Hệ thống cộng dồn `qtyPrepared = 5`, giữ nguyên trạng thái **Đang làm** cho tới khi làm đủ số lượng còn hiệu lực mới chuyển **Sẵn sàng**, đồng thời vẫn báo phục vụ mang phần đã xong ra trước (BR-B08, BR-B09).
+- **A1 – Chuẩn bị và báo sẵn sàng từng phần** (bước 5–6): với mẻ có số lượng lớn (ví dụ 10 cốc bia hơi hoặc 3 đĩa đậu lướt ván), bếp/quầy làm xong trước một phần (ví dụ 5 cốc) và nhập số lượng hoàn thành là 5. Hệ thống chia số đã xong cho bàn gửi trước (BR-B08); với dòng món mới xong một phần, hệ thống cộng dồn `qtyPrepared`, giữ nguyên trạng thái **Đang làm** cho tới khi làm đủ số lượng còn hiệu lực mới chuyển **Sẵn sàng**, đồng thời vẫn báo phục vụ mang phần đã xong ra trước (BR-B08, BR-B09).
 - **A2 – Món chờ quá thời gian quy định P06** (bất kỳ lúc nào khi dòng ở **Đã gửi** hoặc **Đang làm**): tác vụ quét định kỳ phát hiện thời gian từ lúc gửi (`sentAt`) đến hiện tại vượt quá tham số `P06` (mặc định 15 phút). Hệ thống đổi màu cảnh báo trên màn hình bếp/quầy và gửi thông báo chậm tới màn hình Quản ca, sơ đồ bàn đánh dấu bàn có món chậm (BR-B09).
-- **A3 – Bếp/quầy làm nhanh, bấm "Báo sẵn sàng" trực tiếp từ Đã gửi** (bước 3–5): với đồ uống đóng chai/lon lấy ngay, nhân viên quầy bấm "Sẵn sàng" trực tiếp. Hệ thống ghi nhận chuyển tiếp hợp lệ qua **Đang làm → Sẵn sàng** theo đúng quy tắc không nhảy lùi (BR-B08).
+- **A3 – Bếp/quầy làm nhanh, bấm "Xong ngay"** (bước 3–5): với món lấy ngay như đồ uống đóng chai/lon, nhân viên bỏ qua "Bắt đầu" và bấm "Xong ngay"; ở bếp phải chạm hai lần để xác nhận. Hệ thống chuyển thẳng dòng món từ **Đã gửi** sang **Sẵn sàng**, không ghi trạng thái **Đang làm** ở giữa; vẫn là chuyển tới nên không trái quy tắc không nhảy lùi (BR-B08). Mới xong một phần thì theo A1.
 - **A4 – Chuyển bàn trong lúc món đang chế biến** (bước 2–5): khi phục vụ thực hiện chuyển bàn (UC-D01), hệ thống tự động cập nhật tên bàn mới trên phiếu của bếp/quầy và phát thông báo đổi bàn mà không tạo lại order (BR-D02).
 - **A5 – Mất kết nối WebSocket và kết nối lại** (bước 2): khi mạng Wi-Fi chập chờn rồi có lại, màn hình bếp/quầy tự động gọi API tải lại toàn bộ danh sách phiếu đang mở từ CSDL để đảm bảo không sót phiếu (NFR04).
+- **A6 – Lỗi giữa mẻ có nhiều bàn** (bước 4 hoặc 6; ví dụ một bàn vừa hủy món): hệ thống ghi lần lượt từng dòng món, dừng ở dòng bị lỗi và báo lý do. Các bàn đã ghi trước đó giữ nguyên, danh sách tải lại để bếp/quầy thấy đúng phần còn phải báo.
 
 **Yêu cầu đặc biệt**
 
-- Ràng buộc chuyển trạng thái một chiều: chỉ đi theo chiều **Đã gửi → Đang làm → Sẵn sàng**, tuyệt đối không cho phép thao tác nhảy lùi trạng thái (trừ luồng hủy món ở UC-C02 theo BR-B08).
+- Ràng buộc chuyển trạng thái một chiều: chỉ đi theo chiều **Đã gửi → Đang làm → Sẵn sàng** (làm nhanh theo A3 thì bỏ qua **Đang làm**), tuyệt đối không cho phép thao tác nhảy lùi trạng thái (trừ luồng hủy món ở UC-C02 theo BR-B08).
 - Giao diện tối ưu cho môi trường bếp/quầy: cỡ chữ $\ge 16\text{px}$, nút bấm $\ge 44\text{px}$, phân biệt trạng thái bằng cả màu sắc và nhãn chữ (NFR09).
 
 ---

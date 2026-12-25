@@ -327,3 +327,23 @@ it('BR-D09: bàn vừa đổi khách ở máy khác thì không ghép nhầm và
   expect(attach).not.toHaveBeenCalled()
   expect(host.textContent).toContain('Bàn A1 vừa đổi khách')
 })
+
+it('BR-F02: sơ đồ mở sẵn khu được giao, tìm số bàn thì tìm cả quán', async () => {
+  const table = (id: number, code: string) => ({ id, code, capacity: 4, status: 'AVAILABLE' })
+  apiMock.mockImplementation(async (path: string) => path === '/floor-plan'
+    ? [{ id: 1, name: 'Tầng 1', tables: [table(1, '1')] }, { id: 2, name: 'Vỉa hè', tables: [table(2, '41')] }]
+    : [])
+  await act(async () => root.render(<FloorPlan onChange={() => {}} areaIds={[2]} />))
+  const codes = () => [...host.querySelectorAll('.table-tile .code')].map((el) => el.textContent)
+  expect(codes()).toEqual(['41'])
+  clickButton('Tất cả')
+  expect(codes()).toEqual(['1', '41'])
+  clickButton('Khu của tôi')
+  expect(codes()).toEqual(['41'])
+  const query = host.querySelector<HTMLInputElement>('[aria-label="Tìm số bàn"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(query, '1')
+    query.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(codes()).toEqual(['1', '41'])
+})

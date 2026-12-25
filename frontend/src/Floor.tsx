@@ -49,10 +49,12 @@ const reasons = {
 } as const
 
 // onOpenSession: chạm bàn đang có khách để mở phiên đó (phục vụ: gọi món UC-B01, thu ngân/quản ca: thanh toán UC-E01).
-export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; onOpenSession?: (sessionId: number) => void }) {
+// areaIds: khu người dùng nhận khi vào ca (BR-F02), sơ đồ mở sẵn các khu này.
+export function FloorPlan({ onChange, onOpenSession, areaIds = [] }: { onChange: () => void; onOpenSession?: (sessionId: number) => void; areaIds?: number[] }) {
   const [filter, setFilter] = useState(allTables)
   const [onlyFree, setOnlyFree] = useState(false)
   const [onlyMine, setOnlyMine] = useState(false)
+  const [myAreas, setMyAreas] = useState(true)
   const [areas, setAreas] = useState<Area[]>([])
   const [sessions, setSessions] = useState<MySession[]>([])
   const [busyInfo, setBusyInfo] = useState<BusyInfo[]>([])
@@ -213,7 +215,10 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const readyTotal = ready.reduce((n, l) => n + readyQty(l), 0)
   const pickedTables = tables.filter((t) => picked.includes(t.id))
   const seats = pickedTables.reduce((n, t) => n + t.capacity, 0)
-  const visible = areas.map((area) => ({
+  const hasMyAreas = areas.some((a) => areaIds.includes(a.id)) && areas.some((a) => !areaIds.includes(a.id))
+  const inMyAreas = hasMyAreas && myAreas
+  // Đang gõ tìm số bàn thì tìm cả quán, kẻo bàn ở khu khác báo là không có.
+  const visible = areas.filter((a) => !inMyAreas || !!filter.code.trim() || areaIds.includes(a.id)).map((area) => ({
     ...area,
     tables: area.tables.filter((t) => matchesTable(filter, area.name, t.code) && (!onlyFree || free.includes(t)) && (!onlyMine || !!mineOf(t.id))),
   })).filter((area) => area.tables.length)
@@ -259,18 +264,21 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       </div>
       <input className="find-table" type="search" aria-label="Tìm số bàn" placeholder="Tìm số bàn" value={filter.code} onChange={(e) => setFilter({ ...filter, code: e.target.value })} />
       <div className="chips" role="group" aria-label="Khu vực">
+        {hasMyAreas && (
+          <button type="button" className="chip" aria-pressed={inMyAreas} onClick={() => { setMyAreas(true); setOnlyMine(false); setFilter({ ...filter, area: '' }) }}>Khu của tôi</button>
+        )}
         {['', ...areas.map((a) => a.name)].map((name) => (
-          <button key={name} type="button" className="chip" aria-pressed={!onlyMine && filter.area === name} onClick={() => { setOnlyMine(false); setFilter({ ...filter, area: name }) }}>{name || 'Tất cả'}</button>
+          <button key={name} type="button" className="chip" aria-pressed={!onlyMine && !inMyAreas && filter.area === name} onClick={() => { setMyAreas(false); setOnlyMine(false); setFilter({ ...filter, area: name }) }}>{name || 'Tất cả'}</button>
         ))}
         {(sessions.length > 0 || onlyMine) && (
-          <button type="button" className="chip" aria-pressed={onlyMine} onClick={() => { setOnlyMine(true); setOnlyFree(false); setFilter({ ...filter, area: '' }) }}>Bàn của tôi</button>
+          <button type="button" className="chip" aria-pressed={onlyMine} onClick={() => { setMyAreas(false); setOnlyMine(true); setOnlyFree(false); setFilter({ ...filter, area: '' }) }}>Bàn của tôi</button>
         )}
       </div>
       {areas.length > 0 && free.length === 0 && <p role="status">Không còn bàn phù hợp. Vui lòng báo khách chờ hoặc từ chối nhận khách.</p>}
       {!!areas.length && !visible.length && (
         <div className="row">
           <span role="status">Không có bàn khớp bộ lọc.</span>
-          <button className="secondary" onClick={() => { setFilter(allTables); setOnlyFree(false); setOnlyMine(false) }}>Xóa bộ lọc</button>
+          <button className="secondary" onClick={() => { setFilter(allTables); setMyAreas(false); setOnlyFree(false); setOnlyMine(false) }}>Xóa bộ lọc</button>
         </div>
       )}
       {visible.map((area) => (
