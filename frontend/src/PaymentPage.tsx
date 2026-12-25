@@ -25,6 +25,7 @@ interface Payment {
   excessStatus: 'AWAITING_REFUND' | 'REFUNDED' | null
   tenderedAmount: number | null
   changeAmount: number | null
+  requestKey: string
 }
 interface Invoice extends Bill {
   id: number
@@ -45,6 +46,7 @@ interface Seller { name: string; address: string; taxCode: string }
 // GET /payments/:id/transfer-qr (BR-E11): tài khoản theo P20, demo = tài khoản thử.
 interface TransferQr { amount: number; content: string; bankBin: string; accountNo: string; accountName: string; demo: boolean; payload: string }
 
+const wholeMoney = /^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/ // "150000.00" không phải 15.000.000
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
 const methodName = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ' }
@@ -166,6 +168,9 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
   const [checked, setChecked] = useState(false)
+  const [checkedElsewhere, setCheckedElsewhere] = useState(false) // máy khác kiểm xong khi máy này đang nhập dở đồ trả
+  const entering = useRef(false)
+  const noteEntering = useCallback((on: boolean) => { entering.current = on }, [])
   // BR-E05: chưa xác minh được phiếu tạm tính; 'login' khi máy chủ báo hết phiên đăng nhập (401).
   const [verifyWarning, setVerifyWarning] = useState<'unverified' | 'login' | null>(null)
   const [bill, setBill] = useState<PreBill | null>(null)
@@ -304,6 +309,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   }, [session.status, requestPayment, run, prebill])
 
   const onChecked = useCallback(() => {
+    setCheckedElsewhere(false)
     setChecked(true)
     void run(prebill)
   }, [run, prebill])
@@ -312,6 +318,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   useRealtimeEvent<{ sessionId: number }>('session.items_checked', useCallback(({ sessionId }) => {
     if (sessionId !== session.id || !requested || checked) return
     setUnserved([]) // máy chủ chỉ ghi khi không còn món chưa phục vụ
+    if (entering.current) return setCheckedElsewhere(true) // giữ số đồ trả đang nhập, kẻo khách bị tính cả đồ đã trả
     onChecked()
   }, [session.id, requested, checked, onChecked]))
 
@@ -391,7 +398,13 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
         <>
-          <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
+          {checkedElsewhere && (
+            <div className="notice" role="status">
+              <p>Máy khác vừa xác nhận đã kiểm đồ. Khách có trả đồ thì gửi quầy xác nhận trước khi sang tạm tính.</p>
+              <button type="button" className="secondary" onClick={onChecked}>Sang tạm tính</button>
+            </div>
+          )}
+          <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} onEntering={noteEntering} />
           <details className="disclosure exceptions">
             <summary>Việc khác</summary>
             <div className="row"><WriteOffForm sessionId={session.id} onDone={onClosed} /></div>
@@ -579,10 +592,14 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     if (shownVersion.current === invoice.version) return
     shownVersion.current = invoice.version
     if (!request.current) return
+    // Khoản vừa gửi đã được ghi thì vẫn phải báo tiền thừa cho thu ngân trả khách (BR-E09).
+    const { key } = request.current
+    const recorded = invoice.payments.find((p) => p.requestKey === key)
+    if (recorded) setChange(recorded.changeAmount)
     request.current = null
     setAmount('')
     setError('Hóa đơn vừa thay đổi, có thể khoản vừa gửi đã được ghi. Xem các khoản đã thu rồi nhập lại số tiền.')
-  }, [invoice.version])
+  }, [invoice.version, invoice.payments])
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
   const [discounting, setDiscounting] = useState(false)
   const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
@@ -648,6 +665,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     const payment = method === 'CASH' ? { method, tendered: value } : { method, amount: value }
     const content = JSON.stringify(payment)
     if (request.current?.content !== content) request.current = { key: createIdempotencyKey(), content }
+    setChange(null) // tiền thừa của lần thu trước
     const r = await send(`/invoices/${invoice.id}/payments`, { ...payment, invoiceVersion: invoice.version, requestKey: request.current.key })
     if (r) {
       setChange(method === 'CASH' ? r.change : null)
@@ -778,7 +796,8 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
-              onPaste={(e) => { if (!/^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/.test(e.clipboardData.getData('text'))) e.preventDefault() }} // "150000.00" không phải 15.000.000
+              onPaste={(e) => { if (!wholeMoney.test(e.clipboardData.getData('text'))) e.preventDefault() }}
+              onDrop={(e) => { if (!wholeMoney.test(e.dataTransfer.getData('text'))) e.preventDefault() }}
               value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
                 // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
                 const digits = e.target.value.replace(/[.\sđ]/g, '')

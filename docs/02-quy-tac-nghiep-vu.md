@@ -126,7 +126,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-F01 | Nhân viên chỉ thao tác nghiệp vụ khi đang trong một ca đã nhận; mỗi ca có một quản ca chịu trách nhiệm. | NV01 | Ràng buộc |
+| BR-F01 | Nhân viên chỉ thao tác nghiệp vụ khi đang trong một ca đã nhận; mỗi ca có một quản ca chịu trách nhiệm. Thao tác chỉ xem không yêu cầu đang trong ca, chỉ kiểm quyền theo vai trò; riêng danh sách lấy theo khu vực được giao (phiên đang mở, món chờ mang) vẫn cần ca đang mở. | NV01 | Ràng buộc |
 | BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. | NV01, NV17 | Kích hoạt |
 | BR-F03 | Ca và phiên độc lập: kết thúc ca không đóng phiên, không đổi order hay hóa đơn. | NV17 | Ràng buộc |
 | BR-F04 | Nhân viên phục vụ còn phiên đang mở chỉ kết thúc ca khi đã bàn giao cho người nhận hoặc quản ca. | NV17 | Ràng buộc |

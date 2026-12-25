@@ -49,7 +49,7 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
 
   return (
     <form className="card" onSubmit={submit}>
-      <h1>{current ? 'Màn hình đã khóa' : 'Bia hơi Tự Lo'}</h1>
+      <h1>{current ? 'Màn hình đã khóa' : <img className="logo" src="/logo.svg" alt="Bia hơi Tự Lo" />}</h1>
       {current && <p className="hint">Không thao tác quá lâu nên màn hình tự khóa. Dữ liệu đang nhập vẫn được giữ.</p>}
       {mode === 'pin' ? (
         <>
@@ -179,6 +179,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
     if (isSupervisor) api<LateLine[]>('/overdue-lines').then((rows) => setLate(rows.filter((l) => !lateSeen.current.has(l.lineId)))).catch(() => {})
   }, [isSupervisor])
   useRealtimeEvent('dispatch.overdue', loadLate)
+  // Máy chủ chỉ báo mỗi món một lần, nên lần tải bị lỗi phải có lần sau bù.
+  useEffect(() => {
+    const timer = setInterval(loadLate, 60_000)
+    return () => clearInterval(timer)
+  }, [loadLate])
   useRealtimeEvent('reconnected', loadLate)
   const areaIds = shift?.areas.map((a) => a.areaId) ?? []
   const canServe = !!shift && viewsFor[user.role].includes('serve')
@@ -243,6 +248,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   return (
     <div className="app">
       <header className="topbar">
+        <img src="/favicon.svg" alt="" width="36" height="36" />
         <div className="brand">
           <b>Bia hơi Tự Lo</b>
           <span>{roleName[user.role]} · {user.fullName}</span>

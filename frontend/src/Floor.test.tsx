@@ -308,3 +308,22 @@ it('lỗi mạng một nhịp giữ khung bàn đang mở, hai nhịp liền th�
     vi.useRealTimers()
   }
 })
+
+it('BR-D09: bàn vừa đổi khách ở máy khác thì không ghép nhầm vào phiên cũ', async () => {
+  let current = busy
+  const attach = vi.fn()
+  mockFloor(async (path) => { if (path.endsWith('/attach-tables')) attach(); return undefined })
+  const base = apiMock.getMockImplementation()!
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) =>
+    path === '/checkout/sessions' ? current : path === '/sessions/open' ? [] : base(path, init))
+  act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+  await flush()
+  clickTable('A1')
+  clickButton('Ghép bàn')
+  act(() => { host.querySelector<HTMLInputElement>('.transfer input[type="checkbox"]')!.click() })
+  current = [{ ...busy[0], tables: ['B1'] }, busy[1]]
+  clickButton('Ghép bàn')
+  await flush()
+  expect(attach).not.toHaveBeenCalled()
+  expect(host.textContent).toContain('Bàn A1 vừa đổi khách')
+})

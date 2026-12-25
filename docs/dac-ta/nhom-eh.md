@@ -48,7 +48,7 @@ Quy ước chung cho cả nhóm:
 6. Hệ thống gửi yêu cầu xác nhận tới màn hình quầy bia.
 7. Quầy bia nhận lại đồ, xác nhận đúng số lượng. Hệ thống cộng số đã trả của dòng món (BR-C08): đơn vị thường cộng vào số đã trả `qtyReturned` (đếm theo đơn vị bán), dòng két cộng vào số chai đã trả `bottlesReturned`; nếu dòng không còn số lượng tính tiền (đơn vị thường trả hết phần chưa miễn, hoặc dòng két trả hết số chai đã phục vụ chưa miễn) thì chuyển sang **Đã trả**. Hết yêu cầu chờ thì hệ thống ghi phiên đã kiểm đồ (ai, lúc nào) và báo thu ngân (BR-E02).
 8. Thu ngân mở bàn đã kiểm đồ thì vào thẳng bước này. Hệ thống tính **tạm tính** theo mục 2: từng dòng (món, đơn vị bán, số lượng tính tiền, đơn giá đã chốt lúc gọi, thành tiền), tổng tiền hàng, giảm giá (nếu đã có hóa đơn Mở/Trả một phần), thuế theo nhóm (tham khảo), số đã thu và **còn phải trả** (BR-E03, BR-E04, BR-E06, BR-H03).
-9. Hệ thống hiện phiếu tạm tính; nhân viên in hoặc đưa màn hình cho khách xem. Phiếu ghi rõ "Tạm tính – chưa thu tiền" và thời điểm lập (BR-E05). Use case kết thúc; thu tiền theo UC-E02.
+9. Hệ thống hiện phiếu tạm tính; nhân viên in hoặc đưa màn hình cho khách xem. Màn hình ghi rõ chưa thu tiền và thời điểm lập; bản in ghi "PHIẾU TẠM TÍNH", "CHƯA THANH TOÁN", thời điểm lập và "Giá đã gồm thuế GTGT", không in số thuế (BR-E05, BR-H03). Use case kết thúc; thu tiền theo UC-E02.
 
 #### Luồng thay thế
 
@@ -68,7 +68,7 @@ Quy ước chung cho cả nhóm:
 - Quyền "Kiểm đồ với khách": phục vụ, quản ca, thu ngân khi quản ca duyệt; "Lập tạm tính": phục vụ, thu ngân, quản ca; "Xác nhận đồ trả": quầy bia, quản ca (ma trận nhóm G, BR-G01).
 - Phiếu tạm tính chỉ để xem, không thu tiền, không tạo hóa đơn (BR-E05).
 - Đơn giá lấy theo giá chốt trên dòng món lúc gọi (BR-B02), không theo bảng giá hiện tại.
-- Thuế trên phiếu tạm tính tính theo thuế suất tại thời điểm lập phiếu, chỉ để tham khảo; thuế chính thức chốt khi lập hóa đơn (BR-H02).
+- Thuế tạm tính lấy theo thuế suất tại thời điểm lập phiếu, chỉ hiện trên màn hình để tham khảo; thuế chính thức chốt khi hóa đơn sang Đã thanh toán (BR-H02).
 - Yêu cầu xác nhận đồ trả tới quầy bia theo thời gian thực; thao tác phản hồi ≤ 1 giây (NFR02).
 - Chữ ≥ 16px, nút ≥ 44px (NFR09).
 
@@ -94,7 +94,7 @@ Quy ước chung cho cả nhóm:
 4. Thu ngân nhập số tiền khách đưa.
 5. Hệ thống kiểm tra số tiền đưa ≥ còn phải trả, tính **tiền thối** = số đưa − còn phải trả (BR-E09).
 6. Thu ngân xác nhận. Hệ thống ghi **giao dịch thanh toán** thành công với số tiền bằng còn phải trả (kèm tiền khách đưa, tiền thối), gắn người thu và ca của người thu, thời điểm theo giờ máy chủ (BR-G10); giao dịch mang mã chống trùng và phiên bản hóa đơn (BR-E12).
-7. Tổng **phần phân bổ** của các giao dịch thành công bằng số phải trả: hệ thống chuyển hóa đơn sang **Đã thanh toán**, ghi thời điểm lập hóa đơn, chốt thuế suất và tiền thuế từng nhóm theo thời điểm này (BR-H02, BR-H03).
+7. Tổng **phần phân bổ** của các giao dịch thành công bằng số phải trả: hệ thống chuyển hóa đơn sang **Đã thanh toán**, ghi thời điểm này và chốt thuế suất và tiền thuế từng nhóm theo đó (BR-H02, BR-H03).
 8. Mọi hóa đơn của phiên đã thanh toán: hệ thống chuyển phiên sang **Đã thanh toán**; bàn vẫn Có khách cho tới khi nhân viên xác nhận khách rời (UC-F04, BR-E14).
 9. Hệ thống in hóa đơn (phiếu thanh toán) gồm thông tin người bán (P19), mã hóa đơn, thời điểm lập, dòng món (tên, đơn vị, số lượng, đơn giá, thành tiền), giảm giá (nếu có), giá chưa thuế, thuế suất, tiền thuế từng nhóm, tổng tiền, phương thức, tiền thối. Use case kết thúc.
 
@@ -126,7 +126,7 @@ Quy ước chung cho cả nhóm:
 - Khóa lạc quan trên hóa đơn (cột phiên bản) và mã chống trùng trên giao dịch (BR-E12).
 - Giao dịch chỉ lưu phương thức, số tiền, trạng thái, mã tham chiếu, thời điểm; không lưu số thẻ, số tài khoản của khách (BR-G08).
 - Mỗi giao dịch gắn ca của người thu, để chốt ca thu ngân tính số thu theo từng phương thức (BR-F06).
-- Thuế suất chốt theo thời điểm lập hóa đơn; phiên kéo qua 00:00 ngày 01/01/2027 tính theo mức mới (BR-H02, kịch bản minh họa trong demo).
+- Thuế suất chốt theo thời điểm hóa đơn sang Đã thanh toán; hóa đơn trả đủ từ 00:00 ngày 01/01/2027 tính theo mức mới (BR-H02, kịch bản minh họa trong demo).
 - Bia và đồ ăn ghi chung một hóa đơn (BR-H07).
 - Hóa đơn đã thanh toán không sửa (BR-E15).
 
@@ -245,7 +245,7 @@ UC-G03 trên biểu đồ tổng thể là "Quản lý danh mục và tham số"
 | --- | --- |
 | Tên | Quản lý thuế suất theo nhóm món, xem doanh thu theo nhóm thuế (Manage tax rates, tax revenue report) |
 | Tác nhân chính | Quản ca (quản lý) |
-| Mục đích | Khai báo thuế suất có thời hạn hiệu lực cho từng nhóm thuế, để hóa đơn tính đúng mức thuế tại thời điểm lập; xem doanh thu tách theo nhóm thuế để kế toán kê khai |
+| Mục đích | Khai báo thuế suất có thời hạn hiệu lực cho từng nhóm thuế, để hóa đơn tính đúng mức thuế tại thời điểm hóa đơn sang Đã thanh toán; xem doanh thu tách theo nhóm thuế để kế toán kê khai |
 | Tiền điều kiện | Quản ca đã đăng nhập |
 | Hậu điều kiện (thành công) | Thuế suất mới có hiệu lực từ ngày khai báo, mức bị thay (nếu có) kết thúc vào ngày trước ngày bắt đầu mới, mọi khoảng hiệu lực trước ngày đó giữ nguyên không áp ngược vào hóa đơn đã lập (BR-H13); nhật ký ghi trước/sau |
 | Hậu điều kiện (thất bại) | Bảng thuế suất không đổi |
@@ -275,7 +275,7 @@ Ví dụ:
 - **A3 – Thêm nhóm thuế**: quản ca nhập tên nhóm và thuế suất đầu tiên; mỗi nhóm luôn có ít nhất một thuế suất.
 - **A4 – Xem doanh thu theo nhóm thuế** (BR-H14):
   1. Quản ca chọn khoảng ngày (hoặc một ca).
-  2. Hệ thống tổng hợp các hóa đơn Đã thanh toán có thời điểm lập trong khoảng đó, theo từng nhóm thuế và thuế suất: số lượng hóa đơn, thành tiền đã gồm thuế, giá chưa thuế, tiền thuế; dòng tổng cộng (phần thống kê hóa đơn điện tử đã gửi/chờ/lỗi chỉ áp dụng khi bật P17 ở tầng Mở rộng).
+  2. Hệ thống tổng hợp các hóa đơn Đã thanh toán có thời điểm sang Đã thanh toán trong khoảng đó, theo từng nhóm thuế và thuế suất: số lượng hóa đơn, thành tiền đã gồm thuế, giá chưa thuế, tiền thuế; dòng tổng cộng (phần thống kê hóa đơn điện tử đã gửi/chờ/lỗi chỉ áp dụng khi bật P17 ở tầng Mở rộng).
   3. Quản ca xem trên màn hình hoặc xuất file CSV cho kế toán.
 - **A5 – Sửa P14–P19**: xem và sửa như UC-G03 (TV1); P15 chỉ có giá trị "khấu trừ" trong bản cài đặt (phương pháp tỷ lệ % / BR-H04 chỉ nêu ở phân tích, thiết kế); P18 (phụ thu) mặc định 0% (BR-H12).
 
@@ -302,7 +302,7 @@ Việc dùng chung của TV4. Đây là đặc tả cho hàm tính tiền ở mo
 3. **Tổng tiền hàng** = Σ thành tiền dòng (+ phụ thu nếu có).
 4. **Giảm giá** của hóa đơn phân bổ vào từng dòng theo tỷ lệ thành tiền (BR-H05).
 5. **Số phải trả** = `tổng tiền hàng − giảm giá − cọc khấu trừ`, không âm (BR-E06). Cọc thuộc tầng Mở rộng, bằng 0 trong bản cài đặt.
-6. **Thuế từng nhóm** (khấu trừ, giá đã gồm thuế; BR-H03): gộp thành tiền sau giảm theo nhóm thuế, `tiền thuế = thành tiền × t / (1 + t)` làm tròn đến đồng; `giá chưa thuế = thành tiền − tiền thuế`. `t` lấy theo thời điểm lập hóa đơn (BR-H02).
+6. **Thuế từng nhóm** (khấu trừ, giá đã gồm thuế; BR-H03): gộp thành tiền sau giảm theo nhóm thuế, `tiền thuế = thành tiền × t / (1 + t)` làm tròn đến đồng; `giá chưa thuế = thành tiền − tiền thuế`. `t` lấy theo thời điểm hóa đơn sang Đã thanh toán (BR-H02).
 7. **Còn phải trả** = `số phải trả − Σ phần phân bổ của các giao dịch thành công` (BR-E08). Phần dư của giao dịch không làm còn phải trả âm và không vào doanh thu tính thuế.
 
 ### 2.2 Ví dụ (dùng làm ca kiểm thử)
