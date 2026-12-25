@@ -320,6 +320,7 @@ it('BR-E12: mất phản hồi rồi đổi sang tiền mặt là lần ghi khá
   await requestPayment()
   await click('Thanh toán')
   api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/invoices/1') throw new TypeError('Failed to fetch') // vẫn mất mạng
     if (path !== '/invoices/1/payments') return responses[path]
     sent.push(JSON.parse(String(init!.body)))
     throw new TypeError('Failed to fetch')
@@ -335,4 +336,42 @@ it('BR-E12: mất phản hồi rồi đổi sang tiền mặt là lần ghi khá
   expect(sent[1].requestKey).toBe(sent[0].requestKey)
   expect(sent[2].requestKey).not.toBe(sent[0].requestKey)
   expect(sent[2].invoiceVersion).toBe(sent[0].invoiceVersion) // khoản cũ đã ghi thì máy chủ trả 409, không thu trùng
+})
+
+it('BR-E09: dán số có phần lẻ hoặc chấm sai chỗ thì chặn, không nhân số tiền lên', async () => {
+  await requestPayment()
+  await click('Thanh toán ')
+  const money = host.querySelector<HTMLInputElement>('.money')!
+  const blocked = (text: string) => {
+    const e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } })
+    act(() => { money.dispatchEvent(e) })
+    return e.defaultPrevented
+  }
+  expect(['150000.00', '150000,00', '150000.000đ', '1500.000'].map(blocked)).toEqual([true, true, true, true])
+  expect(['150000', '150.000', ' 1.500.000 đ '].map(blocked)).toEqual([false, false, false])
+})
+
+it('BR-E12: khoản đã ghi mà mất phản hồi thì tải lại hóa đơn, bắt nhập lại, khoản bằng tiền sau đó là khoản mới', async () => {
+  const open = { ...invoice, splitMode: 'NONE', version: 1 }
+  responses['/sessions/1/invoice'] = { invoices: [open] }
+  responses['/invoices/1'] = { ...open, version: 2, status: 'PARTIALLY_PAID', paid: 50000, remaining: open.remaining - 50000 }
+  const sent: { requestKey: string; invoiceVersion: number }[] = []
+  await requestPayment()
+  await click('Thanh toán')
+  api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path !== '/invoices/1/payments') return responses[path]
+    sent.push(JSON.parse(String(init!.body)))
+    throw new TypeError('Failed to fetch')
+  })
+  const money = () => host.querySelector<HTMLInputElement>('input.money')!
+  const pay = async () => {
+    for (const key of ['5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+    await act(async () => money().form!.requestSubmit())
+  }
+  await pay()
+  expect(money().value).toBe('')
+  expect(host.textContent).toContain('có thể khoản vừa gửi đã được ghi')
+  await pay()
+  expect(sent.map((s) => s.invoiceVersion)).toEqual([1, 2])
+  expect(sent[1].requestKey).not.toBe(sent[0].requestKey)
 })

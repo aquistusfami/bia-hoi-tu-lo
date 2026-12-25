@@ -77,7 +77,11 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
         setError('')
         const s = r.find((x) => x.id === pending.current)
         pending.current = undefined
-        if (s) setSelected(s)
+        // Bàn đang mở: máy khác gộp hoặc chuyển bàn thì tờ in phải theo số khách và bàn mới.
+        setSelected((cur) => {
+          const now = r.find((x) => x.id === cur?.id)
+          return s ?? (cur && now ? { ...cur, guestCount: now.guestCount, tables: now.tables } : cur)
+        })
       })
       .catch((e: Error) => {
         if (version === loadVersion.current) setError(e.message)
@@ -512,6 +516,16 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
   const [busy, setBusy] = useState(false)
   // BR-E12: mã chống trùng gắn với nội dung khoản thu; đổi phương thức hoặc số tiền là một lần ghi khác.
   const request = useRef<{ key: string; content: string } | null>(null)
+  // BR-E12: hóa đơn đã đổi thì số đang nhập và mã cũ hết giá trị, thu ngân xem khoản đã thu rồi nhập lại.
+  const shownVersion = useRef(invoice.version)
+  useEffect(() => {
+    if (shownVersion.current === invoice.version) return
+    shownVersion.current = invoice.version
+    setAmount('')
+    if (!request.current) return
+    request.current = null
+    setError('Hóa đơn vừa thay đổi, có thể khoản vừa gửi đã được ghi. Xem các khoản đã thu rồi nhập lại số tiền.')
+  }, [invoice.version])
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
   const [discounting, setDiscounting] = useState(false)
   const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
@@ -554,20 +568,18 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     setError('')
     try {
       const r = await api<PaymentResult>(path, { method: 'POST', body: body && JSON.stringify(body) })
-      request.current = null
+      if (path.endsWith('/payments')) request.current = null
       onChange(r.invoice)
       return r
     } catch (err) {
       const e = err as Error
       // BR-E12: mất mạng hoặc máy chủ lỗi thì chưa biết đã ghi hay chưa, lần bấm sau gửi lại cùng mã chống trùng.
       const answered = e instanceof ApiError && e.status < 500
-      if (answered) request.current = null
+      if (answered && path.endsWith('/payments') && e.code !== 'INVOICE_CHANGED') request.current = null
       setError(answered ? e.message : 'Chưa nhận được phản hồi của máy chủ. Bấm lại để gửi lại, hệ thống không ghi trùng.')
-      // A6, A7: người khác vừa cập nhật hóa đơn hoặc món vừa đổi thì tải lại số mới.
-      if (e instanceof ApiError && e.status === 409) {
-        if (e.code === 'LINES_CHANGED' || e.code === 'SPLIT_TOTAL_DECREASED') await onReopen()
-        else await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
-      }
+      // A6, A7: người khác vừa cập nhật hóa đơn, món vừa đổi hoặc mất phản hồi thì tải lại số mới.
+      if (answered && (e.code === 'LINES_CHANGED' || e.code === 'SPLIT_TOTAL_DECREASED')) await onReopen()
+      else if (!answered || e.status === 409) await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
       return null
     } finally {
       setBusy(false)
@@ -709,11 +721,18 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
-              onPaste={(e) => { if (!/^\s*\d+(\.\d{3})*\s*đ?\s*$/.test(e.clipboardData.getData('text'))) e.preventDefault() }} // "150000.00" không phải 15.000.000
+              onPaste={(e) => { if (!/^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/.test(e.clipboardData.getData('text'))) e.preventDefault() }} // "150000.00" không phải 15.000.000
               value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
                 // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
                 const digits = e.target.value.replace(/[.\sđ]/g, '')
                 if (/^\d{0,9}$/.test(digits)) setAmount(digits.replace(/^0+/, ''))
+                // Thêm dấu chấm làm con trỏ nhảy về cuối; phần bên phải con trỏ không đổi nên đặt lại theo nó.
+                const input = e.target
+                const right = input.value.length - (input.selectionStart ?? input.value.length)
+                requestAnimationFrame(() => {
+                  const at = Math.max(0, input.value.length - right)
+                  input.setSelectionRange(at, at)
+                })
               }} />
           </label>
           {method === 'CASH' && (

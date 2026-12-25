@@ -302,7 +302,7 @@ it('BR-B04: thu gọn giỏ giữ nháp, muốn gửi phải mở lại và xác
   })
   await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
   clickButton('Thu gọn')
-  expect(host.querySelector('.cart-lines')).toBeNull()
+  expect(host.querySelector<HTMLElement>('.cart-lines')!.hidden).toBe(true)
   expect(host.textContent).not.toContain('Gửi bếp/quầy')
   expect(host.textContent).toContain('1 phần · 25.000đ')
   clickButton('Đọc lại, gửi')
