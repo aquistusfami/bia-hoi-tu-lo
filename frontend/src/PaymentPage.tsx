@@ -1,9 +1,10 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { flushSync } from 'react-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from './api'
 import { CashierCancel, type Supervisor, SupervisorFields } from './Cancel'
 import { Keypad } from './Keypad'
+import { PrintButton } from './PrintButton'
 import { createIdempotencyKey, useRealtimeEvent } from './realtime'
 import { ReturnEntryPanel } from './Returns'
 import { SplitEditor } from './SplitBill'
@@ -183,6 +184,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [seller, setSeller] = useState<Seller | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(session.status === 'AWAITING_PAYMENT')
+  const [printNo, setPrintNo] = useState(1) // BR-E05: số lần in tạm tính của phiên
 
   // Kiểm lại phiên bản khi mất sự kiện, kể cả hủy món hoặc miễn tiền từ máy khác.
   useEffect(() => {
@@ -321,6 +323,23 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     setBill(null)
   }
 
+  // BR-E05: máy chủ đếm lần in và ghi nhật ký rồi mới in; món đã đổi thì phiếu này bỏ.
+  async function countPrint() {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await api<{ printNo: number }>(`/sessions/${session.id}/prebill/prints`, { method: 'POST', body: JSON.stringify({ lineVersion: bill!.lineVersion }) })
+      setPrintNo(r.printNo)
+      return true
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'PREBILL_STALE') onStale()
+      else setError((err as Error).message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // UC-E02 bước 1–2.
   const openInvoices = () => run(async () => {
     try {
@@ -390,7 +409,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       )}
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
-        <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
+        <ReturnEntryPanel sessionId={session.id} tables={session.tables} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
       )}
 
       {bill && !invoices && (
@@ -410,8 +429,8 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
             {canCollect && bill.lines.length === 0 && bill.remaining === 0 && <button disabled={busy} onClick={() => void closeSession(true)}>Khách đã rời, đóng phiên</button>}
             <button className="secondary" disabled={busy} onClick={() => request()}>Tính lại</button>
             <button className="secondary" disabled={busy} onClick={recheck}>Kiểm đồ lại</button>
-            <PrintButton label="In tạm tính">
-              <Receipt title="PHIẾU TẠM TÍNH" seller={seller} session={session} bill={bill} at={bill.at} />
+            <PrintButton label="In tạm tính" disabled={busy} before={countPrint}>
+              <Receipt printNo={printNo} title="PHIẾU TẠM TÍNH" seller={seller} session={session} bill={bill} at={bill.at} />
             </PrintButton>
           </div>
         </>
@@ -880,13 +899,14 @@ function BillTable({ bill }: { bill: Bill }) {
 }
 
 // Tờ in 80 mm: tạm tính (chưa có code) và hóa đơn sau khi thu đủ. Mỗi món hai dòng để tên dài không bị ép cột.
-function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
+function Receipt({ title, seller, session, bill, at, code, printNo = 1, payments = [] }: {
   title: string
   seller: Seller | null
   session: Session
   bill: Bill
   at: string | null
   code?: string
+  printNo?: number
   payments?: Payment[]
 }) {
   const time = (s: string) => new Date(s).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -895,7 +915,7 @@ function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
     <>
       {seller && <header><b>{seller.name}</b><br />{seller.address}<br />MST: {seller.taxCode}</header>}
       <h1>{title}</h1>
-      {!code && <p className="tag">CHƯA THANH TOÁN</p>}
+      {!code && <p className="tag">CHƯA THANH TOÁN{printNo > 1 && ` · In lần ${printNo}`}</p>}
       <section>
         {code && row('Số', <b>{code}</b>)}
         {row('Bàn', <b>{session.tables.join(', ')}</b>, 'wrap')}
@@ -941,24 +961,6 @@ function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
           ? <><b>Cảm ơn quý khách, hẹn gặp lại!</b><br />Phiếu của quán, không thay hóa đơn điện tử.</>
           : <>Quý khách kiểm tra món trước khi trả tiền.<br />Gọi thêm món thì phiếu này hết hiệu lực.</>}
       </footer>
-    </>
-  )
-}
-
-// InvoicePrinter: in bằng trình duyệt, khổ 80 mm (CSS .receipt trong index.css).
-function PrintButton({ label, children }: { label: string; children: ReactNode }) {
-  const [printing, setPrinting] = useState(false)
-  useEffect(() => {
-    if (!printing) return
-    const done = () => setPrinting(false)
-    window.addEventListener('afterprint', done)
-    window.print()
-    return () => window.removeEventListener('afterprint', done)
-  }, [printing])
-  return (
-    <>
-      <button type="button" className="secondary" onClick={() => setPrinting(true)}>{label}</button>
-      {printing && createPortal(<div className="receipt">{children}</div>, document.body)}
     </>
   )
 }

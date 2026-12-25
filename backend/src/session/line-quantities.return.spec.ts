@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyReturn,
-  isReturnable,
   LineQuantityError,
   maxReturn,
   type ReturnLineQty,
@@ -12,27 +11,27 @@ import {
 // Quy tắc số lượng khi trả đồ (UC-E01 bước 5–7, A3; BR-C08, BR-E03, BR-E04, P07).
 
 const chai: ReturnUnit = {
-  name: 'chai',
+  returnable: true,
   bottlesPerUnit: null,
   refundPerBottle: null,
 };
 const lon: ReturnUnit = {
-  name: ' Lon ',
+  returnable: true,
   bottlesPerUnit: null,
   refundPerBottle: null,
 };
 const ket: ReturnUnit = {
-  name: 'két',
+  returnable: true,
   bottlesPerUnit: 20,
   refundPerBottle: 19000,
 };
 const ketKhongGiaHoan: ReturnUnit = {
-  name: 'két',
+  returnable: true,
   bottlesPerUnit: 24,
   refundPerBottle: null,
 };
 const coc: ReturnUnit = {
-  name: 'cốc',
+  returnable: false,
   bottlesPerUnit: null,
   refundPerBottle: null,
 };
@@ -46,15 +45,14 @@ const line = (p: Partial<ReturnLineQty> = {}): ReturnLineQty => ({
   ...p,
 });
 
-describe('isReturnable, returnsByBottle (P07, BR-E04)', () => {
+describe('returnsByBottle (BR-E04)', () => {
   it.each([
-    [chai, true, false],
-    [lon, true, false],
-    [ket, true, true],
-    [ketKhongGiaHoan, true, false],
-    [coc, false, false],
-  ])('%o: trả được %s, theo chai %s', (unit, returnable, byBottle) => {
-    expect(isReturnable(unit)).toBe(returnable);
+    [chai, false],
+    [lon, false],
+    [ket, true],
+    [ketKhongGiaHoan, false],
+    [coc, false],
+  ])('%o: theo chai %s', (unit, byBottle) => {
     expect(returnsByBottle(unit)).toBe(byBottle);
   });
 });

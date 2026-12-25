@@ -463,6 +463,52 @@ it('BR-E02: bàn chỉ có đồ ăn vẫn phải đọc món cho khách xác nh
   expect(called('/sessions/1/prebill')).toBe(0)
 })
 
+it('BR-E02: gọi nhiều lần thì gộp một món, phiếu kiểm đồ ghi từng lượt và không có giá; đồ trả trừ từ lượt sau', async () => {
+  responses['/sessions/1/returnable-lines'] = [
+    { ...lon, sentAt: '2026-12-25T11:43:00.000Z' },
+    { ...lon, lineId: 4, version: 7, qtyServed: 3, maxReturn: 3, sentAt: '2026-12-25T12:10:00.000Z' },
+  ]
+  await requestPayment(false)
+  expect(host.querySelectorAll('.return-line')).toHaveLength(1)
+  expect(host.textContent).toContain('Đã phục vụ 7')
+  expect(host.textContent).toContain('2 lượt gọi')
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+  await click('In phiếu kiểm đồ')
+  const slip = document.querySelector('.receipt')!.textContent!
+  expect(print).toHaveBeenCalledOnce()
+  expect(slip).toContain('PHIẾU KIỂM ĐỒ')
+  expect(slip).toContain('Bia lon (lon)7')
+  expect(slip.match(/Gọi lúc/g)).toHaveLength(2)
+  expect(slip).not.toMatch(/đ\b|₫|000/)
+  await act(async () => window.dispatchEvent(new Event('afterprint')))
+  for (let i = 0; i < 4; i++) await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Thêm 1"]')!.click())
+  await click('Gửi quầy xác nhận')
+  const [, init] = api.mock.calls.find(([p]) => p === '/sessions/1/return-requests')!
+  expect(JSON.parse(init.body).lines).toEqual([{ orderLineId: 4, quantity: 3, version: 7 }, { orderLineId: 3, quantity: 1, version: 6 }])
+  print.mockRestore()
+})
+
+it('BR-E05: in tạm tính lần hai ghi In lần 2; máy chủ không đếm được thì không in', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+  await requestPayment()
+  responses['/sessions/1/prebill/prints'] = { printNo: 1 }
+  await click('In tạm tính')
+  expect(document.querySelector('.receipt')!.textContent).not.toContain('In lần')
+  await act(async () => window.dispatchEvent(new Event('afterprint')))
+  responses['/sessions/1/prebill/prints'] = { printNo: 2 }
+  await click('In tạm tính')
+  expect(document.querySelector('.receipt')!.textContent).toContain('In lần 2')
+  await act(async () => window.dispatchEvent(new Event('afterprint')))
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/prebill/prints') throw new Error('Mất kết nối')
+    return responses[path]
+  })
+  await click('In tạm tính')
+  expect(print).toHaveBeenCalledTimes(2)
+  expect(host.textContent).toContain('Mất kết nối')
+  print.mockRestore()
+})
+
 it('BR-E02: thu ngân đợi phục vụ kiểm đồ; kiểm hộ thì gửi PIN quản ca', async () => {
   responses['/sessions/1/returnable-lines'] = [lon]
   await requestPayment()

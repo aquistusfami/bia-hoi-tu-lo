@@ -49,6 +49,8 @@ export interface SessionBilling {
   getUnservedLines(sessionId: number, tx: DbTx): Promise<UnservedLine[]>;
   /** Đã kiểm đồ và chưa có thêm món (BR-E02). */
   isItemsChecked(sessionId: number, tx: DbTx): Promise<boolean>;
+  /** Tăng số lần in tạm tính, trả số lần tính cả lần này (BR-E05). */
+  countPrebillPrint(sessionId: number, tx: DbTx): Promise<number>;
   listForCheckout(): Promise<CheckoutSession[]>;
 }
 export const SESSION_BILLING = Symbol('SessionBilling');

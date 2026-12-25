@@ -1,6 +1,6 @@
 // Kịch bản 23 (#37, #102) chạy qua HTTP trên backend thật: chuyển khoản chưa thành công; khách bỏ về.
 // Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb23.mjs` (Node 24+). TABLE_ID chọn bàn trống khác A02 nếu cần.
-const API = 'http://localhost:3000/api';
+const API = process.env.API || 'http://localhost:3000/api';
 const PASS = process.env.SEED_PASSWORD || 'Bia@2026';
 const PIN = process.env.SEED_PIN || '2468';
 let step = 0;

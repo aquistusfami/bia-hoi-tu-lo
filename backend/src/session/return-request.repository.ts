@@ -10,6 +10,7 @@ const requestedBy = { select: { id: true, fullName: true } } as const;
 const unitSelect = {
   select: {
     name: true,
+    returnable: true,
     bottlesPerUnit: true,
     refundPerBottle: true,
     menuItem: { select: { name: true } },
@@ -48,6 +49,7 @@ export class ReturnRequestRepository {
     return this.prisma.client(tx).orderLine.findMany({
       where: { order: { sessionId }, qtyServed: { gt: 0 } },
       include: {
+        order: { select: { sentAt: true } },
         saleUnit: unitSelect,
         returnRequests: {
           where: { status: 'PENDING' },

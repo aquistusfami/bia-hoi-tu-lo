@@ -92,6 +92,8 @@ const writeOffSchema = z.object({
   expectedAmount: money,
 });
 
+const prebillPrintSchema = z.object({ lineVersion: z.number().int().min(0) });
+
 const refundSchema = z.object({
   refundRef: z.string().trim().min(1, 'Nhập mã chuyển trả').max(128),
   reason: z.string().trim().min(1, 'Nhập lý do').max(500),
@@ -288,5 +290,17 @@ export class PaymentController {
   @Can(PaymentPolicy, 'prebill')
   prebill(@Param('sessionId', ParseIntPipe) sessionId: number) {
     return this.invoices.prebill(sessionId);
+  }
+
+  // UC-E01 bước 9 (BR-E05, BR-G05): gọi trước mỗi lần in tạm tính.
+  @Post('sessions/:sessionId/prebill/prints')
+  @Can(PaymentPolicy, 'prebill')
+  recordPrebillPrint(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Body({ schema: prebillPrintSchema }) body: z.infer<typeof prebillPrintSchema>,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.checkout.recordPrebillPrint(user, sessionId, body.lineVersion, device);
   }
 }

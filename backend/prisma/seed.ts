@@ -20,12 +20,12 @@ const staffPin = process.env.SEED_STAFF_PIN || '1357'; // UC-G01 A6: đổi ngư
 // ---- Tham số P01–P20 (docs/02-quy-tac-nghiep-vu.md) ----
 const params = [
   { code: 'P01', name: 'Thời gian giữ bàn khi khách đặt đến muộn', value: { minutes: 20 } },
-  { code: 'P02', name: 'Thời lượng mặc định một lượt đặt bàn', value: { minutes: 150 } },
+  { code: 'P02', name: 'Thời lượng mặc định một lượt đặt bàn', value: { minutes: 240 } },
   { code: 'P03', name: 'Khoảng đệm giữa hai lượt đặt trên cùng bàn', value: { minutes: 30 } },
   { code: 'P04', name: 'Bàn đã đặt không nhận khách vãng lai trước giờ đặt', value: { minutes: 60 } },
   { code: 'P05', name: 'Giảm giá thu ngân được tự áp', value: { maxPercent: 5, maxAmount: 50000 } },
   { code: 'P06', name: 'Thời gian chờ món trước khi cảnh báo chậm', value: { minutes: 15 } },
-  { code: 'P07', name: 'Chính sách trả đồ uống', value: { text: 'Chỉ chai/lon còn nguyên nắp; bia hơi đã rót không trả' } },
+  { code: 'P07', name: 'Chính sách trả đồ', value: { text: 'Chai/lon còn nguyên nắp và hàng đóng gói chưa bóc (lạc gói, khăn lạnh); bia hơi đã rót và món đã chế biến không trả' } },
   { code: 'P08', name: 'Thời gian chờ xác nhận chuyển khoản trước khi báo quản ca', value: { minutes: 5 } },
   { code: 'P09', name: 'Chênh lệch tiền cuối ca phải lập biên bản', value: { amount: 50000 } },
   { code: 'P10', name: 'Tự khóa thiết bị khi không thao tác', value: { minutes: 5 } },
@@ -78,26 +78,28 @@ const tables: { code: string; capacity: number; area: string; outOfService?: boo
   ...['V01', 'V02', 'V03', 'V04', 'V05', 'V06', 'V07', 'V08', 'V09', 'V10'].map((code) => ({ code, capacity: 4, area: 'Vỉa hè' })),
 ];
 
-// ---- Thuế (P13): đồ ăn, đồ uống không cồn 8% tới 31/12/2026, 10% từ 01/01/2027; bia rượu 10% ----
+// ---- Thuế (P13): đồ ăn, đồ uống không cồn 8% tới 31/12/2026, 10% từ 01/01/2027; nước ngọt có đường và bia rượu 10% ----
 const FOOD = 'Đồ ăn, đồ uống không cồn';
 const ALCOHOL = 'Bia, rượu';
+const SUGARY = 'Nước ngọt trên 5g đường/100ml'; // BR-H01
 const taxRates = [
   { group: FOOD, rate: '8.00', validFrom: '2025-07-01', validTo: '2026-12-31' },
   { group: FOOD, rate: '10.00', validFrom: '2027-01-01', validTo: null },
   { group: ALCOHOL, rate: '10.00', validFrom: '2025-07-01', validTo: null },
+  { group: SUGARY, rate: '10.00', validFrom: '2026-01-01', validTo: null },
 ];
 
 // ---- Thực đơn: món và đơn vị bán ----
-type Unit = { name: string; price: number; bottlesPerUnit?: number; refundPerBottle?: number };
-const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boolean; soldOut?: boolean; active?: boolean; units: Unit[] }[] = [
+type Unit = { name: string; price: number; bottlesPerUnit?: number; refundPerBottle?: number; returnable?: boolean };
+const menu: { name: string; station: PrepStation; alcohol?: boolean; sugary?: boolean; quick?: boolean; soldOut?: boolean; active?: boolean; units: Unit[] }[] = [
   { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true, units: [{ name: 'cốc', price: 15000 }, { name: 'ca', price: 60000 }] },
   {
     name: 'Bia Hà Nội chai', station: 'BAR', alcohol: true,
-    units: [{ name: 'chai', price: 20000 }, { name: 'két', price: 380000, bottlesPerUnit: 20, refundPerBottle: 19000 }],
+    units: [{ name: 'chai', price: 20000, returnable: true }, { name: 'két', price: 380000, bottlesPerUnit: 20, refundPerBottle: 19000, returnable: true }],
   },
-  { name: 'Bia Tiger lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 25000 }] },
-  { name: 'Rượu Vodka Hà Nội', station: 'BAR', alcohol: true, units: [{ name: 'chai', price: 120000 }] },
-  { name: 'Coca-Cola', station: 'BAR', units: [{ name: 'lon', price: 15000 }] },
+  { name: 'Bia Tiger lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 25000, returnable: true }] },
+  { name: 'Rượu Vodka Hà Nội', station: 'BAR', alcohol: true, units: [{ name: 'chai', price: 120000, returnable: true }] },
+  { name: 'Coca-Cola', station: 'BAR', sugary: true, units: [{ name: 'lon', price: 15000, returnable: true }] },
   { name: 'Trà đá', station: 'BAR', quick: true, units: [{ name: 'cốc', price: 5000 }] },
   { name: 'Lạc rang', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 20000 }] },
   { name: 'Đậu rán', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 35000 }] }, // chấm mắm tôm
@@ -109,13 +111,13 @@ const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boo
   { name: 'Ốc luộc', station: 'KITCHEN', active: false, units: [{ name: 'đĩa', price: 70000 }] }, // ngừng bán
   // Thêm theo thực đơn quán bia hơi Hà Nội (tham khảo menu quán Cầu Cót và bảng món của đại lý bia hơi Hà Nội, 12/2026);
   // giá bán ước theo mặt bằng quán bình dân, đã gồm thuế.
-  { name: 'Bia Trúc Bạch chai', station: 'BAR', alcohol: true, units: [{ name: 'chai', price: 30000 }] },
-  { name: 'Bia Hà Nội lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 20000 }] },
-  { name: 'Bia Heineken lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 30000 }] },
-  { name: 'Rượu nếp cái hoa vàng', station: 'BAR', alcohol: true, units: [{ name: 'chai 500ml', price: 80000 }] },
-  { name: 'Nước suối', station: 'BAR', quick: true, units: [{ name: 'chai', price: 10000 }] },
+  { name: 'Bia Trúc Bạch chai', station: 'BAR', alcohol: true, units: [{ name: 'chai', price: 30000, returnable: true }] },
+  { name: 'Bia Hà Nội lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 20000, returnable: true }] },
+  { name: 'Bia Heineken lon', station: 'BAR', alcohol: true, units: [{ name: 'lon', price: 30000, returnable: true }] },
+  { name: 'Rượu nếp cái hoa vàng', station: 'BAR', alcohol: true, units: [{ name: 'chai 500ml', price: 80000, returnable: true }] },
+  { name: 'Nước suối', station: 'BAR', quick: true, units: [{ name: 'chai', price: 10000, returnable: true }] },
   { name: 'Nước chanh', station: 'BAR', units: [{ name: 'cốc', price: 20000 }] },
-  { name: 'Khăn lạnh', station: 'BAR', quick: true, units: [{ name: 'cái', price: 3000 }] }, // đồ tính tiền gọi như món (BR-C11)
+  { name: 'Khăn lạnh', station: 'BAR', quick: true, units: [{ name: 'cái', price: 3000, returnable: true }] }, // đồ tính tiền gọi như món (BR-C11), chưa bóc thì trả được
   { name: 'Lạc luộc', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 25000 }] },
   { name: 'Bánh đa nướng', station: 'KITCHEN', quick: true, units: [{ name: 'cái', price: 10000 }] },
   { name: 'Dưa chuột chẻ', station: 'KITCHEN', quick: true, units: [{ name: 'đĩa', price: 25000 }] },
@@ -137,8 +139,9 @@ const menu: { name: string; station: PrepStation; alcohol?: boolean; quick?: boo
   { name: 'Bò nhúng giấm', station: 'KITCHEN', units: [{ name: 'suất', price: 280000 }] },
   { name: 'Rau muống xào tỏi', station: 'KITCHEN', units: [{ name: 'đĩa', price: 35000 }] },
   { name: 'Lẩu Thái hải sản', station: 'KITCHEN', units: [{ name: 'nồi', price: 450000 }] },
-  // Tháp 3 lít thêm vào món Bia hơi ở cuối để id các đơn vị bán cũ không đổi (kịch bản kb18, kb23 ghi cứng id).
-  { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true, units: [{ name: 'tháp', price: 100000 }] },
+  // Tháp 3 lít, lít thêm vào món Bia hơi ở cuối để id các đơn vị bán cũ không đổi (kịch bản kb18, kb23 ghi cứng id).
+  { name: 'Bia hơi', station: 'BAR', alcohol: true, quick: true, units: [{ name: 'tháp', price: 100000 }, { name: 'lít', price: 45000 }] },
+  { name: 'Lạc gói', station: 'BAR', quick: true, units: [{ name: 'gói', price: 10000, returnable: true }] }, // để sẵn trên bàn, chưa bóc thì trả được (P07)
 ];
 
 async function seedCatalog() {
@@ -168,13 +171,13 @@ async function seedCatalog() {
     });
   }
 
-  for (const name of [FOOD, ALCOHOL]) {
+  for (const name of [FOOD, ALCOHOL, SUGARY]) {
     const forAlcohol = name === ALCOHOL; // BR-H01
     await prisma.taxGroup.upsert({ where: { name }, update: { forAlcohol }, create: { name, forAlcohol } });
   }
   const groupId = Object.fromEntries((await prisma.taxGroup.findMany()).map((g) => [g.name, g.id]));
   // Chỉ khởi tạo lịch trống, tránh khôi phục mức tương lai đã được quản ca xóa hoặc dời ngày.
-  for (const group of [FOOD, ALCOHOL]) {
+  for (const group of [FOOD, ALCOHOL, SUGARY]) {
     const taxGroupId = groupId[group];
     if (await prisma.taxRate.findFirst({ where: { taxGroupId } })) continue;
     await prisma.taxRate.createMany({
@@ -195,7 +198,7 @@ async function seedCatalog() {
         quickServe: m.quick ?? false,
         soldOut: m.soldOut ?? false,
         active: m.active ?? true,
-        taxGroupId: groupId[m.alcohol ? ALCOHOL : FOOD],
+        taxGroupId: groupId[m.alcohol ? ALCOHOL : m.sugary ? SUGARY : FOOD],
       },
     });
     for (const u of m.units) {

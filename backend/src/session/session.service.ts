@@ -105,6 +105,10 @@ export class SessionService implements OnModuleInit {
     return (await this.sessions.findById(sessionId, tx))?.itemsCheckedAt != null;
   }
 
+  countPrebillPrint(sessionId: number, tx: DbTx): Promise<number> {
+    return this.sessions.countPrebillPrint(sessionId, tx);
+  }
+
   // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca, ai mở cũng tính, khớp transferAssignedStaff lúc xác nhận (BR-F02).
   // Ca không có khu vực thì lấy mọi phiên do người đó phụ trách.
   async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {

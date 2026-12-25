@@ -8,6 +8,7 @@ export interface SaleUnitInput {
   price: number;
   bottlesPerUnit?: number | null;
   refundPerBottle?: number | null;
+  returnable?: boolean;
 }
 
 export interface CreateMenuItemData {
@@ -89,6 +90,7 @@ export class CatalogRepository {
             price: u.price,
             bottlesPerUnit: u.bottlesPerUnit ?? null,
             refundPerBottle: u.refundPerBottle ?? null,
+            returnable: u.returnable,
           })),
         },
       },
@@ -114,6 +116,7 @@ export class CatalogRepository {
             price: u.price,
             bottlesPerUnit: u.bottlesPerUnit ?? null,
             refundPerBottle: u.refundPerBottle ?? null,
+            returnable: u.returnable,
           },
         });
       } else {
@@ -123,6 +126,7 @@ export class CatalogRepository {
             price: u.price,
             bottlesPerUnit: u.bottlesPerUnit ?? null,
             refundPerBottle: u.refundPerBottle ?? null,
+            returnable: u.returnable,
           },
           create: {
             menuItemId,
@@ -130,6 +134,7 @@ export class CatalogRepository {
             price: u.price,
             bottlesPerUnit: u.bottlesPerUnit ?? null,
             refundPerBottle: u.refundPerBottle ?? null,
+            returnable: u.returnable,
           },
         });
       }

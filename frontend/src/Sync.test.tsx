@@ -199,7 +199,7 @@ it('UC-C02 A2: bếp chỉ dừng được tối đa phần chưa làm', async (
 it('UC-E01 BR-C08: gửi đúng số đồ trả đã chọn, đã chọn thì không bấm được "Đã kiểm đồ"', async () => {
   const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
   api.mockResolvedValue([line])
-  await act(async () => root.render(<ReturnEntryPanel sessionId={7} onChecked={vi.fn()} />))
+  await act(async () => root.render(<ReturnEntryPanel tables={['A01']} sessionId={7} onChecked={vi.fn()} />))
   const none = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Đã kiểm đồ')!
   expect(none.disabled).toBe(false)
   await clickLabel('Thêm 1')
@@ -214,7 +214,7 @@ it('BR-E02: quầy xác nhận xong thì tự ghi đã kiểm; có món mới th
     const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, lineVersion: 2, pending: null }
     let rows: unknown[] = [line]
     api.mockReset().mockImplementation(async (path: string) => (path.endsWith('/returnable-lines') ? rows : {}))
-    await act(async () => root.render(<ReturnEntryPanel key={marked} sessionId={7} onChecked={vi.fn()} />))
+    await act(async () => root.render(<ReturnEntryPanel key={marked} tables={['A01']} sessionId={7} onChecked={vi.fn()} />))
     await clickLabel('Thêm 1')
     rows = [{ ...line, pending: { id: 1, quantity: 1, requestedBy: 'Lan', createdAt: '' } }]
     await clickText('Gửi quầy xác nhận')

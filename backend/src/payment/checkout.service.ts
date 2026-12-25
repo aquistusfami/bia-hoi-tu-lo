@@ -90,4 +90,37 @@ export class CheckoutService {
       });
     return { sessionId, ...rest };
   }
+
+  /** UC-E01 bước 9: đếm và ghi nhật ký trước khi trình duyệt in; phiếu đã hết hiệu lực thì không cho in (BR-E05, BR-G05). */
+  recordPrebillPrint(
+    user: AuthUser,
+    sessionId: number,
+    lineVersion: number,
+    device?: string,
+  ): Promise<{ printNo: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
+      const snap = await this.session.getForBilling(sessionId, tx);
+      if (
+        snap.status !== 'AWAITING_PAYMENT' ||
+        snap.lineVersion !== lineVersion
+      )
+        throw conflict(
+          'PREBILL_STALE',
+          'Món của bàn vừa thay đổi, phiếu tạm tính này không còn dùng được',
+        );
+      const printNo = await this.session.countPrebillPrint(sessionId, tx);
+      await this.audit.record(
+        {
+          action: 'PREBILL_PRINTED',
+          actorId: user.id,
+          device,
+          target: `session:${sessionId}`,
+          after: { printNo },
+        },
+        tx,
+      );
+      return { printNo };
+    });
+  }
 }

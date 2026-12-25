@@ -1,17 +1,19 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { type Supervisor, SupervisorFields } from './Cancel'
+import { PrintButton } from './PrintButton'
 import { useRealtimeEvent, useRealtimeRooms } from './realtime'
 import { Stepper } from './Stepper'
 
-// Kiểm đồ và trả đồ chai/lon/két (UC-E01 bước 4–7, A2–A5; BR-C08, BR-E02, BR-E04).
+// Kiểm đồ và trả đồ chưa dùng (UC-E01 bước 4–7, A2–A5; BR-C08, BR-E02, BR-E04).
 // API: backend/src/session/return-request.controller.ts. Thiết kế: docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 6.
 
 interface ReturnableLine {
   lineId: number
+  sentAt: string | null // giờ gửi của lượt gọi
   menuItemName: string
   saleUnitName: string
-  returnable: boolean // chai/lon/két nhập được số trả (P07); món khác chỉ đọc cho khách xác nhận
+  returnable: boolean // nhập được số trả (P07); món khác chỉ đọc cho khách xác nhận
   byBottle: boolean // dòng két: nhập số chai (BR-E04)
   bottlesPerUnit: number | null
   qtyServed: number
@@ -40,18 +42,65 @@ interface PendingReturn {
 // Mã lỗi nghiệp vụ trong thân lỗi (ApiError.code); đọc mềm để không phụ thuộc lớp lỗi cụ thể.
 const codeOf = (err: unknown) => (err as { code?: string }).code
 const unitLabel = (byBottle: boolean, saleUnitName: string) => (byBottle ? 'chai' : saleUnitName)
+const time = (at: string | null) => (at ? new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '')
+
+// BR-E02: món gọi nhiều lần gộp một dòng cho khách soát tổng, bên dưới là từng lượt gọi.
+function groupLines(lines: ReturnableLine[]) {
+  const groups = new Map<string, ReturnableLine[]>()
+  for (const l of lines) {
+    const key = `${l.menuItemName} (${l.saleUnitName})`
+    groups.set(key, [...(groups.get(key) ?? []), l])
+  }
+  return [...groups].map(([key, rounds]) => {
+    const sum = (f: (l: ReturnableLine) => number) => rounds.reduce((n, l) => n + f(l), 0)
+    const [served, waived, returned] = [sum((l) => l.qtyServed), sum((l) => l.qtyWaived), sum((l) => l.qtyReturned)]
+    return {
+      key, rounds, served, waived, returned, billed: served - waived - returned, bottlesReturned: sum((l) => l.bottlesReturned),
+      open: rounds.filter((l) => !l.pending && l.maxReturn > 0), maxReturn: sum((l) => (l.pending ? 0 : l.maxReturn)),
+    }
+  })
+}
+type Group = ReturnType<typeof groupLines>[number]
+
+/** Phiếu kiểm đồ 80 mm (UC-E01 bước 5, BR-E02): không ghi giá, tiền. */
+function CheckSlip({ tables, groups, at }: { tables: string[]; groups: Group[]; at: Date }) {
+  const row = (left: string, right: string | number) => <div className="rr"><span>{left}</span><span>{right}</span></div>
+  return (
+    <>
+      <h1>PHIẾU KIỂM ĐỒ</h1>
+      <section>
+        <div className="rr wrap"><span>Bàn</span><b>{tables.join(', ')}</b></div>
+        {row('In lúc', at.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }))}
+      </section>
+      <section>
+        {groups.map((g) => (
+          <div className="item" key={g.key}>
+            <div className="rr"><b>{g.key}</b><b>{g.billed}</b></div>
+            {g.billed !== g.served && row('Đã phục vụ', g.served)}
+            {g.returned > 0 && row('Đã trả', g.returned)}
+            {g.waived > 0 && row('Được miễn', g.waived)}
+            {g.bottlesReturned > 0 && row('Đã trả lẻ', `${g.bottlesReturned} chai`)}
+            {g.rounds.length > 1 && g.rounds.map((l) => <div key={l.lineId}>{row(`Gọi lúc ${time(l.sentAt)}`, l.qtyServed)}</div>)}
+          </div>
+        ))}
+      </section>
+      <footer>Quý khách kiểm tra số lượng.<br />Phiếu này không phải phiếu tính tiền.</footer>
+    </>
+  )
+}
 
 /**
  * Kiểm đồ cho phục vụ, thu ngân (UC-E01 bước 4–5, A2, A3, A5). Gắn vào trang thanh toán:
- * `<ReturnEntryPanel sessionId={id} onChecked={() => setChecked(true)} />`, chỉ cho lập tạm tính khi đã kiểm đồ (BR-E02).
+ * `<ReturnEntryPanel sessionId={id} tables={[...]} onChecked={() => setChecked(true)} />`, chỉ cho lập tạm tính khi đã kiểm đồ (BR-E02).
  * onChecked gọi khi: phiên không còn món phải trả tiền (A2), bấm "Đã kiểm đồ", hoặc mọi yêu cầu đã gửi được quầy bia xử lý.
  * Hai trường hợp sau ghi lại trên phiên để thu ngân ở quầy không phải kiểm lại.
  * needsApproval: thu ngân chỉ kiểm hộ khi quản ca duyệt bằng PIN, bình thường đợi phục vụ kiểm tại bàn.
  */
-export function ReturnEntryPanel({ sessionId, needsApproval = false, onChecked }: { sessionId: number; needsApproval?: boolean; onChecked: () => void }) {
+export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onChecked }: { sessionId: number; tables: string[]; needsApproval?: boolean; onChecked: () => void }) {
   const [lines, setLines] = useState<ReturnableLine[] | null>(null)
-  const [qty, setQty] = useState<Record<number, number>>({})
+  const [qty, setQty] = useState<Record<string, number>>({}) // số trả theo món, gộp mọi lượt gọi
   const [sent, setSent] = useState<Set<number> | null>(null) // các dòng đã đọc cho khách lúc gửi, rút yêu cầu trả
+  const [printedAt, setPrintedAt] = useState(() => new Date())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -115,16 +164,23 @@ export function ReturnEntryPanel({ sessionId, needsApproval = false, onChecked }
 
   const waiting = lines?.some((l) => l.pending) ?? false
   // A3: không vượt số còn trả được, kể cả khi danh sách vừa tải lại với số nhỏ hơn.
-  const qtyOf = (l: ReturnableLine) => Math.min(qty[l.lineId] ?? 0, l.maxReturn)
-  const picked = lines?.some((l) => !l.pending && qtyOf(l) > 0) ?? false
+  const groups = groupLines(lines ?? [])
+  const qtyOf = (g: Group) => Math.min(qty[g.key] ?? 0, g.maxReturn)
+  const picked = groups.some((g) => qtyOf(g) > 0)
 
   async function submit() {
     if (!lines) return
     setError('')
     setNotice('')
-    const items = lines
-      .filter((l) => !l.pending && qtyOf(l) > 0)
-      .map((l) => ({ orderLineId: l.lineId, quantity: qtyOf(l), version: l.version }))
+    // Đồ chưa mở thường thuộc lượt gọi sau cùng nên trừ từ lượt đó trước.
+    const items = groups.flatMap((g) => {
+      let left = qtyOf(g)
+      return [...g.open].reverse().flatMap((l) => {
+        const quantity = Math.min(left, l.maxReturn)
+        left -= quantity
+        return quantity > 0 ? [{ orderLineId: l.lineId, quantity, version: l.version }] : []
+      })
+    })
     if (!items.length) {
       setError('Chưa chọn số đồ trả. Không có đồ trả thì bấm "Đã kiểm đồ".')
       return
@@ -167,36 +223,47 @@ export function ReturnEntryPanel({ sessionId, needsApproval = false, onChecked }
         <>
           {needsApproval
             ? <p className="notice" role="status">Phục vụ đang kiểm đồ với khách tại bàn. Phục vụ bấm “Đã kiểm đồ” thì màn này tự sang tạm tính.</p>
-            : <p>Đọc từng món cho khách xác nhận. Khách trả lại chai, lon còn nguyên nắp thì nhập số trả; dòng két nhập theo số chai.</p>}
-          {lines.map((l) => (
-            <div key={l.lineId} className="return-line">
-              <div>
-                <strong>{l.menuItemName}</strong> ({l.saleUnitName})
-                <div className="muted">
-                  Đã phục vụ {l.qtyServed}
-                  {l.byBottle && ` × ${l.bottlesPerUnit} chai`}
-                  {l.qtyWaived > 0 && ` · miễn ${l.qtyWaived}`}
-                  {l.qtyReturned > 0 && ` · đã trả ${l.qtyReturned}`}
-                  {l.bottlesReturned > 0 && ` · đã trả ${l.bottlesReturned} chai`}
+            : <p>Đọc từng món hoặc đưa phiếu kiểm đồ cho khách xác nhận. Khách trả lại chai, lon còn nguyên nắp, gói chưa bóc thì nhập số trả; dòng két nhập theo số chai.</p>}
+          {groups.map((g) => {
+            const [first] = g.rounds
+            return (
+              <div key={g.key} className="return-line">
+                <div>
+                  <strong>{first.menuItemName}</strong> ({first.saleUnitName})
+                  <div className="muted">
+                    Đã phục vụ {g.served}
+                    {first.byBottle && ` × ${first.bottlesPerUnit} chai`}
+                    {g.waived > 0 && ` · miễn ${g.waived}`}
+                    {g.returned > 0 && ` · đã trả ${g.returned}`}
+                    {g.bottlesReturned > 0 && ` · đã trả ${g.bottlesReturned} chai`}
+                    {g.billed !== g.served && ` · còn tính tiền ${g.billed}`}
+                  </div>
+                  {g.rounds.length > 1 && (
+                    <div className="muted">{g.rounds.length} lượt gọi: {g.rounds.map((l) => `${time(l.sentAt)} × ${l.qtyServed}`).join(', ')}</div>
+                  )}
+                  {g.rounds.map((l) => l.pending && (
+                    <div key={l.lineId} className="row">
+                      <span>Chờ quầy bia xác nhận {l.pending.quantity} {unitLabel(l.byBottle, l.saleUnitName)} ({l.pending.requestedBy})</span>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => withdraw(l.pending!.id)}>Rút yêu cầu</button>
+                    </div>
+                  ))}
                 </div>
-                {l.pending && (
-                  <div>Chờ quầy bia xác nhận {l.pending.quantity} {unitLabel(l.byBottle, l.saleUnitName)} ({l.pending.requestedBy})</div>
+                {first.returnable && g.maxReturn > 0 && (
+                  <div className="row">
+                    <span>Trả</span>
+                    <Stepper label={`Số trả ${g.key}`} value={qtyOf(g)} min={0} max={g.maxReturn} disabled={busy} onChange={(n) => setQty({ ...qty, [g.key]: n })} />
+                    <span>/ {g.maxReturn} {unitLabel(first.byBottle, first.saleUnitName)}</span>
+                  </div>
                 )}
               </div>
-              {l.pending ? (
-                <button type="button" className="secondary" disabled={busy} onClick={() => withdraw(l.pending!.id)}>Rút yêu cầu</button>
-              ) : l.returnable && l.maxReturn > 0 && (
-                <div className="row">
-                  <span>Trả</span>
-                  <Stepper label={`Số trả ${l.menuItemName}`} value={qtyOf(l)} min={0} max={l.maxReturn} disabled={busy} onChange={(n) => setQty({ ...qty, [l.lineId]: n })} />
-                  <span>/ {l.maxReturn} {unitLabel(l.byBottle, l.saleUnitName)}</span>
-                </div>
-              )}
-            </div>
-          ))}
+            )
+          })}
           <div className="row">
             {lines.some((l) => l.returnable) && <button type="button" className={picked ? undefined : 'secondary'} disabled={busy || !picked} onClick={submit}>Gửi quầy xác nhận</button>}
             {!needsApproval && <button type="button" className={picked ? 'secondary' : undefined} disabled={busy || waiting || picked} onClick={() => void finish(lines[0].lineVersion)}>Đã kiểm đồ</button>}
+            <PrintButton label="In phiếu kiểm đồ" before={async () => { setPrintedAt(new Date()); return true }}>
+              <CheckSlip tables={tables} groups={groups} at={printedAt} />
+            </PrintButton>
           </div>
           {needsApproval && (
             <details className="disclosure">

@@ -64,6 +64,7 @@ function setup() {
     invoices: [] as InvoiceWithLines[],
     payments: [] as Payment[],
     audit: [] as AuditEntry[],
+    printed: 0,
     markPaid: 0,
     unserved: [] as UnservedLine[],
     pendingReturns: false,
@@ -226,6 +227,7 @@ function setup() {
     },
     getUnservedLines: async () => clone(db.unserved),
     isItemsChecked: async () => false,
+    countPrebillPrint: async () => ++db.printed,
     listForCheckout: async () => [],
   };
   const catalog = { getSaleUnits: async (ids: number[]) => clone(db.units.filter((u) => ids.includes(u.id))) };
@@ -309,6 +311,24 @@ async function rejects(p: Promise<unknown>, type: new (...a: never[]) => Error, 
   expect(e).toBeInstanceOf(type);
   if (code) expect((e as ConflictException).getResponse()).toMatchObject({ code });
 }
+
+describe('CheckoutService.recordPrebillPrint (UC-E01 bước 9, BR-E05)', () => {
+  it('đếm từng lần in và ghi nhật ký; phiếu cũ thì không đếm', async () => {
+    const { db, checkout } = setup();
+    db.session.status = 'AWAITING_PAYMENT';
+    const v = db.session.lineVersion;
+    expect(await checkout.recordPrebillPrint(cashier, SESSION, v)).toEqual({ printNo: 1 });
+    expect(await checkout.recordPrebillPrint(cashier, SESSION, v)).toEqual({ printNo: 2 });
+    expect(db.audit.map((a) => [a.action, a.actorId, a.after])).toEqual([
+      ['PREBILL_PRINTED', cashier.id, { printNo: 1 }],
+      ['PREBILL_PRINTED', cashier.id, { printNo: 2 }],
+    ]);
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, v + 1), ConflictException, 'PREBILL_STALE');
+    db.session.status = 'SERVING';
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, v), ConflictException, 'PREBILL_STALE');
+    expect(db.printed).toBe(2);
+  });
+});
 
 describe('CheckoutService.requestPayment (UC-E01 bước 1–3)', () => {
   const pending: UnservedLine = { orderLineId: 9, item: 'Nem chua rán (đĩa)', qty: 2, status: 'IN_PROGRESS' };
