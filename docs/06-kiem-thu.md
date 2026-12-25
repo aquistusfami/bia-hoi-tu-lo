@@ -35,6 +35,8 @@ Kịch bản đi qua nhiều nhóm thì người được giao chạy trọn, ng
 
 ## 3. Bảng kết quả
 
+Kết quả mong đợi của kịch bản 12 và 18 được bổ sung ngày 25/12/2026 (trả hàng đóng gói, phiếu kiểm đồ, số lần in tạm tính). Kết quả hai dòng đó bên dưới là theo điều kiện cũ; cài xong thì chạy lại.
+
 | # | Kịch bản | Tầng | Người | Cách kiểm | Ngày | Commit | Kết quả | Ghi chú, issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Khách đến trực tiếp khi còn bàn | Bắt buộc | TV2 | E2E | 16/12/2026 | a5dd229 | Đạt | Mở bàn trống trả 201, phiên SERVING và bàn OCCUPIED. Bàn đã đặt trước 10 phút từ chối khách vãng lai (409), khắc phục lỗi BR-A04 ở #33. |

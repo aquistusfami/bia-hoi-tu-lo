@@ -1,6 +1,6 @@
 # Tổng quan nghiệp vụ – Hệ thống quản lý phục vụ bàn nhà hàng bia hơi
 
-Cập nhật: 01/12/2026
+Cập nhật: 25/12/2026
 
 ## 1. Đề bài và phạm vi
 
@@ -11,13 +11,26 @@ Hệ thống quản lý và điều phối toàn bộ vòng đời phục vụ t
 Điểm khác so với phần mềm quán ăn thông thường:
 
 - Khách đi theo đoàn đông, một đoàn có thể dùng nhiều bàn.
-- Đồ uống được gọi liên tục cả tối, bán theo nhiều đơn vị (cốc, ca, chai, két).
-- Có kiểm đồ và trả bia chưa dùng trước khi tính tiền.
+- Đồ uống được gọi liên tục cả tối, bán theo nhiều đơn vị (cốc, ca, lít, tháp, chai, két).
+- Có kiểm đồ và trả đồ chưa dùng trước khi tính tiền.
 - Thường xuyên chuyển, ghép, tách bàn.
 - Thanh toán linh hoạt: tách bill, trả trước một phần, nhiều phương thức.
 - Bàn giao ca khi khách vẫn đang ngồi.
 
 17 nghiệp vụ NV01–NV17 thầy giao là bài cơ bản. Nhóm giữ chúng làm lõi, chuẩn hóa và bổ sung các nghiệp vụ còn thiếu theo vận hành thực tế.
+
+### Cách các quán đang làm và hệ thống thay đổi gì
+
+Tổng hợp từ nguồn công khai, tra ngày 25/12/2026. Tự Do là quán nhậu, không phải quán bia hơi, nhưng cách phục vụ gần giống.
+
+| Bước | Cách làm thấy được | Lỗi đã xảy ra | Hệ thống xử lý |
+| --- | --- | --- | --- |
+| Ghi món | Ghi lên tờ giấy của bàn, có quán nhập lại vào máy hoặc điện thoại. Phiếu Thu Hằng in sẵn ô ghi số bia từng lượt | [152 ca bia trên tạm tính, tờ tại bàn ghi 42](https://tienphong.vn/nha-hang-o-ha-noi-noi-gi-khi-bi-khach-to-ke-khong-len-toi-110-ca-bia-bill-hon-18-trieu-dong-post1779175.tpo); quán nói do nhập nhầm, khách cho là kê khống | Phục vụ ghi một lần trên thiết bị, thu ngân dùng lại, không nhập lại (BR-B04, BR-E03) |
+| Mang món | Đối chiếu với tờ của bàn, món nào ra thì đánh dấu | Mang nhầm bàn, quên món | Ghi phục vụ theo từng dòng món; báo món xong, đánh dấu bàn có món chậm (BR-C01, BR-B09) |
+| Ghép bàn | Báo số bàn cho kế toán gộp | [Khách bị tính món của bàn khác](https://www.tiktok.com/@tuantudo86/video/7546828075145727239) vì báo miệng | Phục vụ ghép trên sơ đồ bàn, mọi màn thấy cùng danh sách bàn (BR-D03, BR-D04) |
+| Trả đồ | Thu lại đồ chưa dùng, ghi số trả lên tờ của bàn | [Dùng 12 chai, tạm tính ghi 18](https://www.tiktok.com/@tuantudo86/video/7546175044406218002) vì báo trả qua nhóm chat và tin bị trôi | Ghi số trả trên thiết bị, quầy bia xác nhận trước khi lập tạm tính (BR-C08) |
+| Kiểm đồ | Tự Do in phiếu kiểm đồ không có giá cho khách soát | Khách ngồi lâu, khó tự nhớ số bia | Phiếu kiểm đồ không giá, ghi từng lượt gọi (BR-E02) |
+| Tạm tính | In cho khách xem, đồng ý mới xuất hóa đơn. [Hải Xồm](https://www.tiktok.com/@chamlaixiu/video/7642367344425143573) ghi "in lần 2"; Tự Do chỉ in một lần, in lại phải duyệt | | Ghi số lần in và người in vào nhật ký, không cần duyệt (BR-E05) |
 
 ## 2. Tác nhân và vai trò
 
@@ -32,6 +45,7 @@ Có 6 vai trò con người. Quán nhỏ có thể để một người kiêm nh
 | Thu ngân | Tạm tính, tách bill, thu tiền, phát hành hóa đơn, đối soát |
 | Quản lý / quản ca | Phân công, phê duyệt ngoại lệ (hủy món đã làm, giảm giá, hoàn tiền), giám sát, xác nhận bàn giao ca |
 
+- Quán lớn có thể tách người ghi món và người bưng món. Hai việc này cùng thuộc vai trò phục vụ: người bưng dùng màn Mang món, không cần là người đã ghi order.
 - Lễ tân không là tác nhân riêng: quyền nhận đặt bàn cấp cho phục vụ hoặc thu ngân.
 - Trong UML, hệ thống POS là chính hệ thống nhóm xây dựng nên không phải actor. Khách là tác nhân nghiệp vụ, có làn riêng trong biểu đồ hoạt động. Đặt bàn, gọi món, kiểm đồ, thanh toán đều do nhân viên ghi nhận, nên khách không là tác nhân của các use case đó. Khách chỉ là tác nhân hệ thống của một use case: theo dõi order tại bàn bằng QR (NV31, BR-B12). Gọi món qua QR vẫn thuộc tầng Mở rộng.
 - Ma trận phân quyền chi tiết cho 6 vai trò nằm ở tab Quy tắc nghiệp vụ, nhóm G.
@@ -54,7 +68,7 @@ Không gắn cố định một bàn với một order và một hóa đơn. Ví
 
 **Số lượng trên mỗi dòng món cần phân biệt:** đã gọi, đã gửi bếp/quầy, đã chuẩn bị, đã phục vụ, đã hủy, đã trả, được miễn, tính tiền.
 
-**Đơn vị bán:** một món có nhiều đơn vị, mỗi đơn vị có giá và quy cách riêng. Ví dụ bia hơi bán theo cốc, ca, lít; bia chai theo chai, két; đồ ăn theo đĩa, suất; lẩu theo nồi.
+**Đơn vị bán:** một món có nhiều đơn vị, mỗi đơn vị có giá và quy cách riêng. Ví dụ bia hơi bán theo cốc, ca, lít, tháp; bia chai theo chai, két; đồ ăn theo đĩa, suất; lẩu theo nồi; lạc theo đĩa hoặc gói. Mỗi đơn vị khai báo có được trả lại khi chưa dùng hay không (P07).
 
 ## 4. Quy trình tổng thể
 
@@ -95,7 +109,7 @@ Gồm 31 nghiệp vụ chia 6 nhóm: NV01–NV17 của thầy giữ nguyên mã,
 | NV23 | Chuyển bàn | Phục vụ, thu ngân | D | Bổ sung | Chuyển liên kết phiên, giữ nguyên order; báo vị trí mới cho bếp/quầy |
 | NV24 | Ghép bàn, gộp phiên | Phục vụ, thu ngân | D | Bổ sung | Thêm bàn vào phiên hoặc gộp hai phiên; cần xác nhận, giữ lịch sử |
 | NV25 | Tách phiên | Phục vụ, thu ngân | D | Bổ sung | Một nhóm tách thành hai; phân bổ món và nghĩa vụ thanh toán |
-| NV26 | Kiểm đồ và trả đồ | Phục vụ, quầy bia | E | Bổ sung | Đọc món đã dùng cho khách xác nhận, quầy xác nhận đồ trả nguyên vẹn; diễn ra trước tạm tính |
+| NV26 | Kiểm đồ và trả đồ | Phục vụ, quầy bia | E | Bổ sung | Đọc món đã dùng cho khách xác nhận kèm phiếu kiểm đồ không có giá, quầy xác nhận đồ trả nguyên vẹn; diễn ra trước tạm tính |
 | NV27 | Tách hóa đơn | Thu ngân | E | Bổ sung | Theo món, chia đều, hoặc theo số tiền chỉ định |
 | NV28 | Áp dụng giảm giá | Thu ngân, quản ca | E | Bổ sung | Vượt ngưỡng thì quản ca duyệt; ghi người và lý do |
 | NV29 | Điều chỉnh, hoàn tiền sau thanh toán | Thu ngân, quản ca | E | Bổ sung | Khi phát hiện sai hóa đơn; bắt buộc quản ca duyệt |
@@ -197,12 +211,14 @@ Không xóa lịch sử món đã gửi bếp hoặc đã phục vụ; mọi h�
 - Ví dụ: phục vụ 2 két (40 chai), khách trả 5 chai nguyên, quán tính theo chai 15.000đ → tính 35 chai = 525.000đ.
 - Bán nguyên két với giá riêng thì hoàn trả theo chính sách két, không mặc định quy đổi theo giá lẻ.
 - Đồ trả phải được quầy bia xác nhận đã nhận lại (chống gian lận).
+- Trả được chai, lon còn nguyên nắp và hàng đóng gói chưa bóc. Ví dụ: bàn để sẵn 6 gói lạc, khách bóc 4 gói thì trả 2 gói, tính tiền 4 gói.
+- Khách soát phiếu kiểm đồ không có giá trước, rồi mới xem tạm tính. Phiếu ghi số lượng theo từng lượt gọi để khách dò lại được.
 
 ### Thanh toán
 
 | Thao tác | Ý nghĩa |
 | --- | --- |
-| Tạm tính | Xem số tiền hiện tại, chưa thu tiền; khách vẫn gọi thêm được |
+| Tạm tính | Xem số tiền hiện tại, chưa thu tiền; khách vẫn gọi thêm được; in lại thì phiếu ghi "In lần N" |
 | Tách hóa đơn | Chia nghĩa vụ thanh toán thành nhiều hóa đơn |
 | Thanh toán một phần | Một khách trả trước rồi về, phiên vẫn mở |
 | Thanh toán hỗn hợp | Một hóa đơn trả bằng nhiều phương thức |
@@ -359,15 +375,20 @@ Cả nhóm chốt các điểm này trước khi viết Business Rules và vẽ 
 
 **Giả định cần xác nhận tại quán**
 
-Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung cấp phần mềm POS (mục Nguồn tham khảo), chưa khảo sát tại quán. Trước 04/12, nhóm phỏng vấn khoảng 30 phút một quản lý và một nhân viên phục vụ của một quán bia hơi thật, ghi câu trả lời vào đây và vào chương 1 báo cáo. Câu trả lời khác giả định thì sửa giá trị tham số P (tab Quy tắc nghiệp vụ) hoặc báo cả nhóm, không tự đổi quy tắc.
+Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung cấp phần mềm POS, chưa khảo sát trực tiếp tại quán. Ngày 25/12/2026 nhóm đối chiếu các giả định với báo chí, video và đánh giá công khai của khách. Cột "Còn phải hỏi" là phần nguồn công khai không trả lời được, cần người làm ở quán xác nhận. Câu trả lời khác giả định thì sửa giá trị tham số P hoặc báo cả nhóm, không tự đổi quy tắc.
 
-- [x] Quy mô: số bàn, số khu vực, số nhân viên mỗi ca, giờ cao điểm (so với giả định 100 bàn, 40 thiết bị, 600 lượt gửi order mỗi giờ ở mục 8).
-- [x] Ai rót bia hơi: quầy bia riêng hay phục vụ tự rót.
-- [x] Đơn vị khách hay gọi (cốc, ca, bình, tháp); đá, khăn lạnh, lạc có tính tiền không (BR-C11).
-- [x] Thu tiền tại bàn hay tại quầy; phục vụ có thu hộ tiền không (BR-F05).
-- [x] Hiện quán đối chiếu chuyển khoản thế nào: xem điện thoại, loa báo tiền hay sao kê (BR-E11).
-- [x] Giá trị thực tế của P01 (giữ bàn khi khách đặt đến muộn), P05 (mức giảm giá thu ngân tự áp), P06 (chờ món bao lâu thì cảnh báo chậm), P07 (chính sách trả đồ uống), P08 (chờ xác nhận chuyển khoản bao lâu thì báo quản ca).
-- [x] Quán đang xử lý thế nào khi mất điện, mất mạng (so với quy trình sự cố ở mục 8).
+| Giả định | Nguồn công khai cho thấy | Còn phải hỏi |
+| --- | --- | --- |
+| Quy mô 100 bàn, 600 lượt gửi order mỗi giờ (mục 8) | Có đoàn 30 khách ngồi 5 bàn ([Văn Quán](https://tienphong.vn/nha-hang-o-ha-noi-noi-gi-khi-bi-khach-to-ke-khong-len-toi-110-ca-bia-bill-hon-18-trieu-dong-post1779175.tpo)). Một bàn gọi bia 16 lượt trong khoảng 3 giờ 30 phút ([Thu Hằng](https://www.tiktok.com/@thitruongbiz.vn/video/7636256487857212692)). Nếu cả 100 bàn đều như vậy thì khoảng 460 lượt mỗi giờ, thấp hơn mức giả định | Số bàn, số nhân viên mỗi ca, số thiết bị |
+| Một lượt khách ngồi 150 phút (P02) | Cả ba bàn có ghi giờ đều ngồi lâu hơn: 16:56–21:13 ([Hải Xồm](https://www.tiktok.com/@chamlaixiu/video/7642367344425143573)), 18:43–22:11 (Thu Hằng), hơn 19h đến 23h (Văn Quán). Ba bàn này đều uống nhiều nên không đại diện cho mọi khách | **Lệch với P02, nhóm cần quyết có tăng không** |
+| Quầy bia rót bia, nhận phiếu riêng với bếp | [Quán nhậu Tự Do](https://www.tiktok.com/@tuantudo86/video/7501633398360902920) chia tờ ghi món thành đồ bar và đồ bếp, gửi phiếu về từng nơi | Quán bia hơi có để phục vụ tự rót không |
+| Đơn vị bán cốc, ca, lít, tháp, chai, két | Hải Xồm bán cốc và lít; Văn Quán bán ca; khách nhắc tới tháp. Lạc gói tính tiền theo gói | Khăn lạnh, đá có tính tiền không |
+| Thu ngân lập tạm tính và thu tiền, phục vụ báo từ bàn | Văn Quán: phục vụ báo kế toán, kế toán in tạm tính, khách đồng ý mới xuất hóa đơn. Phiếu Thu Hằng có chỗ ký của nhân viên và kế toán | Phục vụ có thu hộ tiền không (BR-F05) |
+| Chuyển khoản chỉ xác nhận khi tiền về (BR-E11) | Hóa đơn Thu Hằng trả bằng chuyển khoản, không cho biết quán đối chiếu thế nào | Xem điện thoại, loa báo tiền hay sao kê |
+| Món chờ 15 phút thì cảnh báo (P06) | Tự Do dạy nhân viên hỏi lại bếp khi món chưa ra sau 15–30 phút. Chờ lâu là vấn đề bị nhắc nhiều nhất trong các đánh giá thấp nhóm đã đọc | Bia có cần ngưỡng ngắn hơn món ăn không |
+| Khách trả đồ chưa dùng (P07) | Tự Do thu lại đồ chưa dùng và ghi số trả lên tờ của bàn ([video](https://www.tiktok.com/@tuantudo86/video/7546175044406218002)) | Ai nhận lại đồ, ai trừ tiền |
+| P01, P05, P08 và cách làm khi mất điện, mất mạng | Chưa tìm thấy nguồn | Hỏi cả bốn |
+| Bàn giao ca khi khách còn ngồi (NV17) | Chưa tìm thấy nguồn | Bàn giao bằng lời hay bằng giấy |
 
 ## 10. Kịch bản nghiệm thu và bước tiếp theo
 
@@ -393,7 +414,7 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 | 9 | Khách đổi món đang chế biến | Hủy theo trạng thái: Đang làm thì bếp/quầy xác nhận còn dừng được; không dừng được thì phục vụ hỏi khách, khách vẫn đổi thì quản ca duyệt như món đã làm (duyệt: Đã hủy, không tính tiền, ghi nhật ký; từ chối: món vẫn phục vụ và tính tiền); dòng nhiều phần thì phần chưa làm hủy ngay; từ Sẵn sàng trở đi thì quản ca duyệt; dòng cũ hủy có lý do và liên kết với dòng mới | BR-C04–C06 | Bắt buộc |
 | 10 | Bếp hoặc quầy bia báo hết món sau khi đã nhận order | Món bị khóa, không gọi được nữa; hệ thống liệt kê các dòng đã gửi chưa làm để phục vụ báo khách, hủy với lý do "hết món" hoặc đổi món | BR-B03, BR-B10, BR-C03 | Bắt buộc |
 | 11 | Nhân viên mang nhầm món | Món mang nhầm không tính tiền cho phiên đúng, bếp/quầy làm lại bằng dòng món mới; phần nhầm chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; đã dùng thì chuyển sang phiên của bàn nhận nhầm nếu khách bàn đó đồng ý trả, nếu không thì miễn tiền (quản ca duyệt) | BR-C09, BR-C10 | Bắt buộc |
-| 12 | Khách trả lại bia chưa mở | Chỉ nhận chai/lon còn nguyên nắp, bia hơi đã rót không trả (P07); quầy bia xác nhận đã nhận lại đúng số lượng mới ghi số trả; số lượng trả không tính tiền, riêng chai trả từ két bán giá riêng thì trừ theo giá hoàn mỗi chai khai báo trên đơn vị "két", không theo giá lẻ | BR-C08, BR-E02–E04 | Bắt buộc |
+| 12 | Khách trả lại bia chưa mở, gói lạc chưa bóc | Chỉ nhận chai/lon còn nguyên nắp và hàng đóng gói chưa bóc, bia hơi đã rót không trả (P07); quầy bia xác nhận đã nhận lại đúng số lượng mới ghi số trả; số lượng trả không tính tiền, riêng chai trả từ két bán giá riêng thì trừ theo giá hoàn mỗi chai khai báo trên đơn vị "két", không theo giá lẻ | BR-C08, BR-E02–E04 | Bắt buộc |
 | 13 | Khách quét QR xem món của bàn đang ở đâu; QR của phiên đã đóng không xem được nữa | Trang chỉ đọc, không cần đăng nhập, hiện món và trạng thái theo thời gian thực, không hiện thông tin khách hay nhân viên; phiên đóng thì mã hết hiệu lực | BR-B12 | Nên có |
 
 ### Thay đổi bàn
@@ -409,7 +430,7 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 
 | # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
 | --- | --- | --- | --- | --- |
-| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng đã gửi chưa phục vụ phải phục vụ hoặc hủy trước; kiểm đồ làm trước tạm tính, bắt buộc với mọi món, đồ trả có quầy bia xác nhận; thu ngân kiểm hộ cần quản ca duyệt; tạm tính theo công thức, chỉ để xem và hết hiệu lực khi dòng món thay đổi | BR-E01–E03, BR-E05 | Bắt buộc |
+| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng đã gửi chưa phục vụ phải phục vụ hoặc hủy trước; kiểm đồ làm trước tạm tính, bắt buộc với mọi món, đồ trả có quầy bia xác nhận; phiếu kiểm đồ không có giá, bia gọi nhiều lần thì cộng các lượt bằng tổng; thu ngân kiểm hộ cần quản ca duyệt; tạm tính theo công thức, chỉ để xem và hết hiệu lực khi dòng món thay đổi; in lần hai thì phiếu ghi "In lần 2" và nhật ký có người in, giờ in | BR-E01–E03, BR-E05 | Bắt buộc |
 | 19 | Một khách thanh toán trước rồi rời bàn | Tách hóa đơn theo món cho khách đó hoặc thu một phần; phiên vẫn mở cho những người ở lại, còn phải trả = phải trả − đã thu | BR-E07, BR-E08 | Nên có |
 | 20 | Chia đều hoặc tách bill theo món | Theo món: mỗi đơn vị thuộc đúng một hóa đơn; chia đều: làm tròn 1.000đ, phần dư vào hóa đơn đầu; tổng các hóa đơn bằng số phải trả; mỗi hóa đơn tính thuế riêng theo dòng nó chứa, chia đều thì phân bổ theo tỷ lệ nhóm thuế của phiên | BR-E07, BR-H06 | Nên có |
 | 21 | Thanh toán kết hợp tiền mặt và chuyển khoản | Một hóa đơn nhận nhiều giao dịch; chỉ sang Đã thanh toán khi tổng giao dịch thành công bằng số phải trả (chuyển khoản còn Chờ xác nhận chưa tính); tiền mặt dư thì ghi tiền thối | BR-E09, BR-E11 | Nên có |
@@ -431,15 +452,26 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 
 ### Bước tiếp theo
 
-1. Các điểm ở mục 9 đã chốt; còn phỏng vấn một quán bia hơi thật để xác nhận các giả định ở mục 9 (trước 04/12).
+1. Các điểm ở mục 9 đã chốt; còn hỏi một quán bia hơi thật các câu ở cột "Còn phải hỏi" của mục 9 (trước 07/01/2027).
 2. Viết bộ Business Rules có mã cho từng nhóm A–H (đã xong, tab Quy tắc nghiệp vụ).
 3. Viết đặc tả từng use case ở mục 5 (việc 5, hạn 03/12): tiền điều kiện, hậu điều kiện, luồng chính, luồng thay thế, ngoại lệ, quy tắc áp dụng.
 4. Lập ma trận truy vết NV01–NV31 với use case (đã có ở mục 5; cập nhật khi danh sách use case thay đổi).
 5. Vẽ biểu đồ theo lịch ở tab Phân công: use case và mô hình miền (02/12) → biểu đồ hoạt động kèm đặc tả (03/12) → phân tích use case chính: lớp biên/điều khiển/thực thể, tuần tự (05/12) → thiết kế: lớp, tuần tự, trạng thái (06/12); ERD làm song song (05/12).
 
+### Việc cài đặt theo cập nhật ngày 25/12/2026
+
+Chương trình chưa có bốn phần này. Cài xong thì chạy lại kịch bản 12 và 18.
+
+| Việc | Quy tắc | Phần phải sửa |
+| --- | --- | --- |
+| Phiếu kiểm đồ không giá, ghi từng lượt gọi | BR-E02 | Danh sách kiểm đồ trả thêm số lượng và giờ gửi của từng lượt; màn Kiểm đồ, bản in |
+| Số lần in tạm tính | BR-E05, BR-G05 | Cột đếm trên phiên, route ghi lần in, nhật ký, dòng "In lần N" trên phiếu |
+| Trả hàng đóng gói | P07, BR-C08 | Cờ được trả trên đơn vị bán thay cho danh sách tên chai/lon trong mã; màn thực đơn; dữ liệu mẫu lạc gói, khăn lạnh |
+| Nhóm thuế nước ngọt có đường, bia hơi bán theo lít | P13, BR-H01 | Dữ liệu mẫu; không đổi cấu trúc bảng |
+
 ### Nguồn tham khảo
 
-Quy trình tổng hợp từ tài liệu nhà cung cấp phần mềm POS, chưa khảo sát trực tiếp tại quán: [VietPOS – POS bia hơi](https://vietpos.com/giai-phap/bia) · [POS365 – Kinh nghiệm mở quán bia hơi](https://www.pos365.vn/mo-quan-bia-hoi-5722.html) · [KiotViet – Phần mềm tính tiền quán bia hơi](https://www.kiotviet.vn/phan-mem-tinh-tien-quan-bia-hoi-quan-nhau-order-thanh-toan-in-hoa-don-ngay-tren-dien-thoai/) · [Quán Số – Quy trình phục vụ tại bàn](https://quanso.vn/chi-tiet/quy-trinh-phuc-vu-voi-phuong-thuc-thanh-toan-tai-ban) · [Sapo – Quy trình quản lý nhà hàng](https://www.sapo.vn/blog/quy-trinh-quan-ly-nha-hang-chuyen-nghiep)
+Nguồn về hiện trạng tại quán được dẫn ngay trong bảng ở mục 1 và mục 9. Quy trình tổng hợp từ tài liệu nhà cung cấp phần mềm POS, chưa khảo sát trực tiếp tại quán: [VietPOS – POS bia hơi](https://vietpos.com/giai-phap/bia) · [POS365 – Kinh nghiệm mở quán bia hơi](https://www.pos365.vn/mo-quan-bia-hoi-5722.html) · [KiotViet – Phần mềm tính tiền quán bia hơi](https://www.kiotviet.vn/phan-mem-tinh-tien-quan-bia-hoi-quan-nhau-order-thanh-toan-in-hoa-don-ngay-tren-dien-thoai/) · [Quán Số – Quy trình phục vụ tại bàn](https://quanso.vn/chi-tiet/quy-trinh-phuc-vu-voi-phuong-thuc-thanh-toan-tai-ban) · [Sapo – Quy trình quản lý nhà hàng](https://www.sapo.vn/blog/quy-trinh-quan-ly-nha-hang-chuyen-nghiep)
 
 ---
 _File này là bản gốc; sửa thẳng ở đây qua PR._
