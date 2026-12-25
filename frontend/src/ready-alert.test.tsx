@@ -29,6 +29,9 @@ it('BR-B09: món xong thì hiện tên món, số phần chờ mang; mang hết 
   api.mockResolvedValue([{ id: 8, tables: [{ code: 'B05' }], qtyReadyToServe: 4, qtyOrdered: 4, qtyCancelled: 1, qtyServed: 0 }])
   await act(async () => handlers.get('line.ready')!(ready))
   expect(host.textContent).toBe('3|NemB05') // BR-D02: khách đã chuyển từ B02 sang B05
+  api.mockResolvedValue([{ id: 8, tables: [{ code: 'B07' }], qtyReadyToServe: 4, qtyOrdered: 4, qtyCancelled: 1, qtyServed: 0 }])
+  await act(async () => handlers.get('session.table_changed')!())
+  expect(host.textContent).toBe('3|NemB07')
   api.mockResolvedValue([])
   await act(async () => handlers.get('line.served')!())
   expect(host.textContent).toBe('0|')

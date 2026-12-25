@@ -89,7 +89,7 @@ const writeOffSchema = z.object({
   supervisorId: z.number().int().positive(),
   pin: z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số'),
   reason: z.string().trim().min(1, 'Nhập lý do, sự cố').max(500),
-  expectedAmount: money,
+  expectedAmount: z.number().int().min(0), // lệch thì máy chủ trả số đúng để duyệt lại
 });
 
 const refundSchema = z.object({

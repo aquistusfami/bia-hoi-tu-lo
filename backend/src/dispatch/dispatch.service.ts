@@ -187,6 +187,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     };
     this.realtime.notifyStation('KITCHEN', 'ticket.table_changed', payload);
     this.realtime.notifyStation('BAR', 'ticket.table_changed', payload);
+    this.realtime.notifyAllStaff('session.table_changed', payload); // thông báo món xong của phục vụ đổi bàn ngay (BR-B09)
   }
 
   // UC-B02 bước 1–2: danh sách dòng món đang chờ/đang làm theo thứ tự FIFO (BR-B08).

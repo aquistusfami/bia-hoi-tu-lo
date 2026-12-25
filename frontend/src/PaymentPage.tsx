@@ -521,7 +521,7 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
   const [busy, setBusy] = useState(false)
 
   const [quoted, setQuoted] = useState<number>()
-  const due = amount ?? quoted
+  const due = quoted ?? amount
   const known = amount !== undefined
   const quote = useCallback(() => api<{ amount: number }>(`/sessions/${sessionId}/write-off`).then((r) => setQuoted(r.amount)).catch((e: Error) => setError(e.message)), [sessionId])
   useEffect(() => { if (open && !known) void quote() }, [open, known, quote])
@@ -545,7 +545,8 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
       }))
     } catch (err) {
       setError((err as Error).message)
-      if (!known) await quote() // số vừa đổi thì quản ca xem số mới rồi duyệt lại
+      // Số vừa đổi: hiện số máy chủ vừa tính để quản ca xem rồi duyệt lại.
+      if (err instanceof ApiError && err.code === 'WRITE_OFF_AMOUNT_CHANGED') setQuoted((err.details as { amount: number }).amount)
     } finally {
       setBusy(false)
     }
@@ -560,7 +561,7 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
       <textarea name="reason" required maxLength={500} aria-label="Lý do, sự cố" placeholder="Mô tả sự cố, ví dụ: khách rời quán lúc 21:30, không liên lạc được" />
       <SupervisorFields supervisors={supervisors} />
       <div className="row">
-        <button type="submit" disabled={busy || !due}>Quản ca duyệt thất thu</button>
+        <button type="submit" disabled={busy || due === undefined}>Quản ca duyệt thất thu</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setError('') }}>Thôi</button>
       </div>
     </form>

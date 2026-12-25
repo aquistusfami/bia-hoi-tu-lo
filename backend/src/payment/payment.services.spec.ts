@@ -1357,6 +1357,7 @@ describe('WriteOffService.writeOff (UC-F04 A3, UC-E02 A9, BR-E16)', () => {
     const { db, invoices, writeOffs } = setup();
     await invoices.openForSession(cashier, SESSION);
     await rejects(writeOffs.writeOff(cashier, SESSION, approve(900_000)), ConflictException, 'WRITE_OFF_AMOUNT_CHANGED');
+    await expect(writeOffs.writeOff(cashier, SESSION, approve(900_000))).rejects.toMatchObject({ response: { amount: 1_000_000 } });
     expect(db.invoices[0].status).toBe('OPEN');
     expect(db.closedWrittenOff).toBeNull();
     expect(db.session.status).toBe('AWAITING_PAYMENT');
