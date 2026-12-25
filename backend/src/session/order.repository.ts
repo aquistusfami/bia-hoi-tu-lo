@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { OrderLineStatus } from '../generated/prisma/client.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import { OPEN_CANCEL } from './cancel-request.repository.js';
 
 const orderDetailsInclude = {
   createdBy: { select: { id: true, fullName: true } },
@@ -216,6 +217,20 @@ export class OrderRepository {
       include: stationLineInclude,
       // FIFO theo thời điểm gửi (BR-B08).
       orderBy: [{ order: { sentAt: 'asc' } }, { id: 'asc' }],
+    });
+  }
+
+  findStationReadyLines(station: 'KITCHEN' | 'BAR') {
+    return this.prisma.orderLine.findMany({
+      where: {
+        status: { in: ['IN_PROGRESS', 'READY'] },
+        qtyPrepared: { gt: this.prisma.orderLine.fields.qtyServed },
+        saleUnit: { menuItem: { station } },
+        order: { session: { status: { not: 'CLOSED' } } },
+        cancelRequests: { none: { status: { in: OPEN_CANCEL } } },
+      },
+      include: stationLineInclude,
+      orderBy: [{ readyAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
     });
   }
 

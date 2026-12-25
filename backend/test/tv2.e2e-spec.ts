@@ -155,6 +155,27 @@ describe.runIf(process.env.TV2_ISOLATED === '1')(
           }),
         ).toBe(1);
 
+        // BR-B08: bếp báo xong nhầm sau khi chuyển bàn, rồi đưa món về Đang làm.
+        const login = await api.post('/api/auth/login')
+          .send({ username: 'bep01', password: process.env.SEED_PASSWORD })
+          .expect(200);
+        const kitchen = 'Bearer ' + login.body.accessToken;
+        const changeStatus = (action: string) =>
+          api.patch('/api/order-lines/' + line.id + '/status')
+            .set('Authorization', kitchen).send({ action }).expect(200);
+        await changeStatus('READY');
+        const ready = await api.get('/api/stations/KITCHEN/ready-lines')
+          .set('Authorization', kitchen).expect(200);
+        expect(ready.body).toContainEqual(expect.objectContaining({
+          lineId: line.id, tableCodes: [dest.code], undoableQty: line.qtyOrdered,
+        }));
+        expect((await changeStatus('UNDO_READY')).body).toMatchObject({
+          status: 'IN_PROGRESS', qtyPrepared: 0, readyAt: null,
+        });
+        expect(await db.auditLog.count({
+          where: { action: 'READY_UNDONE', target: 'order_line:' + line.id },
+        })).toBe(1);
+
         // 15 – BR-D03, BR-D09
         const attach = (tableIds: number[]) =>
           post('sessions/' + sessionId + '/attach-tables', {

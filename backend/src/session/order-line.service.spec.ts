@@ -3,15 +3,19 @@ import { OrderLineService } from './order-line.service.js';
 
 describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
   const now = new Date('2026-12-08T18:10:00Z');
+  const countOpenForLine = vi.fn();
   let orders: {
     findLineWithOrderForUpdate: ReturnType<typeof vi.fn>;
     updateStationStatus: ReturnType<typeof vi.fn>;
+    findStationReadyLines: ReturnType<typeof vi.fn>;
     findReadyLines: ReturnType<typeof vi.fn>;
   };
   let service: OrderLineService;
 
   beforeEach(() => {
+    countOpenForLine.mockResolvedValue(0);
     orders = {
+      findStationReadyLines: vi.fn(),
       findLineWithOrderForUpdate: vi.fn(),
       updateStationStatus: vi.fn(async (id, data) => ({ id, ...data })),
       findReadyLines: vi.fn().mockResolvedValue([]),
@@ -23,10 +27,11 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
       {} as never,
       { now: () => now } as never,
       { findOpen: vi.fn().mockResolvedValue(null), require: vi.fn().mockResolvedValue({}) } as never,
+      { countOpenForLine } as never,
     );
   });
 
-  it('chuyển Đã gửi → Đang làm và chặn nhảy lùi khi đã Sẵn sàng/Đã phục vụ (BR-B08)', async () => {
+  it('chuyển Đã gửi → Đang làm và từ chối START khi đã Sẵn sàng (BR-B08)', async () => {
     orders.findLineWithOrderForUpdate.mockResolvedValue({
       id: 1,
       status: 'SENT',
@@ -87,6 +92,61 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
     );
   });
 
+  describe('BR-B08: báo xong nhầm', () => {
+    const ready = {
+      status: 'READY', qtyOrdered: 5, qtyPrepared: 5, qtyServed: 0, qtyCancelled: 0,
+      readyAt: now, order: { session: { status: 'SERVING' } },
+    };
+
+    it.each([
+      [ready, undefined, 0, null],
+      [ready, 2, 3, now],
+      [{ ...ready, status: 'IN_PROGRESS', qtyPrepared: 4, qtyServed: 2 }, undefined, 2, null],
+    ] as const)('đưa phần chưa mang ra về Đang làm (ca %#)', async (line, qty, qtyPrepared, readyAt) => {
+      orders.findLineWithOrderForUpdate.mockResolvedValue(line);
+      const result = await service.applyStationStatus(1, 'UNDO_READY', qty);
+      expect(result).toMatchObject({
+        status: 'IN_PROGRESS', qtyPrepared, readyAt,
+        before: { status: line.status, qtyPrepared: line.qtyPrepared },
+      });
+    });
+
+    it.each([0, 1.5, 3])('từ chối số lượng %s khi chỉ còn hai phần', async (qty) => {
+      orders.findLineWithOrderForUpdate.mockResolvedValue({ ...ready, qtyServed: 3 });
+      await expect(service.applyStationStatus(1, 'UNDO_READY', qty)).rejects.toThrow(BadRequestException);
+    });
+
+    it.each([
+      ['đã mang ra hết', { status: 'SERVED', qtyServed: 5 }],
+      ['đã mang hết phần vừa làm', { status: 'IN_PROGRESS', qtyPrepared: 2, qtyServed: 2 }],
+      ['đã hủy món làm xong (BR-C04)', { qtyCancelled: 1 }],
+      ['chưa bắt đầu', { status: 'SENT', qtyPrepared: 0 }],
+    ])('từ chối khi %s', async (_, changes) => {
+      orders.findLineWithOrderForUpdate.mockResolvedValue({ ...ready, ...changes });
+      await expect(service.applyStationStatus(1, 'UNDO_READY')).rejects.toThrow(ConflictException);
+      expect(orders.updateStationStatus).not.toHaveBeenCalled();
+    });
+
+    it('chặn yêu cầu hủy đang mở trong cùng giao dịch', async () => {
+      orders.findLineWithOrderForUpdate.mockResolvedValue(ready);
+      countOpenForLine.mockResolvedValue(1);
+      await expect(service.applyStationStatus(1, 'UNDO_READY')).rejects.toThrow(ConflictException);
+      expect(countOpenForLine).toHaveBeenCalledWith(1, orders.findLineWithOrderForUpdate.mock.calls[0][1]);
+      expect(orders.updateStationStatus).not.toHaveBeenCalled();
+    });
+
+    it('chặn phiên đã đóng', async () => {
+      orders.findLineWithOrderForUpdate.mockResolvedValue({ ...ready, order: { session: { status: 'CLOSED' } } });
+      await expect(service.applyStationStatus(1, 'UNDO_READY')).rejects.toThrow(BadRequestException);
+    });
+
+    it('lọc trước khi lấy 20 dòng, kể cả dòng mới xong một phần', async () => {
+      const lines = Array.from({ length: 21 }, (_, id) => ({ ...ready, id, status: 'IN_PROGRESS', qtyPrepared: 2 }));
+      orders.findStationReadyLines.mockResolvedValue([{ ...ready, qtyCancelled: 1 }, ...lines]);
+      expect(await service.findStationReadyLines('BAR')).toEqual(lines.slice(0, 20));
+    });
+  });
+
   describe('findReadyLines: món chờ mang theo khu của ca (UC-B04, BR-F01, BR-F02, #126)', () => {
     const waiter = {
       id: 7,
@@ -114,6 +174,7 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
         {} as never,
         { now: () => now } as never,
         currentShift as never,
+        { countOpenForLine } as never,
       );
     };
 

@@ -27,6 +27,7 @@ const actions: Record<string, string> = {
   RESERVATION_CREATED: 'Tạo lượt đặt', RESERVATION_EXTENDED: 'Gia hạn giữ bàn',
   RESERVATION_NO_SHOW: 'Khách đặt không đến', RESERVATION_UPDATED: 'Sửa lượt đặt',
   SESSION_MERGED: 'Gộp phiên', SESSION_TABLES_ATTACHED: 'Ghép bàn', SESSION_TABLE_TRANSFERRED: 'Chuyển bàn',
+  READY_UNDONE: 'Báo xong nhầm, đưa món về Đang làm',
   MENU_AVAILABILITY_CHANGED: 'Đổi tình trạng còn món', MENU_ITEM_CREATED: 'Thêm món',
   MENU_ITEM_UPDATED: 'Sửa món', PRICE_UPDATED: 'Đổi giá bán', SALE_UNITS_UPDATED: 'Sửa đơn vị bán',
   CANCEL_APPROVED: 'Duyệt hủy món', CANCEL_CONFIRMED: 'Xác nhận hủy món', CANCEL_DENIED: 'Từ chối hủy món',

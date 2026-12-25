@@ -22,6 +22,8 @@ Sent --> InProgress : bếp/quầy START
 Sent --> Ready : bếp/quầy READY [qtyPrepared ≥ còn hiệu lực]\n(làm nhanh, A3)
 InProgress --> InProgress : READY một phần [qtyPrepared < còn hiệu lực]\n/ qtyPrepared += n
 InProgress --> Ready : READY [qtyPrepared ≥ còn hiệu lực]
+Ready --> InProgress : UNDO_READY(n) / qtyPrepared -= n
+InProgress --> InProgress : UNDO_READY(n) / qtyPrepared -= n
 InProgress --> InProgress : serve(n) [qtyServed + n ≤ qtyPrepared]\n/ qtyServed += n
 Ready --> Ready : serve(n) [qtyServed + n < còn hiệu lực]\n/ qtyServed += n
 Ready --> Served : serve(n) [qtyServed + n = còn hiệu lực]\n/ qtyServed += n
@@ -54,6 +56,7 @@ note left of Cancelled
   qtyServed = còn hiệu lực → Đã phục vụ;
   qtyPrepared ≥ còn hiệu lực → Sẵn sàng;
   còn lại giữ trạng thái.
-  Bếp/quầy chỉ chuyển một chiều.
+  UNDO_READY(n): báo xong nhầm, không có yêu cầu hủy đang mở,
+  1 ≤ n ≤ qtyPrepared − qtyServed, qtyPrepared ≤ còn hiệu lực.
 end note
 @enduml

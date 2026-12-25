@@ -13,10 +13,10 @@ import { ClockService } from '../common/clock.service.js';
 import { CurrentShift } from '../common/current-shift.js';
 import { DomainEventBus, type DomainEventMap } from '../common/domain-event.bus.js';
 import { ParamService } from '../common/param.service.js';
-import { PrismaService } from '../common/prisma.service.js';
+import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import type { PrepStation } from '../generated/prisma/client.js';
-import { OrderLineService, type StationLineAction } from '../session/order-line.service.js';
+import { OrderLineService, type StationLineAction, undoableQty } from '../session/order-line.service.js';
 import { PrepTicketRepository } from './prep-ticket.repository.js';
 
 const LATE_SCAN_MS = 60_000;
@@ -229,16 +229,49 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  // UC-B02 bước 3–7, A1, A3: chuyển Đã gửi → Đang làm → Sẵn sàng (hỗ trợ từng phần) và đẩy real-time.
-  async updateLineStatus(lineId: number, action: StationLineAction, qty: number | undefined, user: AuthUser) {
+  async getStationReadyLines(station: PrepStation, user: AuthUser) {
+    this.assertStationAccess(station, user);
+    const lines = await this.orderLines.findStationReadyLines(station);
+    return lines.map((line) => ({
+      lineId: line.id,
+      tableCodes: line.order.session.tables.map((t) => t.table.code),
+      menuItemName: line.saleUnit.menuItem.name,
+      saleUnitName: line.saleUnit.name,
+      note: line.note,
+      undoableQty: undoableQty(line),
+      readyAt: line.readyAt,
+    }));
+  }
+
+  // UC-B02 bước 3–7, A1, A3, A7: cập nhật trạng thái món và thông báo sau khi lưu.
+  async updateLineStatus(lineId: number, action: StationLineAction, qty: number | undefined, user: AuthUser, device?: string) {
     const [existing] = await this.orderLines.findByIds([lineId]);
     if (!existing) throw new NotFoundException('Dòng món không tồn tại');
 
     const station = existing.saleUnit.menuItem.station;
     this.assertStationAccess(station, user);
-    await this.currentShift.require(user.id);
-
-    const updated = await this.orderLines.applyStationStatus(lineId, action, qty);
+    const apply = async (tx?: DbTx) => {
+      await this.currentShift.require(user.id, tx);
+      const line = await this.orderLines.applyStationStatus(lineId, action, qty, tx);
+      if ('before' in line) {
+        // BR-G05: số lượng trước khi sửa lấy từ dòng đã khóa.
+        await this.audit.record({
+          action: 'READY_UNDONE',
+          reason: 'Báo xong nhầm',
+          actorId: user.id,
+          device,
+          target: `order_line:${lineId}`,
+          before: line.before,
+          after: {
+            status: line.status,
+            qtyPrepared: line.qtyPrepared,
+            quantity: line.before.qtyPrepared - line.qtyPrepared,
+          },
+        }, tx);
+      }
+      return line;
+    };
+    const updated = action === 'UNDO_READY' ? await this.prisma.$transaction(apply) : await apply();
     const areaIds = [...new Set(updated.order.session.tables.map((t) => t.table.areaId))];
     const tableCodes = updated.order.session.tables.map((t) => t.table.code);
 
@@ -269,13 +302,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       qtyCancelled: updated.qtyCancelled,
     });
 
-    if (action === 'READY') {
+    if (action === 'READY' || action === 'UNDO_READY') {
       // BR-B09, NV12: thông báo tới nhân viên phục vụ phụ trách phiên và khu vực của bàn.
       const waiterRooms = [
         `user:${updated.order.session.assignedStaffId}`,
         ...areaIds.map((a) => `area:${a}`),
       ];
-      this.realtime.emitToRooms(waiterRooms, 'line.ready', statusPayload);
+      this.realtime.emitToRooms(waiterRooms, action === 'READY' ? 'line.ready' : 'line.ready_undone', statusPayload);
     }
 
     return statusPayload;
