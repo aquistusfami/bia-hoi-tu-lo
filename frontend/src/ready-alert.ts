@@ -56,6 +56,7 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
     load()
   }, [on, load]))
   useRealtimeEvent('line.served', load)
+  useRealtimeEvent('session.table_changed', load)
   useRealtimeEvent('cancel.updated', load)
   useRealtimeEvent('reconnected', load)
   return { waiting, fresh, dismiss: useCallback(() => setFresh([]), []) }
