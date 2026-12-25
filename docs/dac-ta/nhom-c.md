@@ -94,7 +94,7 @@ Phạm vi issue #9 (NV06–NV08, NV10, NV11) so với use case:
 - **A7 – Món lỗi chất lượng** (NV11): nhân viên chọn sự cố "lỗi chất lượng" và một trong hai cách (BR-C10):
   - Làm lại: tạo dòng món mới cùng món, liên kết dòng lỗi (BR-C05), gửi bếp/quầy; dòng làm lại tính tiền bình thường. Phần lỗi của dòng cũ được miễn tiền như cách dưới (quản ca duyệt), để khách chỉ trả một lần.
   - Miễn tiền: nhập số lượng miễn; tại điểm mở rộng *miễn tiền*, quản ca duyệt bằng PIN (UC-G04); duyệt thì cộng số được miễn của dòng món, nhật ký ghi riêng người duyệt và người thực hiện (BR-G04).
-- **A8 – Mang nhầm bàn** (kịch bản 11; BR-C09): phần mang nhầm không tính là đã phục vụ cho phiên đúng; bếp/quầy làm lại cho phiên đúng bằng một dòng món mới liên kết dòng gốc (BR-C05). Phần mang nhầm:
+- **A8 – Mang nhầm bàn** (kịch bản 11; BR-C09): phần mang nhầm không tính tiền cho phiên đúng (dòng gốc đã ghi phục vụ thì giữ số đó, phần nhầm ghi vào số được miễn); bếp/quầy làm lại cho phiên đúng bằng một dòng món mới liên kết dòng gốc (BR-C05). Phần mang nhầm:
   - chưa dùng: thu hồi, hoặc hủy với lý do "phục vụ nhầm";
   - đã dùng, khách bàn đó đồng ý trả: tạo dòng món mới ở phiên của bàn đó, cùng giá, liên kết dòng gốc, để tính tiền;
   - đã dùng, khách không đồng ý: miễn tiền như A7 (quản ca duyệt).

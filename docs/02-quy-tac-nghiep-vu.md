@@ -74,7 +74,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-C06 | Mọi hủy, đổi, trả phải có lý do chọn từ danh sách (khách đổi ý, hết món, ghi nhầm, lỗi chất lượng, phục vụ nhầm, khác). | NV10, NV11 | Ràng buộc |
 | BR-C07 | Không xóa dòng món đã gửi; hủy chỉ đổi trạng thái và số lượng hủy, lịch sử giữ nguyên. | NV10 | Ràng buộc |
 | BR-C08 | Trả đồ đã phục vụ chỉ theo P07 (chai/lon nguyên nắp); quầy bia phải xác nhận đã nhận lại đúng số lượng mới ghi số đã trả. | NV26 | Phê duyệt |
-| BR-C09 | Phục vụ nhầm bàn: món mang nhầm không tính là đã phục vụ cho phiên đúng; bếp/quầy làm lại cho phiên đúng. Phần mang nhầm: chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; bàn nhận nhầm đã dùng và đồng ý trả thì chuyển phần đã dùng sang phiên của bàn đó để tính tiền; không đồng ý thì miễn tiền theo BR-C10 (quản ca duyệt). | NV11 | Ràng buộc |
+| BR-C09 | Phục vụ nhầm bàn: món mang nhầm không tính tiền cho phiên đúng: nếu dòng món gốc đã ghi phục vụ thì giữ nguyên số đã phục vụ và ghi phần nhầm vào số lượng được miễn; bếp/quầy làm lại cho phiên đúng bằng một dòng món mới liên kết dòng gốc (BR-C05). Phần mang nhầm: chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; bàn nhận nhầm đã dùng và đồng ý trả thì chuyển phần đã dùng sang phiên của bàn đó để tính tiền; không đồng ý thì miễn tiền theo BR-C10 (quản ca duyệt). | NV11 | Ràng buộc |
 | BR-C10 | Món lỗi chất lượng được làm lại hoặc miễn tiền; miễn tiền cần quản ca duyệt và ghi vào số lượng được miễn. | NV11 | Phê duyệt |
 | BR-C11 | Chăm sóc bàn (thay đá, dọn rác, hỏi hài lòng) không tạo dòng món; đồ tính tiền (khăn lạnh, đá thêm nếu quán tính) phải gọi như món. | NV08 | Ràng buộc |
 
@@ -176,7 +176,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-G04 | Phê duyệt ghi người duyệt riêng với người thực hiện; quản ca không tự duyệt hoàn tiền cho giao dịch do chính mình thu. | Ràng buộc |
 | BR-G05 | Nhật ký chỉ ghi thêm cho: hủy/đổi/trả món, giảm giá, miễn tiền, hoàn tiền, chuyển/ghép/tách bàn, sửa giá, đổi tham số, đổi quyền, đăng nhập sai. Ghi ai, lúc nào, thiết bị nào, trước/sau, lý do. Lý do hủy đặt bàn, chuyển, ghép, tách bàn chọn từ danh sách: khách đổi ý, khách đông thêm, bàn ồn hoặc hỏng, nhầm khi ghi, khác (chọn "khác" thì phải nhập ghi chú). | Kích hoạt |
 | BR-G06 | Số điện thoại khách chỉ hiện đầy đủ cho người có quyền đặt bàn và quản ca; vai trò khác thấy dạng che. Lưu trong CSDL dạng mã hóa. | Ràng buộc |
-| BR-G07 | Quá P12 kể từ ngày đặt, số điện thoại của lượt đặt tự xóa; tên chỉ giữ dạng viết tắt. | Kích hoạt |
+| BR-G07 | Quá P12 kể từ giờ hẹn (với lượt đặt đã kết thúc: đã nhận khách, đã hủy hoặc không đến), số điện thoại của lượt đặt tự xóa; tên chỉ giữ dạng viết tắt. | Kích hoạt |
 | BR-G08 | Không lưu số thẻ, số tài khoản của khách; giao dịch chỉ lưu phương thức, số tiền, mã tham chiếu. | Ràng buộc |
 | BR-G09 | Tham số P và bảng giá chỉ quản ca/quản lý sửa; thay đổi có hiệu lực cho thao tác sau đó, không áp ngược vào order đã gọi. | Ràng buộc |
 | BR-G10 | Mọi mốc thời gian lấy theo đồng hồ máy chủ, không theo thiết bị. | Ràng buộc |
