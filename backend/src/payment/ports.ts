@@ -53,9 +53,10 @@ export interface SessionBilling {
 }
 export const SESSION_BILLING = Symbol('SessionBilling');
 
-/** session (TV5): ReturnRequestService.hasPending. Còn đồ trả chờ quầy bia xác nhận thì chưa tính tiền (UC-E01 A5, BR-C08). */
+/** session (TV5): ReturnRequestService. Còn đồ trả chờ quầy bia xác nhận (UC-E01 A5, BR-C08) hoặc chưa kiểm đồ với khách (BR-E02) thì chưa tính tiền. */
 export interface PendingReturns {
   hasPending(sessionId: number, tx?: DbTx): Promise<boolean>;
+  needsCheck(sessionId: number, tx?: DbTx): Promise<boolean>;
 }
 export const PENDING_RETURNS = Symbol('PendingReturns');
 

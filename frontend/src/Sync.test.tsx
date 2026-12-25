@@ -197,7 +197,7 @@ it('UC-C02 A2: bếp chỉ dừng được tối đa phần chưa làm', async (
 })
 
 it('UC-E01 BR-C08: gửi đúng số đồ trả đã chọn, đã chọn thì không bấm được "Đã kiểm đồ"', async () => {
-  const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
+  const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
   api.mockResolvedValue([line])
   await act(async () => root.render(<ReturnEntryPanel sessionId={7} onChecked={vi.fn()} />))
   const none = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Đã kiểm đồ')!
@@ -207,6 +207,21 @@ it('UC-E01 BR-C08: gửi đúng số đồ trả đã chọn, đã chọn thì k
   expect(none.disabled).toBe(true)
   await clickText('Gửi quầy xác nhận')
   expect(bodyOf('/sessions/7/return-requests')).toEqual({ lines: [{ orderLineId: 3, quantity: 2, version: 6 }] })
+})
+
+it('BR-E02: quầy xác nhận xong thì tự ghi đã kiểm; có món mới thêm trong lúc chờ thì phải đọc lại cho khách', async () => {
+  for (const [extra, marked] of [[[], 1], [[{ id: 9 }], 0]] as const) {
+    const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, lineVersion: 2, pending: null }
+    let rows: unknown[] = [line]
+    api.mockReset().mockImplementation(async (path: string) => (path.endsWith('/returnable-lines') ? rows : {}))
+    await act(async () => root.render(<ReturnEntryPanel key={marked} sessionId={7} onChecked={vi.fn()} />))
+    await clickLabel('Thêm 1')
+    rows = [{ ...line, pending: { id: 1, quantity: 1, requestedBy: 'Lan', createdAt: '' } }]
+    await clickText('Gửi quầy xác nhận')
+    rows = [{ ...line, qtyReturned: 1, lineVersion: 4 }, ...extra.map((x) => ({ ...line, lineId: x.id, menuItemName: 'Nem' }))]
+    await act(async () => events.get('return.resolved')!())
+    expect(api.mock.calls.filter(([p]) => p === '/sessions/7/items-checked')).toHaveLength(marked)
+  }
 })
 
 it('UC-E01 A4: quầy bia nhận ít hơn số ghi', async () => {

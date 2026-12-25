@@ -67,6 +67,7 @@ function mockFloor(extra: (path: string, init?: RequestInit) => Promise<unknown>
     if (path === '/sessions/open') return sessions
     if (path === '/checkout/sessions') return busy
     if (path === '/ready-lines') return []
+    if (path === '/overdue-lines') return []
     if (path === '/reservations/held-tables') return held
     const result = extra(path, init)
     if (result) return result
@@ -84,6 +85,31 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+})
+
+it('BR-B09, BR-D02, BR-E14: ô bàn hiện món chậm, bàn ghép, đã thanh toán; lọc Bàn của tôi', async () => {
+  apiMock.mockImplementation(async (path: string) => ({
+    '/floor-plan': [{ id: 1, name: 'Tầng 1', tables: ['A1', 'A2', 'A3', 'A4'].map((code, i) => ({ id: i + 1, code, capacity: 4, status: 'OCCUPIED' })) }],
+    '/sessions/open': sessions,
+    '/checkout/sessions': [
+      { ...busy[0], tables: ['A1', 'A2'] },
+      { ...busy[1], tables: ['A3'] },
+    ],
+    '/ready-lines': [],
+    '/overdue-lines': [{ tableCodes: ['A3'] }],
+    '/reservations/held-tables': [],
+  } as Record<string, unknown>)[path])
+  act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+  await flush()
+  const tile = (code: string) => [...host.querySelectorAll('.table-tile')].find((t) => t.querySelector('.code')?.textContent === code)
+  expect(tile('A1')?.textContent).toContain('Ghép A1 + A2')
+  expect(tile('A2')?.textContent).toContain('Ghép A1 + A2')
+  expect(tile('A3')?.textContent).toContain('Món chậm')
+  expect(tile('A1')?.textContent).not.toContain('Món chậm')
+  expect(tile('A4')?.textContent).toContain('Đã thanh toán')
+  clickButton('Bàn của tôi')
+  expect(tile('A1')).toBeDefined()
+  expect(tile('A3')).toBeUndefined()
 })
 
 describe('FloorPlan UC-D02', () => {

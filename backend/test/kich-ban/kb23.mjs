@@ -65,6 +65,7 @@ for (const s of await must(pv, 'GET', `/sessions/${sessionId}/serve-lines`)) {
 check('Quầy bia làm xong, phục vụ mang ra đủ (UC-C01)', true);
 
 await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
+await must(pv, 'POST', `/sessions/${sessionId}/items-checked`); // BR-E02
 let inv = (await must(tn, 'POST', `/sessions/${sessionId}/invoice`)).invoices[0];
 check('Yêu cầu thanh toán, lập hóa đơn 130.000đ (UC-E01, UC-E02)', inv.amountDue === 130_000, `${inv.code} ${inv.amountDue}`);
 

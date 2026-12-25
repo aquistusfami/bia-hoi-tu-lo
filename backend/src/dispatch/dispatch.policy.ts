@@ -15,8 +15,8 @@ export class DispatchPolicy implements PolicyBefore<AuthUser> {
     return hasRole(user, 'BEP', 'QUAY_BIA');
   }
 
-  // Món chờ quá P06 (BR-B09): chỉ quản ca, đã cho qua ở before().
-  viewOverdue() {
-    return false;
+  // Món chờ quá P06 (BR-B09): báo quản ca; phục vụ, thu ngân thấy dấu món chậm trên sơ đồ bàn.
+  viewOverdue(user: AuthUser | null) {
+    return hasRole(user, 'PHUC_VU', 'THU_NGAN');
   }
 }

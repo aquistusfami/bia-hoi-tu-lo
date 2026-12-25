@@ -15,6 +15,8 @@ import { ReturnPolicy } from './return-request.policy.js';
 import {
   type ConfirmReturnInput,
   confirmReturnSchema,
+  type ItemsCheckedInput,
+  itemsCheckedSchema,
   type ReturnRequestInput,
   returnRequestSchema,
 } from './return-request.schemas.js';
@@ -44,16 +46,17 @@ export class ReturnRequestController {
     return this.returns.request(user, sessionId, body, device);
   }
 
-  // Kiểm đồ xong, thu ngân lập được tạm tính (BR-E02).
+  // Kiểm đồ xong, thu ngân lập được tạm tính (BR-E02). Thu ngân kiểm hộ cần PIN quản ca.
   @Post('sessions/:sessionId/items-checked')
   @HttpCode(200)
   @Can(ReturnPolicy, 'check')
   markChecked(
     @CurrentUser() user: AuthUser,
     @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Body({ schema: itemsCheckedSchema }) body: ItemsCheckedInput,
     @Headers('user-agent') device?: string,
   ) {
-    return this.returns.markChecked(user, sessionId, device);
+    return this.returns.markChecked(user, sessionId, body, device);
   }
 
   // A5: khách giữ lại đồ.

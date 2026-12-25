@@ -2,6 +2,7 @@
 // Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb18.mjs` (Node 24+). TABLE_ID chọn bàn trống nếu cần.
 const API = process.env.API || 'http://localhost:3000/api';
 const PASS = process.env.SEED_PASSWORD || 'Bia@2026';
+const PIN = process.env.SEED_PIN || '2468';
 let step = 0;
 const results = [];
 
@@ -102,14 +103,16 @@ const nem = lineOf(NEM);
 const created = await must(pv, 'POST', `/order-lines/${nem.id}/cancel-requests`, { quantity: 1, version: nem.version, reason: 'Khách đổi ý' });
 await must(bep, 'POST', `/cancel-requests/${created[0].id}/station-response`, { stoppableQty: 1 }, [200, 201]);
 r = await call(pv, 'POST', `/sessions/${sessionId}/prebill`);
-check('Hủy nem chua chưa làm (bếp xác nhận dừng được, UC-C02): hết dòng chưa phục vụ, lập được tạm tính', r.status === 200, `${r.status} ${r.data.code ?? ''}`);
+check('Hủy nem chua chưa làm (bếp xác nhận dừng được, UC-C02): hết dòng chưa phục vụ, nhưng chưa kiểm đồ nên chưa lập được tạm tính, 409 ITEMS_NOT_CHECKED (BR-E02)', r.status === 409 && r.data.code === 'ITEMS_NOT_CHECKED', `${r.status} ${r.data.code ?? ''}`);
+r = await call(tn, 'POST', `/sessions/${sessionId}/invoice`);
+check('Chưa kiểm đồ: thu ngân cũng chưa lập được hóa đơn (BR-E02)', r.status === 409 && r.data.code === 'ITEMS_NOT_CHECKED', `${r.status} ${r.data.code ?? ''}`);
 
 const returnable = await must(pv, 'GET', `/sessions/${sessionId}/returnable-lines`);
 const ketR = returnable.find((l) => l.byBottle);
-const tigerR = returnable.find((l) => !l.byBottle);
+const tigerR = returnable.find((l) => l.returnable && !l.byBottle);
 check(
-  'Danh sách kiểm đồ chỉ có két (nhập theo chai) và lon, không có lạc rang (BR-E02, BR-E04)',
-  returnable.length === 2 && ketR?.maxReturn === 20 && tigerR?.maxReturn === 4,
+  'Danh sách kiểm đồ có đủ két, lon, lạc rang; chỉ két (nhập theo chai) và lon trả được (BR-E02, BR-E04)',
+  returnable.length === 3 && returnable.filter((l) => l.returnable).length === 2 && ketR?.maxReturn === 20 && tigerR?.maxReturn === 4,
   returnable.map((l) => `${l.menuItemName} ${l.saleUnitName}: tối đa ${l.maxReturn}`).join('; '),
 );
 
@@ -138,6 +141,8 @@ check('Quầy bia nhận đủ 5 chai, nhưng chỉ thấy 1 lon (UC-E01 A4)', p
 
 r = await call(qb, 'POST', `/sessions/${sessionId}/items-checked`);
 check('Quầy bia không ghi đã kiểm đồ thay phục vụ: 403 (BR-G01)', r.status === 403, `${r.status}`);
+r = await call(tn, 'POST', `/sessions/${sessionId}/items-checked`);
+check('Thu ngân tự ghi đã kiểm đồ, không có quản ca duyệt: 403 (BR-E02)', r.status === 403 && r.data.code === 'SUPERVISOR_REQUIRED', `${r.status} ${r.data.code ?? ''}`);
 await must(pv, 'POST', `/sessions/${sessionId}/items-checked`);
 r = await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
 list = await must(tn, 'GET', '/checkout/sessions');
@@ -168,6 +173,9 @@ await must(qb, 'PATCH', `/order-lines/${tra.id}/status`, { action: 'READY' });
 await serveAll();
 r = await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
 check('Gọi thêm sau khi kiểm: phải kiểm đồ lại (BR-E02)', r.itemsChecked === false);
+const supervisorId = (await must(tn, 'GET', '/accounts/supervisors?onDuty=true'))[0].id;
+await must(tn, 'POST', `/sessions/${sessionId}/items-checked`, { supervisorId, pin: PIN });
+check('Thu ngân kiểm hộ, quản ca duyệt bằng PIN: ghi được (BR-E02, UC-G04)', true);
 const pre2 = await must(tn, 'POST', `/sessions/${sessionId}/prebill`);
 check(
   'Phiếu tạm tính cũ hết hiệu lực: phiên bản dòng món đã tăng, tạm tính mới 390.000đ (BR-E05)',

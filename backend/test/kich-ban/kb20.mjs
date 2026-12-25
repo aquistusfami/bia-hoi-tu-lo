@@ -86,6 +86,7 @@ for (const s of await must(pv, 'GET', `/sessions/${sessionId}/serve-lines`))
 check('Gọi 2 gà, 1 lẩu, 10 trà đá, 20 bia chai; bếp, quầy làm xong, phục vụ mang ra đủ', lines.length === 4);
 
 await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
+await must(pv, 'POST', `/sessions/${sessionId}/items-checked`); // BR-E02
 let invs = (await must(tn, 'POST', `/sessions/${sessionId}/invoice`)).invoices;
 check('Yêu cầu thanh toán, lập 1 hóa đơn 1.000.000đ', invs.length === 1 && invs[0].amountDue === 1_000_000, `${invs[0].code} ${invs[0].amountDue}`);
 

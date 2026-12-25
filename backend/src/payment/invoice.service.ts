@@ -219,6 +219,7 @@ export class InvoiceService {
         );
       await this.requireAllServed(sessionId, tx);
       await this.requireNoPendingReturns(sessionId, tx);
+      await this.requireItemsChecked(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const opens = all.filter((i) => i.status === 'OPEN');
@@ -359,18 +360,25 @@ export class InvoiceService {
   /**
    * UC-E02 A1.3 (thông báo 17): dòng món đổi mà hóa đơn chưa có giao dịch thành công thì lập lại
    * dòng hóa đơn và số phải trả trong cùng giao dịch xác nhận (BR-E05).
+   * onlyChecked: món gọi thêm chưa kiểm đồ với khách thì để ngoài, vào hóa đơn sau khi kiểm (BR-E02).
    */
   async refresh(
     user: AuthUser,
     invoice: InvoiceWithLines,
     snap: BillingSnapshot,
     tx: DbTx,
+    onlyChecked = false,
   ): Promise<InvoiceWithLines> {
     const all = await this.invoices.findBySession(invoice.sessionId, tx);
     const priced = await this.price(snap);
     if (isShare(invoice)) {
       await this.checkShare(invoice, all, snap, priced, tx);
       return this.invoices.setBasedOnLineVersion(invoice.id, snap.lineVersion, tx);
+    }
+    if (onlyChecked && (await this.returns.needsCheck(invoice.sessionId, tx))) {
+      const own = new Set(invoice.lines.map((l) => l.orderLineId));
+      const billed = priced.billed.filter((b) => own.has(b.orderLineId));
+      return this.rebuild(user, invoice, all, snap, { ...priced, billed }, tx);
     }
     return this.rebuild(user, invoice, all, snap, priced, tx);
   }
@@ -391,8 +399,8 @@ export class InvoiceService {
       });
   }
 
-  /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). */
-  async prebill(sessionId: number): Promise<PreBill> {
+  /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). guestsGone: khách bỏ về nên không kiểm đồ được (BR-E16). */
+  async prebill(sessionId: number, guestsGone = false): Promise<PreBill> {
     return this.prisma.$transaction(async (tx) => {
       const snap = await this.session.getForBilling(sessionId, tx);
       if (snap.status !== 'SERVING' && snap.status !== 'AWAITING_PAYMENT')
@@ -402,6 +410,7 @@ export class InvoiceService {
         );
       await this.requireAllServed(sessionId, tx);
       await this.requireNoPendingReturns(sessionId, tx);
+      if (!guestsGone) await this.requireItemsChecked(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const unpaid = all.filter((i) => i.status !== 'PAID');
@@ -582,6 +591,8 @@ export class InvoiceService {
         'Phiên chưa ở Chờ thanh toán, yêu cầu thanh toán trước',
       );
     await this.requireAllServed(sessionId, tx);
+    await this.requireNoPendingReturns(sessionId, tx);
+    await this.requireItemsChecked(sessionId, tx);
     const priced = await this.price(snap);
     const all = await this.invoices.findBySession(sessionId, tx);
     // BR-E07, BR-E08: mỗi phần đã thu bao phủ toàn bộ dòng của nhóm chia.
@@ -751,6 +762,12 @@ export class InvoiceService {
         'RETURN_PENDING',
         'Chờ quầy bia xác nhận đồ trả; rút yêu cầu trả nếu khách giữ lại đồ',
       );
+  }
+
+  /** BR-E02: bàn nào cũng kiểm món với khách trước khi lập tạm tính, hóa đơn. Khách bỏ về (thất thu) không qua bước này. */
+  private async requireItemsChecked(sessionId: number, tx: DbTx): Promise<void> {
+    if (await this.returns.needsCheck(sessionId, tx))
+      throw conflict('ITEMS_NOT_CHECKED', 'Chưa kiểm đồ với khách, kiểm xong mới lập tạm tính');
   }
 
   private async rebuild(

@@ -32,11 +32,11 @@ note right of F : còn món chưa phục vụ → liệt kê, dừng (A1, BR-E01
 == Kiểm đồ (bước 4–7, BR-E02, BR-C08); itemsChecked = true thì bỏ qua ==
 F -> RP : 9: hiện ReturnEntryPanel(sessionId)
 RP -> RS : 10: GET /sessions/{id}/returnable-lines
-alt không có chai/lon/két (A2)
+alt không còn món phải trả tiền (A2)
   RP --> F : 11: onChecked()
 else bấm "Đã kiểm đồ"
   RP -> RS : 11a: POST /sessions/{id}/items-checked
-  note right of RS : ghi itemsCheckedAt, itemsCheckedById,\nbáo thu ngân session.items_checked
+  note right of RS : ghi itemsCheckedAt, itemsCheckedById,\nbáo thu ngân session.items_checked;\nthu ngân kiểm hộ thì gửi kèm PIN quản ca (A10)
   RP --> F : 11b: onChecked()
 else có đồ trả
   NV -> RP : 12: nhập số trả
@@ -57,6 +57,7 @@ group tx (chỉ đọc)
   IS -> SS : 21: getUnservedLines → còn thì 409 UNSERVED_LINES
   IS -> RS : 22: hasPending(sessionId, tx)
   note right of RS : còn yêu cầu chờ quầy bia →\n409 RETURN_PENDING, màn hình quay lại bước 9 (A5)
+  IS -> RS : 22a: needsCheck(sessionId, tx) → chưa kiểm đồ thì 409 ITEMS_NOT_CHECKED (BR-E02)
   IS -> CS : 23: getSaleUnits(ids)
   IS -> BC : 24: billLines(lines, units)
   note right of BC : thành tiền = (phục vụ − trả − miễn) × đơn giá;\nkét: − chai trả × giá hoàn (BR-E03, BR-E04)

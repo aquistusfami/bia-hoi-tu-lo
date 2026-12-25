@@ -34,8 +34,11 @@ const narrow = () => window.matchMedia?.('(width < 960px)').matches ?? false
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.
-export function WaiterOrder({ userId, initialSessionId }: { userId: number; initialSessionId?: number }) {
+export type TypedNotes = Record<number, string | undefined>
+
+export function WaiterOrder({ userId, initialSessionId, notes }: { userId: number; initialSessionId?: number; notes?: [TypedNotes, (update: (old: TypedNotes) => TypedNotes) => void] }) {
   const [sessions, setSessions] = useState<OpenSession[]>([])
+  const [loaded, setLoaded] = useState(false) // mất mạng từ đầu thì chưa biết có bàn nào hay không
   const [sessionId, setSessionId] = useState(initialSessionId ? String(initialSessionId) : '')
   const [group, setGroup] = useState<'ALL' | 'BAR' | 'KITCHEN' | 'FAST'>('ALL')
   const [menu, setMenu] = useState<MenuItem[]>([])
@@ -45,7 +48,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [busy, setBusy] = useState(false)
   const [compact, setCompact] = useState(narrow)
   const [noteFor, setNoteFor] = useState<number | null>(null) // dòng nháp đang ghi chú
-  const [typedNotes, setTypedNotes] = useState<Record<number, string | undefined>>({}) // ghi chú gõ dở, mở dòng khác rồi quay lại vẫn còn
+  const ownNotes = useState<TypedNotes>({})
+  const [typedNotes, setTypedNotes] = notes ?? ownNotes // ghi chú gõ dở, mở dòng khác rồi quay lại vẫn còn
   const [confirmed, setConfirmed] = useState(false)
   const [sent, setSent] = useState('')
   const [cartStale, setCartStale] = useState(false) // chưa rõ máy chủ đang giữ giỏ thế nào: phải tải lại rồi mới đọc cho khách
@@ -65,6 +69,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
         if (other) open.push(other)
       }
       setError('')
+      setLoaded(true)
       setSessions(open)
       // Phiên đã đóng không còn trong /sessions/open thì bỏ chọn. Phiên Đã thanh toán vẫn gọi thêm được (BR-B01).
       // Chỉ có một bàn đang phục vụ thì chọn sẵn, đỡ một lần chạm.
@@ -148,8 +153,22 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     }
   }
 
+  // Ghi chú đã gõ mà chưa lưu: đóng ô thì lưu luôn, để không gửi bếp thiếu ghi chú (BR-B05).
+  const typedNote = (l: DraftLine) => (typedNotes[l.id] ?? l.note ?? '').trim()
+  const changed = (l: DraftLine) => typedNote(l) !== (l.note ?? '')
+  const unsaved = draftLines.find(changed)
+  function toggleNote(id: number) {
+    const open = draftLines.find((l) => l.id === noteFor)
+    setNoteFor(noteFor === id ? null : id)
+    if (open && noteFor === id && changed(open)) void editDraft(open, { note: typedNote(open) || null })
+  }
+
   async function submitOrder() {
     if (!sessionId) return setError('Chọn phiên/bàn trước')
+    if (unsaved) {
+      setNoteFor(unsaved.id)
+      return setError(`Ghi chú của ${unsaved.saleUnit.menuItem.name} chưa lưu. Lưu rồi đọc lại cho khách trước khi gửi.`)
+    }
     if (!confirmed) return setError('Cần xác nhận đã đọc lại order cho khách')
     if (!draftOrder) return setError('Chưa có món trong giỏ để gửi')
     setBusy(true)
@@ -244,7 +263,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     <section className="order">
       <div className="menu-browser">
         <h2>Gọi món</h2>
-        {sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở bàn ở Sơ đồ bàn trước.</p>}
+        {loaded && sessions.length === 0 && <p className="muted">Chưa có bàn nào đang phục vụ. Mở bàn ở Sơ đồ bàn trước.</p>}
         <div className="chips" role="group" aria-label="Bàn">
           {sessions.map((s) => (
             <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => { setSessionId(String(s.id)); setSent('') }}>
@@ -320,7 +339,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
                   {l.status === 'NOT_SENT' ? (
                     <div className="cart-edit">
                       <button type="button" className="secondary" disabled={busy} aria-expanded={noteFor === l.id} aria-label={`Ghi chú cho ${l.saleUnit.menuItem.name}`}
-                        onClick={() => setNoteFor(noteFor === l.id ? null : l.id)}>Ghi chú</button>
+                        onClick={() => toggleNote(l.id)}>Ghi chú</button>
                       <Stepper label={`Số lượng ${l.saleUnit.menuItem.name}`} value={l.qtyOrdered} min={0} max={999} typed={false} disabled={busy}
                         onChange={(n) => void editDraft(l, { qtyOrdered: n })} />
                     </div>

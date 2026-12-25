@@ -206,7 +206,7 @@ export function Reservations() {
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <div className="reservation-scroll">
+      <div className="reservation-scroll admin-list">
         <table>
           <thead>
             <tr>
@@ -225,7 +225,7 @@ export function Reservations() {
                   {r.customerName} · {r.phone || '—'} · {r.guestCount} khách
                   {r.note && <div className="muted">{r.note}</div>}
                 </td>
-                <td>{r.tables.map((t) => t.code).join(', ')}</td>
+                <td><span className="mobile-label">Bàn </span>{r.tables.map((t) => t.code).join(', ')}</td>
                 <td>
                   {statusText[r.status]}
                   {r.overdue && r.status === 'BOOKED' && <div className="error">Quá giờ hẹn</div>}

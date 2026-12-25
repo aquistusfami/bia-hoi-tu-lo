@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CredentialsService } from '../auth/credentials.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -84,10 +84,11 @@ export class WriteOffService {
       if (total <= 0)
         throw conflict('NOTHING_TO_WRITE_OFF', 'Phiên không còn số phải trả, đóng phiên theo luồng thường');
       if (total !== input.expectedAmount)
-        throw conflict(
-          'WRITE_OFF_AMOUNT_CHANGED',
-          `Số còn phải trả vừa đổi thành ${total}đ, tải lại và duyệt lại`,
-        );
+        throw new ConflictException({
+          code: 'WRITE_OFF_AMOUNT_CHANGED',
+          message: `Số còn phải trả là ${total.toLocaleString('vi-VN')}đ, xem lại rồi duyệt lại`,
+          amount: total, // màn hình hiện đúng số này cho quản ca duyệt lại
+        });
 
       for (const r of rows) {
         await this.invoices.setStatus(r.id, 'WRITTEN_OFF', null, tx); // trạng thái cuối, không nhận giao dịch mới

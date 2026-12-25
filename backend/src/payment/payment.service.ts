@@ -136,7 +136,7 @@ export class PaymentService {
       const snap = await this.session.getForBilling(inv.sessionId, tx);
       // A7: dòng món đổi mà hóa đơn chưa có giao dịch thành công thì tính lại trước khi phân bổ (BR-E05).
       if (inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion)
-        inv = await this.invoiceService.refresh(user, inv, snap, tx);
+        inv = await this.invoiceService.refresh(user, inv, snap, tx, true);
 
       const priced = await this.invoiceService.price(snap);
       const { amountDue } = this.invoiceService.amountDue(inv, snap, priced);

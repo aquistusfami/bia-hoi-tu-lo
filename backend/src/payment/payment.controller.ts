@@ -89,7 +89,7 @@ const writeOffSchema = z.object({
   supervisorId: z.number().int().positive(),
   pin: z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số'),
   reason: z.string().trim().min(1, 'Nhập lý do, sự cố').max(500),
-  expectedAmount: money,
+  expectedAmount: z.number().int().min(0), // lệch thì máy chủ trả số đúng để duyệt lại
 });
 
 const refundSchema = z.object({
@@ -144,6 +144,13 @@ export class PaymentController {
     @Headers('user-agent') device?: string,
   ) {
     return this.invoices.mergeSplit(user, sessionId, body.invoices, device);
+  }
+
+  // UC-F04 A3: số thất thu cho quản ca xem trước khi duyệt, kể cả khi chưa kiểm đồ (BR-E16).
+  @Get('sessions/:sessionId/write-off')
+  @Can(PaymentPolicy, 'writeOff')
+  async writeOffAmount(@Param('sessionId', ParseIntPipe) sessionId: number) {
+    return { amount: (await this.invoices.prebill(sessionId, true)).remaining };
   }
 
   // UC-F04 A3 / UC-E02 A9: khách bỏ về, đóng phiên thất thu (BR-E16).

@@ -67,6 +67,7 @@ function setup() {
     markPaid: 0,
     unserved: [] as UnservedLine[],
     pendingReturns: false,
+    needsCheck: false,
     shiftOpen: true,
     shiftId: 7, // ca đang mở của người thao tác
     closedShifts: [] as number[], // ca đã gửi chốt (BR-F09)
@@ -249,7 +250,7 @@ function setup() {
   const taxRates = new TaxRateService(prisma as never, taxRepo as never, audit as never, clock as never, {} as never);
   const invoices = new InvoiceService(
     prisma as never, invoiceRepo as never, paymentRepo as never, calc, taxRates, audit as never, clock as never,
-    session, catalog, { hasPending: async () => db.pendingReturns }, currentShift as never,
+    session, catalog, { hasPending: async () => db.pendingReturns, needsCheck: async () => db.needsCheck }, currentShift as never,
   );
   const makePayments = (shift: CurrentShift | undefined) =>
     new PaymentService(
@@ -490,6 +491,22 @@ describe('InvoiceService.prebill (UC-E01 bước 8–9)', () => {
     await rejects(invoices.prebill(SESSION), ConflictException, 'SESSION_NOT_BILLABLE');
   });
 
+  it('chưa kiểm đồ với khách thì chưa lập tạm tính, hóa đơn (BR-E02)', async () => {
+    const { db, invoices } = setup();
+    db.needsCheck = true;
+    await rejects(invoices.prebill(SESSION), ConflictException, 'ITEMS_NOT_CHECKED');
+    expect(await invoices.prebill(SESSION, true)).toMatchObject({ remaining: 1_000_000 }); // BR-E16: khách đã bỏ về
+    await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'ITEMS_NOT_CHECKED');
+    expect(db.invoices).toEqual([]);
+    db.needsCheck = false;
+    const { invoices: opened } = await invoices.openForSession(cashier, SESSION);
+    db.needsCheck = true; // khách gọi thêm sau khi lập hóa đơn
+    await rejects(
+      invoices.split(cashier, SESSION, { mode: 'EQUAL', count: 2, invoices: opened.map((i) => ({ id: i.id, version: i.version })) }),
+      ConflictException, 'ITEMS_NOT_CHECKED',
+    );
+  });
+
   it('A5: còn đồ trả chờ quầy bia xác nhận thì chưa lập tạm tính, hóa đơn (BR-C08, BR-E02)', async () => {
     const { db, invoices } = setup();
     db.pendingReturns = true;
@@ -722,6 +739,18 @@ describe('PaymentService – chuyển khoản (A1, A4, BR-E09, BR-E11)', () => {
     db.session.lineVersion = 2;
     const r = await payments.confirmTransfer(cashier, t.payment.id, 100_000);
     expect(r.invoice).toMatchObject({ status: 'PARTIALLY_PAID', amountDue: 200_000, paid: 100_000, basedOnLineVersion: 2 });
+  });
+
+  it('BR-E02: xác nhận chuyển khoản khi món gọi thêm chưa kiểm đồ thì món đó ở ngoài hóa đơn, phiên chưa trả đủ', async () => {
+    const { db, payments } = await invoiceOf(100_000);
+    const t = await payments.record(cashier, 1, transfer(0));
+    db.session.lines.push({ ...db.session.lines[0], orderLineId: 99 });
+    db.session.lineVersion = 2;
+    db.needsCheck = true;
+    const r = await payments.confirmTransfer(cashier, t.payment.id, 100_000);
+    expect(r.invoice).toMatchObject({ status: 'PAID', amountDue: 100_000 });
+    expect(db.invoices[0].lines.map((l) => l.orderLineId)).toEqual([1]);
+    expect(db.session.status).not.toBe('PAID');
   });
 
   it('số tiền chuyển khoản vượt còn phải trả thì 400', async () => {
@@ -1328,6 +1357,7 @@ describe('WriteOffService.writeOff (UC-F04 A3, UC-E02 A9, BR-E16)', () => {
     const { db, invoices, writeOffs } = setup();
     await invoices.openForSession(cashier, SESSION);
     await rejects(writeOffs.writeOff(cashier, SESSION, approve(900_000)), ConflictException, 'WRITE_OFF_AMOUNT_CHANGED');
+    await expect(writeOffs.writeOff(cashier, SESSION, approve(900_000))).rejects.toMatchObject({ response: { amount: 1_000_000 } });
     expect(db.invoices[0].status).toBe('OPEN');
     expect(db.closedWrittenOff).toBeNull();
     expect(db.session.status).toBe('AWAITING_PAYMENT');

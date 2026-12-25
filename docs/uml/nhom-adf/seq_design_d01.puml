@@ -39,7 +39,7 @@ end
 note over S : bắt lỗi chỉ mục duy nhất → 409 (A4)
 S -> EB : 11: publish("session.table_changed", {sessionId, toTableCodes, changedAt})
 EB -> D : 12: onTableChanged(evt)
-D -> G : 13: notifyStation(KITCHEN / BAR, "ticket.table_changed", payload)
+D -> G : 13: notifyStation(KITCHEN / BAR, "ticket.table_changed", payload)\nvà notifyAllStaff("session.table_changed", payload)
 S --> C : 14: TransferResult
 C --> F : 15: 200 {sessionId, toTableId, toTableCode}
 F --> NV : 16: cập nhật sơ đồ bàn
