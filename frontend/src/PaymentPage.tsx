@@ -168,6 +168,9 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
   const [checked, setChecked] = useState(false)
+  const [checkedElsewhere, setCheckedElsewhere] = useState(false) // máy khác kiểm xong khi máy này đang nhập dở đồ trả
+  const entering = useRef(false)
+  const noteEntering = useCallback((on: boolean) => { entering.current = on }, [])
   // BR-E05: chưa xác minh được phiếu tạm tính; 'login' khi máy chủ báo hết phiên đăng nhập (401).
   const [verifyWarning, setVerifyWarning] = useState<'unverified' | 'login' | null>(null)
   const [bill, setBill] = useState<PreBill | null>(null)
@@ -304,6 +307,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   }, [session.status, requestPayment, run, prebill])
 
   const onChecked = useCallback(() => {
+    setCheckedElsewhere(false)
     setChecked(true)
     void run(prebill)
   }, [run, prebill])
@@ -312,6 +316,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   useRealtimeEvent<{ sessionId: number }>('session.items_checked', useCallback(({ sessionId }) => {
     if (sessionId !== session.id || !requested || checked) return
     setUnserved([]) // máy chủ chỉ ghi khi không còn món chưa phục vụ
+    if (entering.current) return setCheckedElsewhere(true) // giữ số đồ trả đang nhập, kẻo khách bị tính cả đồ đã trả
     onChecked()
   }, [session.id, requested, checked, onChecked]))
 
@@ -390,7 +395,15 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       )}
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
-        <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} />
+        <>
+          {checkedElsewhere && (
+            <div className="notice" role="status">
+              <p>Máy khác vừa xác nhận đã kiểm đồ. Khách có trả đồ thì gửi quầy xác nhận trước khi sang tạm tính.</p>
+              <button type="button" className="secondary" onClick={onChecked}>Sang tạm tính</button>
+            </div>
+          )}
+          <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} onEntering={noteEntering} />
+        </>
       )}
 
       {bill && !invoices && (

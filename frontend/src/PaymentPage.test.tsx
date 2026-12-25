@@ -487,3 +487,15 @@ it('BR-E02: đang mở bàn thì tự sang tạm tính khi phục vụ kiểm đ
   expect(host.textContent).toContain('Tạm tính lúc')
   expect(called('/sessions/1/items-checked')).toBe(0)
 })
+
+it('BR-E02: đang nhập dở đồ trả mà máy khác kiểm xong thì giữ số đang nhập', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  await act(async () => host.querySelector<HTMLButtonElement>('.return-line [aria-label="Thêm 1"]')!.click())
+  const handler = vi.mocked(useRealtimeEvent).mock.calls.filter(([e, h]) => e === 'session.items_checked' && h.length === 1).at(-1)![1]
+  await act(async () => handler({ sessionId: 1 }))
+  expect(called('/sessions/1/prebill')).toBe(0)
+  expect(host.textContent).toContain('Máy khác vừa xác nhận đã kiểm đồ')
+  await click('Sang tạm tính')
+  expect(host.textContent).toContain('Tạm tính lúc')
+})

@@ -41,10 +41,11 @@ const unitLabel = (byBottle: boolean, saleUnitName: string) => (byBottle ? 'chai
 /**
  * Kiểm đồ cho phục vụ, thu ngân (UC-E01 bước 4–5, A2, A3, A5). Gắn vào trang thanh toán:
  * `<ReturnEntryPanel sessionId={id} onChecked={() => setChecked(true)} />`, chỉ cho lập tạm tính khi đã kiểm đồ (BR-E02).
+ * onEntering báo đang có số đồ trả nhập dở, trang cha không được đóng bảng này.
  * onChecked gọi khi: phiên không có đồ chai/lon/két (A2), bấm "Đã kiểm đồ", hoặc mọi yêu cầu đã gửi được quầy bia xử lý.
  * Hai trường hợp sau ghi lại trên phiên để thu ngân ở quầy không phải kiểm lại.
  */
-export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; onChecked: () => void }) {
+export function ReturnEntryPanel({ sessionId, onChecked, onEntering }: { sessionId: number; onChecked: () => void; onEntering?: (entering: boolean) => void }) {
   const [lines, setLines] = useState<ReturnableLine[] | null>(null)
   const [qty, setQty] = useState<Record<number, number>>({})
   const [sent, setSent] = useState(false)
@@ -97,6 +98,7 @@ export function ReturnEntryPanel({ sessionId, onChecked }: { sessionId: number; 
   // A3: không vượt số còn trả được, kể cả khi danh sách vừa tải lại với số nhỏ hơn.
   const qtyOf = (l: ReturnableLine) => Math.min(qty[l.lineId] ?? 0, l.maxReturn)
   const picked = lines?.some((l) => !l.pending && qtyOf(l) > 0) ?? false
+  useEffect(() => { onEntering?.(picked) }, [onEntering, picked])
 
   async function submit(e: { currentTarget: HTMLElement }) {
     if (!lines) return
