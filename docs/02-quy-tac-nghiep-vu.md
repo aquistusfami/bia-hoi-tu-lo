@@ -44,6 +44,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-A10 | Chỉ mở phiên trên bàn đang Trống; mọi phiên phải ghi số khách (≥ 1) và nhân viên phụ trách. | NV02 | Ràng buộc |
 | BR-A11 | Khách đến đông hơn sức chứa thì thêm bàn trống liền kề vào phiên (BR-D03); hết bàn thì báo khách chờ hoặc từ chối. | NV02 | Ràng buộc |
 | BR-A12 | Đặt cọc (tầng mở rộng): tiền cọc gắn với lượt đặt, chuyển sang phiên khi nhận khách và khấu trừ khi thanh toán (BR-E10). Khách không đến thì xử lý cọc theo chính sách quán. | NV18, NV20 | Tính toán |
+| BR-A13 | Bàn dài hay có hai nhóm lạ ngồi chung thì quản ca chia sẵn thành các phần có mã riêng (3A, 3B), cùng khu vực, dán biển tại bàn; tổng sức chứa các phần không vượt sức chứa của bàn. Chỉ chia khi bàn đang Trống; đã chia thì mã bàn nguyên (3) chuyển Ngừng sử dụng. | NV02 | Ràng buộc |
 
 ## B – Gọi món và điều phối bếp/quầy
 
@@ -91,6 +92,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-D07 | Tách phiên: chọn bàn và dòng món (hoặc một phần số lượng) chuyển sang phiên mới; tổng số lượng của hai phiên bằng số lượng trước khi tách; mỗi phiên sau khi tách còn ít nhất một bàn. | NV25 | Ràng buộc |
 | BR-D08 | Khoản đã thanh toán trước khi tách ở lại phiên gốc trừ khi thu ngân chỉ định chuyển. | NV25 | Ràng buộc |
 | BR-D09 | Một bàn tại một thời điểm chỉ thuộc tối đa một phiên đang mở. | NV23–NV25 | Ràng buộc |
+| BR-D10 | Hai nhóm lạ ngồi chung một bàn đã chia thì mỗi nhóm một phiên trên phần bàn của mình: order, mã QR, hóa đơn và dọn bàn riêng. Một nhóm ngồi cả hai phần thì dùng chung một phiên (BR-D03). Bàn chưa chia thì vẫn một phiên, cuối bữa tách hóa đơn theo món (BR-E07). | NV02, NV24 | Ràng buộc |
 
 ## E – Kiểm đồ, tạm tính, thanh toán
 
