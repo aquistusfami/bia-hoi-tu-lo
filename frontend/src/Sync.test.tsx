@@ -142,6 +142,10 @@ it('UC-C01 BR-C01: đã chọn số thì bếp báo xong thêm không đổi s�
   await act(async () => { events.get('line.ready')!() })
   expect(host.textContent).toContain('8 × Bia hơi')
   expect(host.textContent).toContain('Đã mang 2')
+  // Máy khác vừa mang 1: số đã chọn không nhảy thành 7.
+  beer = { ...beer, qtyReadyToServe: 7, qtyServed: 1, version: 2 }
+  await act(async () => { events.get('line.served')!() })
+  expect(host.textContent).toContain('Đã mang 2')
 })
 
 it('NFR09: ô số xóa hết rồi gõ 2 thì ra 2, không thành 12', async () => {
@@ -159,6 +163,7 @@ it('NFR09: ô số xóa hết rồi gõ 2 thì ra 2, không thành 12', async ()
   await type('')
   expect(input.value).toBe('')
   expect(input.form!.checkValidity()).toBe(false) // ô trống thì Enter không gửi
+  expect(host.textContent).toContain('Đã mang 24')
   await type(input.value + '2')
   expect(input.value).toBe('2')
   expect(host.textContent).toContain('Đã mang 2')

@@ -20,13 +20,14 @@ export function Stepper({ label, value, min, max, disabled, typed = max > 10, on
           inputMode="numeric"
           required // ô đang trống thì Enter không gửi
           aria-label={label}
-          value={blank && value === min ? '' : value}
+          value={blank ? '' : value}
           disabled={disabled}
           onFocus={(e) => e.target.select()}
           onBlur={() => setBlank(false)}
           onChange={(e) => {
             setBlank(e.target.value === '')
-            onChange(Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)) || 0)))
+            // Ô trống chưa phải là số: giữ số cũ trên nút, đừng báo 0 hay 1 lên màn.
+            if (e.target.value !== '') onChange(Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)) || 0)))
           }}
         />
       ) : <output>{value}</output>}

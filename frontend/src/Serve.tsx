@@ -81,14 +81,14 @@ function ServeRow({ name, table, unit, max, detail, busy, disabled, onServe }: {
   detail?: string
   busy: boolean
   disabled: boolean
-  onServe: (quantity: number) => void
+  onServe: (quantity: number) => Promise<boolean> // true: đã ghi
 }) {
-  // Chưa chỉnh thì theo số đang chờ; đã chỉnh thì giữ nguyên khi bếp/quầy báo xong thêm.
+  // Chưa chỉnh thì theo số đang chờ; đã chỉnh thì giữ nguyên khi bếp/quầy báo xong thêm hoặc máy khác vừa mang.
   const [picked, setPicked] = useState<number | null>(null)
   const quantity = Math.min(picked ?? max, max)
   const label = table ? `${name}, ${table}` : name
   return (
-    <form className="serve-line" onSubmit={(e) => { e.preventDefault(); onServe(quantity) }}>
+    <form className="serve-line" onSubmit={(e) => { e.preventDefault(); void onServe(quantity).then((ok) => { if (ok) setPicked(null) }) }}>
       <div>
         <strong>{max} × {name}</strong> ({unit})
         {detail && <div className="muted">{detail}</div>}
@@ -135,6 +135,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
   useRealtimeEvent('reconnected', reload)
 
   async function serve(line: ServeLine, quantity: number) {
+    let ok = false
     setError('')
     setNotice('')
     setBusyLine(line.lineId)
@@ -143,6 +144,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
         method: 'POST',
         body: JSON.stringify({ quantity, version: line.version }),
       })
+      ok = true
       setNotice(`Đã mang ${quantity} × ${line.menuItemName} (${line.saleUnitName})`)
       await load()
     } catch (err) {
@@ -166,6 +168,7 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
     } finally {
       setBusyLine(null)
     }
+    return ok
   }
 
   return (
@@ -178,14 +181,14 @@ export function ServePanel({ sessionId, title, onClose, soldOutLineId }: {
       {lines?.length === 0 && <p>Không còn món chờ phục vụ.</p>}
       {lines?.map((l) => (
         <ServeRow
-          key={`${l.lineId}:${l.version}`}
+          key={l.lineId}
           name={l.menuItemName}
           unit={l.saleUnitName}
           max={l.qtyServable}
           detail={`${statusLabel[l.status]} · gọi ${l.qtyOrdered - l.qtyCancelled} · đã làm ${l.qtyPrepared} · đã mang ${l.qtyServed}`}
           busy={busyLine === l.lineId}
           disabled={busyLine !== null || closed || needShift}
-          onServe={(quantity) => void serve(l, quantity)}
+          onServe={(quantity) => serve(l, quantity)}
         />
       ))}
       {notice && <p className="notice" role="status">{notice}</p>}
@@ -255,12 +258,14 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
   useRealtimeEvent('menu.sold_out_impacted', addSoldOut)
 
   async function serve(s: ReadySession, item: ReadyItem, quantity: number) {
+    let ok = false
     setNotice('')
     setServeError('')
     setBusyLine(item.id)
     try {
       // BR-C01, UC-C01 A5: gửi version đang hiện trên máy này; máy khác vừa ghi hoặc món vừa bị hủy thì máy chủ từ chối.
       await api(`/order-lines/${item.id}/serve`, { method: 'POST', body: JSON.stringify({ quantity, version: item.version }) })
+      ok = true
       setNotice(`Đã mang ${quantity} × ${item.menuItemName} (${item.saleUnitName}) ra ${tableLabel(s.tables)}`)
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
@@ -272,6 +277,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
     }
     await load()
     setBusyLine(null)
+    return ok
   }
 
   const dropSoldOut = (lineId: number) => setSoldOut((list) => list.filter((x) => x.lineId !== lineId))
@@ -337,7 +343,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
               </header>
               {s.lines.map((l) => (
                 <ServeRow
-                  key={`${l.id}:${l.version}`}
+                  key={l.id}
                   name={l.menuItemName}
                   table={tableLabel(s.tables)}
                   unit={l.saleUnitName}
@@ -345,7 +351,7 @@ export function ServeScreen({ areaIds }: { areaIds: number[] }) {
                   detail={l.note ? `Ghi chú: ${l.note}` : undefined}
                   busy={busyLine === l.id}
                   disabled={busyLine !== null || needShift}
-                  onServe={(quantity) => void serve(s, l, quantity)}
+                  onServe={(quantity) => serve(s, l, quantity)}
                 />
               ))}
               <button type="button" className="secondary" onClick={() => setSelected(s)}>Đổi, hủy món</button>

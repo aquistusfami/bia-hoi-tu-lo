@@ -45,6 +45,7 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
   const [busy, setBusy] = useState(false)
   const [compact, setCompact] = useState(narrow)
   const [noteFor, setNoteFor] = useState<number | null>(null) // dòng nháp đang ghi chú
+  const [typedNotes, setTypedNotes] = useState<Record<number, string | undefined>>({}) // ghi chú gõ dở, mở dòng khác rồi quay lại vẫn còn
   const [confirmed, setConfirmed] = useState(false)
   const [sent, setSent] = useState('')
   const pendingSubmitRef = useRef<{ orderId: number; key: string } | null>(null)
@@ -192,6 +193,11 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
       pendingSubmitRef.current = null
       setConfirmed(false)
       // Bấm +/− khi đang gõ ghi chú thì giữ ô ghi chú, chỉ đóng khi đã lưu hoặc xóa đúng dòng đó.
+      if (removed || change.note !== undefined) setTypedNotes((t) => ({ ...t, [line.id]: undefined }))
+      // Sửa trên giỏ ngay: tải lại có lỗi thì phục vụ vẫn đọc đúng món sẽ gửi.
+      setOrders((prev) => prev.map((o) => ({
+        ...o, lines: removed ? o.lines.filter((l) => l.id !== line.id) : o.lines.map((l) => (l.id === line.id ? { ...l, ...change } : l)),
+      })))
       if (removed || change.note !== undefined) setNoteFor((cur) => (cur === line.id ? null : cur))
       const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
       setOrders(r.orders)
@@ -306,7 +312,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
                       e.preventDefault()
                       void editDraft(l, { note: String(new FormData(e.currentTarget).get('note') ?? '').trim() || null })
                     }}>
-                      <input name="note" maxLength={250} autoFocus defaultValue={l.note ?? ''} aria-label={`Ghi chú cho bếp, quầy: ${l.saleUnit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
+                      <input name="note" maxLength={250} autoFocus readOnly={busy} value={typedNotes[l.id] ?? l.note ?? ''}
+                        onChange={(e) => setTypedNotes((t) => ({ ...t, [l.id]: e.target.value }))} aria-label={`Ghi chú cho bếp, quầy: ${l.saleUnit.menuItem.name}`} placeholder="Ví dụ: ít cay" />
                       <button disabled={busy}>Lưu</button>
                     </form>
                   )}
