@@ -410,6 +410,13 @@ export class CancelRequestService {
         Awaited<ReturnType<CancelRequestService['cancelOnLine']>> | undefined;
       if (input.approved) {
         await this.assertNotBilled(line.id, tx); // BR-E08
+        // BR-C04: dòng chỉ ghi tổng số đã hủy. Hủy phần đã làm trước thì phần chưa làm bị coi là đã làm xong,
+        // bếp/quầy không dừng được nữa; nên chờ bếp/quầy trả lời trước.
+        if ((await this.requests.countUnansweredForLine(line.id, tx)) > 0)
+          throw conflict(
+            'STATION_NOT_ANSWERED',
+            'Bếp/quầy chưa trả lời phần chưa làm của món này. Chờ trả lời xong rồi duyệt',
+          );
         try {
           changed = await this.cancelOnLine(line, rest, tx, true);
         } catch (e) {

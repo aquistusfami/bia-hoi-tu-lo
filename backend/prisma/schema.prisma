@@ -495,6 +495,7 @@ model InvoiceLine {
   quantity    Int
   // Chốt khi hóa đơn sang Đã thanh toán (BR-E15, BR-G09): sửa danh mục sau đó không đổi hóa đơn đã thu và báo cáo thuế.
   // null: hóa đơn chưa trả xong, hoặc đã trả trước khi có cột này (tính lại từ danh mục như cũ).
+  // Riêng amount ghi ngay lúc lập hóa đơn: tách một dòng két cho nhiều hóa đơn thì tiền trừ chai chỉ tính một lần (BR-E07).
   amount      Int? // thành tiền dòng trước giảm giá, đã trừ giá hoàn vỏ (BR-E04)
   taxGroupId  Int?    @map("tax_group_id") // nhóm thuế lúc thu; không khóa ngoại sang bảng của module danh mục
   name        String? // tên đơn vị bán hiển thị trên hóa đơn

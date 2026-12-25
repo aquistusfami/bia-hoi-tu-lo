@@ -377,36 +377,38 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
   // UC-B02 A2 / BR-B09, P06: quét các dòng món chờ quá P06 phút để báo chậm cho Quản ca.
   async scanOverdueLines(): Promise<number> {
-    const thresholdMinutes = await this.getLateThresholdMinutes();
-    const now = this.clock.now();
-    const cutoff = new Date(now.getTime() - thresholdMinutes * 60_000);
-    const overdue = await this.orderLines.findOverdueLines(cutoff);
+    const overdue = await this.getOverdueLines();
 
-    const activeIds = new Set(overdue.map((l) => l.id));
+    const activeIds = new Set(overdue.map((l) => l.lineId));
     for (const id of this.alertedOverdueIds) {
       if (!activeIds.has(id)) this.alertedOverdueIds.delete(id);
     }
 
     let alertedCount = 0;
     for (const l of overdue) {
-      if (this.alertedOverdueIds.has(l.id)) continue;
-      this.alertedOverdueIds.add(l.id);
+      if (this.alertedOverdueIds.has(l.lineId)) continue;
+      this.alertedOverdueIds.add(l.lineId);
       alertedCount += 1;
-
-      const sentAt = l.order.sentAt ?? l.createdAt;
-      const waitingMinutes = Math.floor((now.getTime() - sentAt.getTime()) / 60_000);
-      this.realtime.notifyRole('QUAN_CA', 'dispatch.overdue', {
-        lineId: l.id,
-        orderId: l.orderId,
-        sessionId: l.order.sessionId,
-        station: l.saleUnit.menuItem.station,
-        menuItemName: l.saleUnit.menuItem.name,
-        tableCodes: l.order.session.tables.map((t) => t.table.code),
-        waitingMinutes,
-        thresholdMinutes,
-      });
+      this.realtime.notifyRole('QUAN_CA', 'dispatch.overdue', l);
     }
     return alertedCount;
+  }
+
+  // BR-B09: các dòng món đang chờ quá P06; quản ca đăng nhập sau lúc báo vẫn xem được.
+  async getOverdueLines() {
+    const thresholdMinutes = await this.getLateThresholdMinutes();
+    const now = this.clock.now();
+    const overdue = await this.orderLines.findOverdueLines(new Date(now.getTime() - thresholdMinutes * 60_000));
+    return overdue.map((l) => ({
+      lineId: l.id,
+      orderId: l.orderId,
+      sessionId: l.order.sessionId,
+      station: l.saleUnit.menuItem.station,
+      menuItemName: l.saleUnit.menuItem.name,
+      tableCodes: l.order.session.tables.map((t) => t.table.code),
+      waitingMinutes: Math.floor((now.getTime() - (l.order.sentAt ?? l.createdAt).getTime()) / 60_000),
+      thresholdMinutes,
+    }));
   }
 
   private assertStationAccess(station: PrepStation, user: AuthUser): void {

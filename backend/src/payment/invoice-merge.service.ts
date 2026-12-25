@@ -58,8 +58,10 @@ export class InvoiceMergeService {
     };
   }
 
-  /** Sau khi gộp: phiên còn lại còn dòng món chưa thuộc hóa đơn Đã thanh toán nào (BR-E14, BR-B01). */
+  /** Sau khi gộp: phiên còn lại còn món chưa mang hoặc chưa thuộc hóa đơn Đã thanh toán nào (BR-E14, BR-B01). */
   async hasUnpaidLines(sessionId: number, tx: DbTx): Promise<boolean> {
+    // Món chưa mang chưa có thành tiền nên không nằm trong số chưa trả.
+    if ((await this.billing.getUnservedLines(sessionId, tx)).length) return true;
     const snap = await this.billing.getForBilling(sessionId, tx);
     const priced = await this.invoiceService.price(snap);
     const paid = (await this.invoices.findBySession(sessionId, tx)).filter((i) => i.status === 'PAID');

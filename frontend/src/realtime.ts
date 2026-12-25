@@ -160,7 +160,6 @@ export class RealtimeClient {
     this.ws = socket
 
     socket.onopen = () => {
-      const isReconnect = this.hasConnectedOnce
       this.hasConnectedOnce = true
       this.attempt = 0
       this.setStatus('connected')
@@ -168,9 +167,8 @@ export class RealtimeClient {
       if (this.mode?.kind === 'staff' && this.subscribedRooms.size > 0) {
         this.send({ type: 'subscribe', rooms: [...this.subscribedRooms] })
       }
-      if (isReconnect) {
-        this.emitLocal('reconnected', undefined)
-      }
+      // Kể cả lần nối đầu: phiếu gửi sau khi màn đã tải mà trước khi nối xong thì không có sự kiện nào báo.
+      this.emitLocal('reconnected', undefined)
     }
 
     socket.onmessage = (ev) => {

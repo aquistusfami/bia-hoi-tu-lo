@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, getToken, type LoginResponse, recentUsers, rememberUser, roleName, setToken, type User } from './api'
 import { StationCancelPanel } from './Cancel'
 import { Accounts, AuditLog, Params } from './Admin'
@@ -160,6 +160,8 @@ const wsStatusLabel: Record<RealtimeStatus, string> = {
   reconnecting: 'Đang kết nối lại…',
 }
 
+interface LateLine { lineId: number; station: 'KITCHEN' | 'BAR'; menuItemName: string; tableCodes: string[]; thresholdMinutes: number }
+
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
@@ -168,6 +170,20 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [view, setView] = useState<View>('floor')
   const [excessAlert, setExcessAlert] = useState(false)
   useRealtimeEvent('TRANSFER_EXCESS', useCallback(() => setExcessAlert(true), []))
+  // BR-B09: có món vừa quá giờ hoặc vừa nối mạng lại thì tải cả danh sách, nên quản ca đăng nhập muộn vẫn thấy.
+  const [late, setLate] = useState<LateLine[]>([])
+  const lateSeen = useRef(new Set<number>()) // đã bấm "Đã biết"
+  const isSupervisor = user.role === 'QUAN_CA'
+  const loadLate = useCallback(() => {
+    if (isSupervisor) api<LateLine[]>('/overdue-lines').then((rows) => setLate(rows.filter((l) => !lateSeen.current.has(l.lineId)))).catch(() => {})
+  }, [isSupervisor])
+  useRealtimeEvent('dispatch.overdue', loadLate)
+  // Máy chủ chỉ báo mỗi món một lần, nên lần tải bị lỗi phải có lần sau bù.
+  useEffect(() => {
+    const timer = setInterval(loadLate, 60_000)
+    return () => clearInterval(timer)
+  }, [loadLate])
+  useRealtimeEvent('reconnected', loadLate)
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
@@ -263,6 +279,18 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="row notice" role="status">
             Có chuyển khoản dư. Xem mục Hoàn tiền dư trong Tài chính.
             <button className="secondary" onClick={() => setExcessAlert(false)}>Đã biết</button>
+          </div>
+        )}
+        {late.length > 0 && (
+          <div className="row notice" role="status">
+            <div>
+              {late.map((l) => (
+                <div key={l.lineId}>
+                  Món chờ lâu: bàn {l.tableCodes.join(', ')}, {l.menuItemName} ({l.station === 'BAR' ? 'quầy bia' : 'bếp'}), quá {l.thresholdMinutes} phút chưa xong.
+                </div>
+              ))}
+            </div>
+            <button className="secondary" onClick={() => { for (const l of late) lateSeen.current.add(l.lineId); setLate([]) }}>Đã biết</button>
           </div>
         )}
         {current === 'floor' && (

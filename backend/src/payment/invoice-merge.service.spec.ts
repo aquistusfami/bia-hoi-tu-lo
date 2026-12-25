@@ -19,7 +19,7 @@ function setup() {
     sumAllocatedBySession: vi.fn().mockResolvedValue(0),
   };
   const invoiceService = { price: vi.fn() };
-  const billing = { getForBilling: vi.fn() };
+  const billing = { getForBilling: vi.fn(), getUnservedLines: vi.fn().mockResolvedValue([]) };
   const service = new InvoiceMergeService(
     invoices as unknown as InvoiceRepository,
     payments as unknown as PaymentRepository,
@@ -99,5 +99,12 @@ describe('InvoiceMergeService.hasUnpaidLines (BR-E14, BR-B01)', () => {
     ]);
 
     await expect(service.hasUnpaidLines(5, tx)).resolves.toBe(false);
+  });
+
+  it('còn món chưa mang: phiên phải quay lại Đang phục vụ dù chưa có gì để tính tiền', async () => {
+    const { service, billing } = setup();
+    billing.getUnservedLines.mockResolvedValue([{ orderLineId: 7, item: 'Lạc rang (đĩa)', qty: 1, status: 'READY' }]);
+
+    await expect(service.hasUnpaidLines(5, tx)).resolves.toBe(true);
   });
 });

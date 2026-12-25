@@ -205,11 +205,14 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
   const others = requests.filter((r) => !needsAction(r))
   const requestRow = (r: CancelRequest) => {
     const askCustomer = asksCustomer(r)
+    // BR-C04: chờ bếp/quầy trả lời phần chưa làm của cùng dòng rồi mới duyệt hủy phần đã làm (409 STATION_NOT_ANSWERED).
+    const waitStation = r.status === 'AWAITING_APPROVAL' && requests.some((x) => x.orderLineId === r.orderLineId && x.status === 'PENDING' && x.stoppableQty === null)
     return (
       <div key={r.id} className={needsAction(r) ? 'return-line todo' : 'return-line'}>
         <div>
           <strong>{r.quantity} × {r.menuItemName}</strong> ({r.saleUnitName})
           <div className="muted">{r.reason} · {askCustomer ? 'Chờ hỏi khách' : statusLabel[r.status]}</div>
+          {waitStation && <div>Chờ bếp/quầy trả lời phần chưa làm của món này rồi duyệt.</div>}
           {askCustomer && (
             <div>
               Bếp/quầy chỉ dừng được {r.stoppableQty}. Còn {r.quantity - (r.stoppableQty ?? 0)} phần đã làm: hỏi khách.
@@ -229,7 +232,7 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
         {r.status === 'AWAITING_APPROVAL' && (
           <form className="row" onSubmit={(e) => e.preventDefault()}>
             <SupervisorFields supervisors={supervisors} />
-            <button type="button" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, true)}>Duyệt hủy {r.quantity - (r.stoppableQty ?? 0)} phần</button>
+            <button type="button" disabled={busy || waitStation} onClick={(e) => approve(e.currentTarget.form!, r, true)}>Duyệt hủy {r.quantity - (r.stoppableQty ?? 0)} phần</button>
             <button type="button" className="secondary" disabled={busy} onClick={(e) => approve(e.currentTarget.form!, r, false)}>Không duyệt</button>
           </form>
         )}

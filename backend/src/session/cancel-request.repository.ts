@@ -95,6 +95,13 @@ export class CancelRequestRepository {
   }
 
   /** Số yêu cầu đang mở của dòng món: mỗi lần gửi chỉ khi dòng chưa có yêu cầu nào đang mở. */
+  /** Yêu cầu bếp/quầy chưa trả lời của dòng món. */
+  countUnansweredForLine(orderLineId: number, tx: DbTx): Promise<number> {
+    return tx.cancelRequest.count({
+      where: { orderLineId, status: 'PENDING', stoppableQty: null },
+    });
+  }
+
   countOpenForLine(orderLineId: number, tx: DbTx): Promise<number> {
     return tx.cancelRequest.count({
       where: { orderLineId, status: { in: OPEN_CANCEL } },

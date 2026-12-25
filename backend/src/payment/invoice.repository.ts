@@ -89,6 +89,7 @@ export class InvoiceRepository {
           create: billed.map((b) => ({
             orderLineId: b.orderLineId,
             quantity: b.quantity,
+            amount: b.amount,
           })),
         },
       },
@@ -118,6 +119,7 @@ export class InvoiceRepository {
           create: billed.map((b) => ({
             orderLineId: b.orderLineId,
             quantity: b.quantity,
+            amount: b.amount,
           })),
         },
       },
@@ -239,10 +241,10 @@ export class InvoiceRepository {
     return rows.map((r) => r.orderLineId);
   }
 
-  /** BR-E14: mọi hóa đơn của phiên đã thanh toán. */
+  /** BR-E14: mọi hóa đơn của phiên đã thanh toán; hóa đơn không còn món (giữ lại vì có giao dịch thất bại) thì không tính. */
   async allPaidForSession(sessionId: number, tx: DbTx): Promise<boolean> {
     const unpaid = await tx.invoice.count({
-      where: { sessionId, status: { not: 'PAID' } },
+      where: { sessionId, status: { not: 'PAID' }, lines: { some: {} } },
     });
     return unpaid === 0;
   }

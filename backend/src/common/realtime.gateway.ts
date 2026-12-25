@@ -349,6 +349,8 @@ export class RealtimeGateway implements OnModuleInit, OnModuleDestroy {
     }
 
     if (client.kind !== 'staff' || !Array.isArray(parsed.rooms)) return;
+    // BR-G01: bếp, quầy bia chỉ xem món của trạm mình nên không được nghe phòng khu vực hay phòng phiên.
+    if (client.user?.role === 'BEP' || client.user?.role === 'QUAY_BIA') return;
 
     const validRooms = parsed.rooms.filter((r): r is string => typeof r === 'string' && SUBSCRIBABLE_ROOM_RE.test(r));
     if (parsed.type === 'subscribe') {

@@ -5,14 +5,15 @@ import {
 } from './billing-calculator.js';
 
 // Dòng hóa đơn ↔ dòng món (BR-E07, BR-B01). Hàm thuần như BillingCalculator: không đọc CSDL.
-// Hóa đơn chỉ lưu phần số lượng (invoice_line.quantity); thành tiền tính lại từ ảnh chụp phiên
-// (/amountDue không lưu, docs/05 mục 2). Riêng hóa đơn Đã thanh toán: thành tiền, nhóm thuế, tên dòng được chốt
+// Hóa đơn chứa cả dòng món thì thành tiền tính lại từ ảnh chụp phiên (/amountDue không lưu, docs/05 mục 2);
+// chứa một phần dòng thì dùng thành tiền ghi lúc lập (invoice_line.amount), để tổng các hóa đơn tách luôn bằng
+// thành tiền cả dòng khi két có trả chai (BR-E04, BR-E07). Riêng hóa đơn Đã thanh toán: thành tiền, nhóm thuế, tên dòng được chốt
 // lúc sang Đã thanh toán (BR-E15, BR-G09, #120), đọc lại bằng frozenBilled.
 
 export interface InvoiceLineQty {
   orderLineId: number;
   quantity: number;
-  amount?: number | null; // chốt khi Đã thanh toán
+  amount?: number | null; // ghi lúc lập hóa đơn, chốt khi Đã thanh toán; null: hóa đơn lập trước khi ghi cột này
   taxGroupId?: number | null;
   name?: string | null;
 }
@@ -44,34 +45,52 @@ export function portion(
   return { ...full, quantity: q, amount: Math.min(full.amount, q * unitPrice) };
 }
 
-/** Tổng số lượng đã thuộc các hóa đơn cho từng dòng món. */
+/** Phần của một dòng món đã thuộc các hóa đơn. */
+export interface Covered {
+  quantity: number;
+  amount: number; // tổng thành tiền đã ghi
+  unpriced: number; // số lượng chưa ghi thành tiền, tính theo đơn giá
+}
+
+/** Tổng số lượng và thành tiền đã thuộc các hóa đơn cho từng dòng món. */
 export function coverage(
   invoices: { lines: InvoiceLineQty[] }[],
-): Map<number, number> {
-  const covered = new Map<number, number>();
+): Map<number, Covered> {
+  const covered = new Map<number, Covered>();
   for (const inv of invoices)
-    for (const l of inv.lines)
-      covered.set(l.orderLineId, (covered.get(l.orderLineId) ?? 0) + l.quantity);
+    for (const l of inv.lines) {
+      const c = covered.get(l.orderLineId) ?? { quantity: 0, amount: 0, unpriced: 0 };
+      covered.set(l.orderLineId, {
+        quantity: c.quantity + l.quantity,
+        amount: c.amount + (l.amount ?? 0),
+        unpriced: c.unpriced + (l.amount == null ? l.quantity : 0),
+      });
+    }
   return covered;
 }
 
 /**
  * Các dòng (phần số lượng) có thành tiền > 0 chưa thuộc hóa đơn nào trong covered (UC-E02 bước 2, BR-B01).
- * Giữ thứ tự gọi món để phân bổ giảm giá đúng BR-H05.
+ * Phần còn lại nhận thành tiền cả dòng trừ phần đã ghi ở hóa đơn khác, nên tiền trừ chai trả tính đúng một lần
+ * (BR-E04, BR-E07). Giữ thứ tự gọi món để phân bổ giảm giá đúng BR-H05.
  */
 export function uncoveredLines(
   billed: BilledLine[],
   lines: BillableLine[],
-  covered: Map<number, number>,
+  covered: Map<number, Covered>,
 ): BilledLine[] {
   const price = new Map(lines.map((l) => [l.orderLineId, l.unitPrice]));
   const out: BilledLine[] = [];
   for (const b of billed) {
     if (b.quantity <= 0 || b.amount <= 0) continue;
-    const c = covered.get(b.orderLineId) ?? 0;
-    const q = b.quantity - c;
-    if (q <= 0) continue;
-    out.push(c === 0 ? b : portion(b, price.get(b.orderLineId)!, q));
+    const c = covered.get(b.orderLineId);
+    if (!c) {
+      out.push(b);
+      continue;
+    }
+    const quantity = b.quantity - c.quantity;
+    const amount = b.amount - c.amount - c.unpriced * price.get(b.orderLineId)!;
+    if (quantity > 0 && amount > 0) out.push({ ...b, quantity, amount });
   }
   return out;
 }
@@ -82,15 +101,20 @@ export function billedForInvoice(
   billed: BilledLine[],
   lines: BillableLine[],
 ): BilledLine[] {
-  const qty = new Map(invoiceLines.map((l) => [l.orderLineId, l.quantity]));
+  const own = new Map(invoiceLines.map((l) => [l.orderLineId, l]));
   const price = new Map(lines.map((l) => [l.orderLineId, l.unitPrice]));
   const known = new Set(billed.map((b) => b.orderLineId));
-  for (const id of qty.keys())
+  for (const id of own.keys())
     if (!known.has(id))
       throw new BillingError(`Dòng món ${id} của hóa đơn không còn trong phiên`);
   return billed
-    .filter((b) => qty.has(b.orderLineId))
-    .map((b) => portion(b, price.get(b.orderLineId)!, qty.get(b.orderLineId)!));
+    .filter((b) => own.has(b.orderLineId))
+    .map((b) => {
+      const { quantity, amount } = own.get(b.orderLineId)!;
+      return quantity < b.quantity && amount != null
+        ? { ...b, quantity, amount }
+        : portion(b, price.get(b.orderLineId)!, quantity);
+    });
 }
 
 /**

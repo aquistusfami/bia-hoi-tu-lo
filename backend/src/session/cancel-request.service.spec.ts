@@ -147,6 +147,7 @@ function setup(
     findById: vi.fn(async () => current),
     findByIdForUpdate: vi.fn(async () => current),
     countOpenForLine: vi.fn().mockResolvedValue(0),
+    countUnansweredForLine: vi.fn().mockResolvedValue(0),
     updateIfStatus: vi.fn(
       async (
         _id: number,
@@ -625,6 +626,21 @@ describe('CancelRequestService.approve (A3.2, A4, A5, UC-G04)', () => {
       { qtyCancelled: 3, status: 'CANCELLED' },
       tx,
     );
+  });
+
+  it('BR-C04: bếp chưa trả lời phần chưa làm của cùng món: 409 STATION_NOT_ANSWERED, không hủy', async () => {
+    const { service, requests, lines } = setup({
+      line: lockedLine({ status: 'IN_PROGRESS', qtyOrdered: 4, qtyPrepared: 2 }),
+      request: row({ status: 'AWAITING_APPROVAL', quantity: 2 }),
+    });
+    requests.countUnansweredForLine.mockResolvedValue(1);
+    expect(
+      codeOf(await service.approve(user(), 21, approval(true)).catch((e: unknown) => e)),
+    ).toBe('STATION_NOT_ANSWERED');
+    expect(lines.updateCounts).not.toHaveBeenCalled();
+    // Không duyệt thì không đổi số lượng nên không phải chờ.
+    await service.approve(user(), 21, approval(false));
+    expect(requests.updateIfStatus).toHaveBeenCalled();
   });
 
   it('không duyệt: Không duyệt, dòng giữ nguyên, CANCEL_DENIED', async () => {

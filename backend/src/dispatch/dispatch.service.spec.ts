@@ -183,6 +183,8 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
     );
     // Quét lần sau khi dòng vẫn đang trễ không spam lại
     expect(await service.scanOverdueLines()).toBe(0);
+    // Quản ca đăng nhập sau lúc báo vẫn lấy được danh sách
+    expect(await service.getOverdueLines()).toEqual([expect.objectContaining({ lineId: 91, tableCodes: ['A01'] })]);
   });
 
   it('in lại phiếu bếp/quầy tăng printCount, không tạo order mới (BR-B06, UC-B01 A8)', async () => {

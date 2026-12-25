@@ -87,7 +87,7 @@ Phạm vi issue #9 (NV06–NV08, NV10, NV11) so với use case:
 - **A2 – Đang làm, dừng được** (bước 5): bếp/quầy xác nhận số lượng còn dừng được; tiếp bước 6 với số đó.
 - **A3 – Đang làm, không dừng được** (bước 5; kịch bản 9): bếp/quầy báo không dừng được, hoặc chỉ dừng được một phần (phần dừng được hủy ngay như bước 6). Hệ thống báo nhân viên; nhân viên hỏi khách:
   - **A3.1 – Khách giữ món:** phần đó của yêu cầu chuyển Từ chối; món tiếp tục làm, phục vụ và tính tiền.
-  - **A3.2 – Khách vẫn hủy hoặc đổi:** phần đó chuyển Chờ quản ca duyệt; tại điểm mở rộng *hủy món đã làm*, quản ca duyệt bằng PIN (UC-G04). Duyệt: hủy, không tính tiền, tiếp bước 6. Không duyệt: yêu cầu chuyển Không duyệt; món tiếp tục làm, phục vụ và tính tiền như A3.1.
+  - **A3.2 – Khách vẫn hủy hoặc đổi:** phần đó chuyển Chờ quản ca duyệt; tại điểm mở rộng *hủy món đã làm*, quản ca duyệt bằng PIN (UC-G04). Cùng dòng món còn phần chưa làm mà bếp/quầy chưa trả lời thì chờ trả lời rồi mới duyệt hủy. Duyệt: hủy, không tính tiền, tiếp bước 6. Không duyệt: yêu cầu chuyển Không duyệt; món tiếp tục làm, phục vụ và tính tiền như A3.1.
 - **A4 – Sẵn sàng trở đi** (bước 3): yêu cầu chuyển thẳng Chờ quản ca duyệt, xử lý như A3.2 (BR-C04). Món đã phục vụ thì không hủy: đồ chai/lon chưa mở trả theo UC-E01 (BR-C08), món lỗi xử lý theo A7.
 - **A5 – Bếp/quầy từ chối vì vừa làm xong** (bước 5): yêu cầu chuyển Chờ quản ca duyệt, như A4.
 - **A6 – Hết món** (kịch bản 10): bếp/quầy báo hết món (UC-B03); hệ thống liệt kê các dòng đã gửi chưa làm của món đó (BR-B10). Nhân viên báo khách; phần chưa làm hủy với lý do "hết món" hoặc đổi sang món khác nếu khách đồng ý, tiếp bước 6–7; phần đã phục vụ giữ nguyên (BR-C03).

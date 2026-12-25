@@ -33,6 +33,12 @@ export class StationController {
     return this.dispatch.getStationTickets(parseStation(station), user);
   }
 
+  @Get('overdue-lines')
+  @Can(DispatchPolicy, 'viewOverdue')
+  getOverdueLines() {
+    return this.dispatch.getOverdueLines();
+  }
+
   @Patch('order-lines/:id/status')
   @Can(DispatchPolicy, 'operateStation')
   updateStatus(
