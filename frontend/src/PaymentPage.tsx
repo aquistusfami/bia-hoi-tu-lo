@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from './api'
 import { CashierCancel, type Supervisor, SupervisorFields } from './Cancel'
@@ -725,14 +725,13 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
               value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
                 // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
                 const digits = e.target.value.replace(/[.\sđ]/g, '')
-                if (/^\d{0,9}$/.test(digits)) setAmount(digits.replace(/^0+/, ''))
+                if (!/^\d{0,9}$/.test(digits)) return
                 // Thêm dấu chấm làm con trỏ nhảy về cuối; phần bên phải con trỏ không đổi nên đặt lại theo nó.
                 const input = e.target
                 const right = input.value.length - (input.selectionStart ?? input.value.length)
-                requestAnimationFrame(() => {
-                  const at = Math.max(0, input.value.length - right)
-                  input.setSelectionRange(at, at)
-                })
+                flushSync(() => setAmount(digits.replace(/^0+/, '')))
+                const at = Math.max(0, input.value.length - right)
+                input.setSelectionRange(at, at)
               }} />
           </label>
           {method === 'CASH' && (
