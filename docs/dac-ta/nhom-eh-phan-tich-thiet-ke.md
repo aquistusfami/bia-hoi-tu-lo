@@ -32,7 +32,7 @@ Theo mục 2 của mẫu Đăng nhập: một lớp biên cho mỗi cặp tác n
 | «entity» | OrderLine | Thành tiền của dòng món |
 | «entity» | Payment (Giao dịch thanh toán) | Phương thức, số thực nhận, phần phân bổ, phần dư, trạng thái |
 | «entity» | Shift (Ca làm việc) | Ca đang mở của người thu (BR-F01, BR-F06) |
-| «entity» | TaxRate | Thuế suất tại thời điểm lập hóa đơn (BR-H02) |
+| «entity» | TaxRate | Thuế suất tại thời điểm hóa đơn sang Đã thanh toán (BR-H02) |
 
 \* `ReturnRequest` chưa có trong mô hình miền (đề xuất, chưa chốt); cần vì có trạng thái chờ quầy bia xác nhận giữa hai tác nhân (UC-E01 A5). Phiếu tạm tính không thành lớp thực thể (mục 4, điểm 1).
 
@@ -154,6 +154,7 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | `POST /api/sessions/{sessionId}/request-payment` | UC-E01 bước 1–3: phiên sang Chờ thanh toán, trả các dòng chưa phục vụ (BR-E01) và phiên đã kiểm đồ chưa (`itemsChecked`, BR-E02) | `prebill` |
 | `POST /api/sessions/{sessionId}/prebill` | UC-E01: kiểm đồ, tạm tính; còn món chưa phục vụ: 409 `UNSERVED_LINES`; chưa kiểm đồ: 409 `ITEMS_NOT_CHECKED` (BR-E02) | `prebill`: phục vụ, thu ngân |
 | `POST /api/sessions/{sessionId}/prebill/prints` `{lineVersion, amountDue, paid}` | UC-E01: ghi một lần in tạm tính, trả `printNo`; ghi nhật ký `PREBILL_PRINTED` (BR-E05, BR-G05); món đã đổi hoặc phiên không còn Chờ thanh toán: 409 `PREBILL_STALE`; số phải trả hoặc đã thu đổi: 409 `PREBILL_AMOUNT_CHANGED` | `prebill`: phục vụ, thu ngân |
+| `GET /api/sessions/{sessionId}/write-off` | UC-F04 A3: số còn phải trả để quản ca xem trước khi duyệt thất thu, không cần kiểm đồ vì khách đã bỏ về (BR-E16); trả `{amount}` | `writeOff` |
 | `POST /api/sessions/{sessionId}/write-off` `{supervisorId, pin, reason, expectedAmount}` | UC-F04 A3 / UC-E02 A9: khách bỏ về, đóng phiên thất thu (BR-E16); 401 sai PIN, 409 `TRANSFER_PENDING`, `WRITE_OFF_AMOUNT_CHANGED`, `NOTHING_TO_WRITE_OFF`, `SESSION_NOT_WRITABLE_OFF`, `UNSERVED_LINES`, `RETURN_PENDING` | `writeOff`: phục vụ, thu ngân báo; quản ca duyệt bằng PIN trong cùng yêu cầu |
 | `GET`, `POST /api/tax-rates`; `GET /api/reports/revenue-by-tax` | UC-H01 | `manageTax`: chỉ quản ca |
 

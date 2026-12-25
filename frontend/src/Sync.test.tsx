@@ -244,3 +244,24 @@ it('UC-C02: bấm Đổi, hủy món trên thẻ còn món chờ thì phần h�
   await act(async () => open.click())
   expect(host.querySelector<HTMLDetailsElement>('.incidents')!.open).toBe(true)
 })
+
+it('UC-E01 BR-C08: xóa trắng ô số trả rồi bấm gửi thì không gửi số cũ', async () => {
+  const line = { lineId: 3, menuItemName: 'Bia Hà Nội', saleUnitName: 'két', returnable: true, byBottle: true, bottlesPerUnit: 20, qtyServed: 2, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 40, version: 6, pending: null }
+  api.mockResolvedValue([line])
+  const props = { sessionId: 7, tables: ['A02'], onChecked: vi.fn() }
+  await act(async () => root.render(<ReturnEntryPanel {...props} />))
+  const input = host.querySelector<HTMLInputElement>('input[type="number"]')!
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await type('12')
+  await type('')
+  await act(async () => { input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+  expect(input.value).toBe('')
+  await clickText('Gửi quầy xác nhận')
+  expect(api.mock.calls.some(([p]) => p === '/sessions/7/return-requests')).toBe(false)
+  await clickLabel('Thêm 1')
+  await clickText('Gửi quầy xác nhận')
+  expect(bodyOf('/sessions/7/return-requests').lines[0].quantity).toBe(13)
+})

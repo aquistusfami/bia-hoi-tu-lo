@@ -148,6 +148,13 @@ export class PaymentController {
     return this.invoices.mergeSplit(user, sessionId, body.invoices, device);
   }
 
+  // UC-F04 A3: số thất thu cho quản ca xem trước khi duyệt, kể cả khi chưa kiểm đồ (BR-E16).
+  @Get('sessions/:sessionId/write-off')
+  @Can(PaymentPolicy, 'writeOff')
+  async writeOffAmount(@Param('sessionId', ParseIntPipe) sessionId: number) {
+    return { amount: (await this.invoices.prebill(sessionId, true)).remaining };
+  }
+
   // UC-F04 A3 / UC-E02 A9: khách bỏ về, đóng phiên thất thu (BR-E16).
   @Post('sessions/:sessionId/write-off')
   @HttpCode(200)

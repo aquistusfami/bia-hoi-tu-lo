@@ -92,11 +92,12 @@ function CheckSlip({ tables, groups, at }: { tables: string[]; groups: Group[]; 
 /**
  * Kiểm đồ cho phục vụ, thu ngân (UC-E01 bước 4–5, A2, A3, A5). Gắn vào trang thanh toán:
  * `<ReturnEntryPanel sessionId={id} tables={[...]} onChecked={() => setChecked(true)} />`, chỉ cho lập tạm tính khi đã kiểm đồ (BR-E02).
+ * onEntering báo đang có số đồ trả nhập dở, trang cha không được đóng bảng này.
  * onChecked gọi khi: phiên không còn món phải trả tiền (A2), bấm "Đã kiểm đồ", hoặc mọi yêu cầu đã gửi được quầy bia xử lý.
  * Hai trường hợp sau ghi lại trên phiên để thu ngân ở quầy không phải kiểm lại.
  * needsApproval: thu ngân chỉ kiểm hộ khi quản ca duyệt bằng PIN, bình thường đợi phục vụ kiểm tại bàn.
  */
-export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onChecked }: { sessionId: number; tables: string[]; needsApproval?: boolean; onChecked: () => void }) {
+export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onChecked, onEntering }: { sessionId: number; tables: string[]; needsApproval?: boolean; onChecked: () => void; onEntering?: (entering: boolean) => void }) {
   const [lines, setLines] = useState<ReturnableLine[] | null>(null)
   const [qty, setQty] = useState<Record<string, number>>({}) // số trả theo món, gộp mọi lượt gọi
   const [sent, setSent] = useState<Set<number> | null>(null) // các dòng đã đọc cho khách lúc gửi, rút yêu cầu trả
@@ -167,9 +168,12 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
   const groups = groupLines(lines ?? [])
   const qtyOf = (g: Group) => Math.min(qty[g.key] ?? 0, g.maxReturn)
   const picked = groups.some((g) => qtyOf(g) > 0)
+  useEffect(() => { onEntering?.(picked) }, [onEntering, picked])
 
-  async function submit() {
+  async function submit(e: { currentTarget: HTMLElement }) {
     if (!lines) return
+    const blank = e.currentTarget.closest('section')!.querySelector<HTMLInputElement>('.return-line input:invalid')
+    if (blank) return void blank.reportValidity() // ô số đang xóa trắng: không gửi số cũ
     setError('')
     setNotice('')
     // Đồ chưa mở thường thuộc lượt gọi sau cùng nên trừ từ lượt đó trước.
@@ -330,18 +334,18 @@ export function ReturnConfirmPanel() {
       {rows === null && !error && <p>Đang tải…</p>}
       {rows?.length === 0 && <p>Không có đồ trả chờ xác nhận.</p>}
       {rows?.map((r) => (
-        <div key={r.id} className="return-line">
+        <form key={r.id} className="return-line" onSubmit={(e) => { e.preventDefault(); void confirm(r) }}>
           <div>
             <strong>Bàn {r.tables.join(', ') || '?'}</strong>: {r.menuItemName} ({r.saleUnitName})
             <div className="muted">Ghi {r.quantity} {unitLabel(r.byBottle, r.saleUnitName)} · {r.requestedBy} · {new Date(r.createdAt).toLocaleTimeString('vi-VN')}</div>
           </div>
           <div className="row">
             <Stepper label={`Số nhận ${r.menuItemName}`} value={countOf(r)} min={0} max={r.quantity} disabled={busyId !== null} onChange={(n) => setQty({ ...qty, [r.id]: n })} />
-            <button type="button" disabled={busyId !== null} onClick={() => confirm(r)}>
+            <button disabled={busyId !== null}>
               {busyId === r.id ? 'Đang ghi…' : countOf(r) === r.quantity ? `Nhận đủ ${r.quantity}` : countOf(r) > 0 ? `Chỉ nhận ${countOf(r)}` : 'Không nhận được'}
             </button>
           </div>
-        </div>
+        </form>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
     </section>

@@ -93,7 +93,7 @@ export class SessionRepository {
       include: {
         ...sessionWithTablesInclude,
         itemsCheckedBy: { select: { fullName: true } },
-        orders: { select: { lines: { select: { status: true, qtyServed: true, qtyReturned: true, qtyWaived: true } } } },
+        orders: { select: { lines: { select: { status: true, qtyServed: true, qtyReturned: true, qtyWaived: true, unitPrice: true, bottlesReturned: true, saleUnit: { select: { refundPerBottle: true } } } } } },
       },
     });
   }

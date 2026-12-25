@@ -74,6 +74,15 @@ describe('StationTickets realtime reload', () => {
     expect(host.querySelector('.ticket-line')?.textContent).toContain('Lạc rang')
   })
 
+  it('thực đơn tải lỗi thì phiếu tải xong không xóa mất báo lỗi', async () => {
+    apiMock.mockImplementation((path: string) => path.startsWith('/menu') ? Promise.reject(new Error('Lỗi máy chủ')) : Promise.resolve([]))
+    act(() => { root.render(<StationTickets station="KITCHEN" />) })
+    await flush()
+    act(() => { handlers.get('order.sent')?.() })
+    await flush()
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('Lỗi máy chủ')
+  })
+
   it('chỉ tải lại phiếu với order.sent, line.status_changed, ticket.table_changed, cancel.updated (BR-C04); tải cả hai khi reconnected hoặc đổi thực đơn', async () => {
     act(() => { root.render(<StationTickets station="KITCHEN" />) })
     await flush()

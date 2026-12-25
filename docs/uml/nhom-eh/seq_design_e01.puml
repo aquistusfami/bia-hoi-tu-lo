@@ -66,7 +66,7 @@ group tx (chỉ đọc)
   IS -> BC : 27: taxByGroup(lines, giảm giá, rates)
 end
 IS --> F : 28: PreBill(lineVersion, at, lines, amountDue, paid, remaining, taxLines)
-F --> NV : 29: hiện "TẠM TÍNH – CHƯA THU TIỀN"
+F --> NV : 29: hiện tạm tính (kèm thuế tham khảo)
 note right of F : lập tạm tính không ghi gì; hết hiệu lực khi lineVersion đổi (BR-E05)
 
 == In tạm tính (BR-E05, BR-G05) ==
@@ -80,5 +80,5 @@ group tx
   CK -> AU : 35: record(PREBILL_PRINTED, printNo)
 end
 CK --> F : 36: {printNo}
-F --> NV : 37: in phiếu, từ lần hai ghi "In lần N"
+F --> NV : 37: in "PHIẾU TẠM TÍNH – CHƯA THANH TOÁN",\ntừ lần hai ghi "In lần N"
 @enduml

@@ -52,6 +52,8 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
   const [typedNotes, setTypedNotes] = notes ?? ownNotes // ghi chú gõ dở, mở dòng khác rồi quay lại vẫn còn
   const [confirmed, setConfirmed] = useState(false)
   const [sent, setSent] = useState('')
+  const [cartStale, setCartStale] = useState(false) // chưa rõ máy chủ đang giữ giỏ thế nào: phải tải lại rồi mới đọc cho khách
+  const cartRequest = useRef(0) // phản hồi về muộn không được ghi đè giỏ mới hơn
   const pendingSubmitRef = useRef<{ orderId: number; key: string } | null>(null)
 
   const load = useCallback(() => {
@@ -90,14 +92,16 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
     setNoteFor(null)
     setOrders([])
     setConfirmed(false)
+    setCartStale(false)
     setSent('')
   }
   useEffect(() => {
     pendingSubmitRef.current = null
     if (!sessionId) return
     let stale = false
+    const request = ++cartRequest.current
     api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
-      .then((r) => { if (!stale) setOrders(r.orders) })
+      .then((r) => { if (!stale && request === cartRequest.current) setOrders(r.orders) })
       .catch((err) => { if (!stale) setError((err as Error).message) })
     return () => { stale = true }
   }, [sessionId])
@@ -109,6 +113,22 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
   // BR-B07: mỗi nhân viên một order nháp; giỏ chỉ đụng dòng của chính mình.
   const draftOrder = orders.find((o) => !o.sentAt && o.createdById === userId)
   const draftLines = draftOrder?.lines ?? []
+
+  async function reloadCart() {
+    const request = ++cartRequest.current
+    const r = await api<{ session: unknown; orders?: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
+    if (request !== cartRequest.current) return
+    if (!r.orders) throw new Error('Chưa tải được giỏ món, thử lại')
+    setOrders(r.orders)
+    setCartStale(false)
+  }
+
+  // BR-B04: mất phản hồi khi sửa giỏ thì máy chủ có thể đã ghi; bỏ xác nhận cũ và lấy lại giỏ thật để đọc lại cho khách.
+  async function editFailed(err: unknown) {
+    setConfirmed(false)
+    setError((err as Error).message)
+    await reloadCart().catch(() => setCartStale(true))
+  }
 
   async function addLine(saleUnitId: number) {
     if (!sessionId) return setError('Chọn phiên/bàn trước')
@@ -125,10 +145,9 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
       })
       pendingSubmitRef.current = null
       setConfirmed(false)
-      const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
-      setOrders(r.orders)
+      await reloadCart()
     } catch (err) {
-      setError((err as Error).message)
+      await editFailed(err)
     } finally {
       setBusy(false)
     }
@@ -218,10 +237,9 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
         ...o, lines: removed ? o.lines.filter((l) => l.id !== line.id) : o.lines.map((l) => (l.id === line.id ? { ...l, ...change } : l)),
       })))
       if (removed || change.note !== undefined) setNoteFor((cur) => (cur === line.id ? null : cur))
-      const r = await api<{ session: unknown; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
-      setOrders(r.orders)
+      await reloadCart().catch((err: Error) => setError(err.message))
     } catch (err) {
-      setError((err as Error).message)
+      await editFailed(err)
     } finally {
       setBusy(false)
     }
@@ -344,11 +362,12 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
           {sent && !error && <p className="notice" role="status">{sent}</p>}
           {!compact && !draftLines.some((l) => l.id === noteFor) && <div className="row" hidden={!draftLines.length}>
             <label className="inline">
-              <input type="checkbox" disabled={!draftLines.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <input type="checkbox" disabled={busy || cartStale || !draftLines.length} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               Đã đọc lại order cho khách
             </label>
-            <button disabled={busy || draftLines.length === 0} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
+            <button disabled={busy || cartStale || draftLines.length === 0} onClick={() => void submitOrder()}>{busy ? 'Đang gửi…' : 'Gửi bếp/quầy'}</button>
           </div>}
+          {cartStale && <button className="secondary" disabled={busy} onClick={() => { setBusy(true); void reloadCart().then(() => setError(''), (err: Error) => setError(err.message)).finally(() => setBusy(false)) }}>Tải lại giỏ món</button>}
         </div>
       )}
     </section>
