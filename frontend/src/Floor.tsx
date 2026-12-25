@@ -69,6 +69,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [busy, setBusy] = useState(false)
 
   const infoFails = useRef(0)
+  const readyFails = useRef(0)
   const load = useCallback(() => {
     // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
     // BR-A04: cập nhật sơ đồ và danh sách giữ bàn cùng lúc.
@@ -95,7 +96,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       infoFails.current = info.status === 'fulfilled' ? 0 : infoFails.current + 1
       if (info.status === 'fulfilled') setBusyInfo(info.value)
       else if (infoFails.current > 1) setBusyInfo([])
+      readyFails.current = lines.status === 'fulfilled' ? 0 : readyFails.current + 1
       if (lines.status === 'fulfilled') setReady(lines.value)
+      else if (readyFails.current > 1) setReady([])
     }).catch((e: Error) => setError(e.message))
   }, [])
   // Backend chưa phát sự kiện khi bàn đổi trạng thái nên tải lại mỗi 15 giây, như danh sách thu ngân (PaymentPage).

@@ -324,7 +324,7 @@ it('gọi thêm món bàn đã gọi, chỉnh số lượng và ghi chú trong g
   await press('Bớt 1')
   await press('Ghi chú cho Lạc rang')
   expect(host.textContent).not.toContain('Gửi bếp/quầy') // đang ghi chú dở thì chưa gửi được
-  host.querySelector<HTMLInputElement>('.cart-note input')!.value = 'ít muối'
+  await typeNote('ít muối')
   await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
   expect(calls).toEqual([
     ['PATCH', '/order-lines/1010', { qtyOrdered: 3 }],
@@ -353,7 +353,7 @@ it('BR-B02, BR-B04: giỏ tính theo giá đã chốt, sửa ghi chú đúng t�
   const first = host.querySelector('.cart-lines > li')!
   const press = (label: string) => act(async () => first.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click())
   await press('Ghi chú cho Lạc rang')
-  host.querySelector<HTMLInputElement>('.cart-note input')!.value = 'không muối'
+  await typeNote('không muối')
   await press('Thêm 1')
   expect(host.querySelector<HTMLInputElement>('.cart-note input')?.value).toBe('không muối')
   await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
@@ -365,4 +365,37 @@ it('BR-B02, BR-B04: giỏ tính theo giá đã chốt, sửa ghi chú đúng t�
   draft.lines = [draft.lines[1]]
   await act(async () => host.querySelectorAll<HTMLButtonElement>('.cart-lines [aria-label="Thêm 1"]')[1].click())
   expect(host.textContent).toContain('Gửi bếp/quầy')
+})
+
+/** Gõ vào ô ghi chú như người dùng, có sự kiện input. */
+function typeNote(value: string) {
+  const input = host.querySelector<HTMLInputElement>('.cart-note input')!
+  return act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+it('BR-B04: mở ghi chú dòng khác không mất chữ đang gõ; lưu xong mà tải lại lỗi thì giỏ vẫn hiện ghi chú mới', async () => {
+  const base = makeDraftOrder(101)
+  const draft = { ...base, lines: [base.lines[0], { ...base.lines[0], id: 1011 }] }
+  let down = false
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/open') return sessions
+    if (path === '/menu') return menu
+    if (init) return {}
+    if (down) throw new TypeError('Failed to fetch')
+    return { orders: [draft] }
+  })
+  await act(async () => root.render(<WaiterOrder userId={5} initialSessionId={1} />))
+  const note = (i: number) => act(async () => host.querySelectorAll<HTMLButtonElement>('[aria-label="Ghi chú cho Lạc rang"]')[i].click())
+  await note(0)
+  await typeNote('ít cay')
+  await note(1)
+  expect(host.querySelector<HTMLInputElement>('.cart-note input')!.value).toBe('')
+  await note(0)
+  expect(host.querySelector<HTMLInputElement>('.cart-note input')!.value).toBe('ít cay')
+  down = true
+  await act(async () => host.querySelector<HTMLFormElement>('.cart-note')!.requestSubmit())
+  expect(host.querySelector('.cart-lines > li')!.textContent).toContain('· ít cay')
 })
