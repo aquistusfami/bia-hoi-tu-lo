@@ -397,8 +397,8 @@ export class InvoiceService {
       });
   }
 
-  /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). */
-  async prebill(sessionId: number): Promise<PreBill> {
+  /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). guestsGone: khách bỏ về nên không kiểm đồ được (BR-E16). */
+  async prebill(sessionId: number, guestsGone = false): Promise<PreBill> {
     return this.prisma.$transaction(async (tx) => {
       const snap = await this.session.getForBilling(sessionId, tx);
       if (snap.status !== 'SERVING' && snap.status !== 'AWAITING_PAYMENT')
@@ -408,7 +408,7 @@ export class InvoiceService {
         );
       await this.requireAllServed(sessionId, tx);
       await this.requireNoPendingReturns(sessionId, tx);
-      await this.requireItemsChecked(sessionId, tx);
+      if (!guestsGone) await this.requireItemsChecked(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const unpaid = all.filter((i) => i.status !== 'PAID');

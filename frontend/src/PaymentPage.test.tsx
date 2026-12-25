@@ -500,3 +500,20 @@ it('BR-E02: đang mở bàn thì tự sang tạm tính khi phục vụ kiểm đ
   expect(host.textContent).toContain('Tạm tính lúc')
   expect(called('/sessions/1/items-checked')).toBe(0)
 })
+
+it('BR-E16: khách bỏ về trước khi kiểm đồ thì vẫn ghi thất thu được, đúng số máy chủ tính', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  responses['/accounts/supervisors'] = [{ id: 2, fullName: 'Bình' }]
+  responses['/sessions/1/write-off'] = { amount: 60000, writtenOffAmount: 60000, invoices: [{ code: 'HD1', writtenOff: 60000 }] }
+  await requestPayment()
+  expect(called('/sessions/1/prebill')).toBe(0)
+  await click('Khách bỏ về')
+  expect(host.textContent).toContain('Số còn phải trả 60.000đ')
+  host.querySelector<HTMLTextAreaElement>('textarea[name=reason]')!.value = 'Khách đã rời quán'
+  host.querySelector<HTMLSelectElement>('form.card select[name=supervisorId]')!.value = '2'
+  host.querySelector<HTMLInputElement>('form.card input[name=pin]')!.value = '1234'
+  await click('Quản ca duyệt thất thu')
+  const [, init] = api.mock.calls.find(([p, i]) => p === '/sessions/1/write-off' && i?.method === 'POST')!
+  expect(JSON.parse(init.body)).toMatchObject({ expectedAmount: 60000 })
+  expect(host.textContent).toContain('Đã đóng phiên thất thu')
+})

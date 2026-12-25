@@ -495,6 +495,7 @@ describe('InvoiceService.prebill (UC-E01 bước 8–9)', () => {
     const { db, invoices } = setup();
     db.needsCheck = true;
     await rejects(invoices.prebill(SESSION), ConflictException, 'ITEMS_NOT_CHECKED');
+    expect(await invoices.prebill(SESSION, true)).toMatchObject({ remaining: 1_000_000 }); // BR-E16: khách đã bỏ về
     await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'ITEMS_NOT_CHECKED');
     expect(db.invoices).toEqual([]);
     db.needsCheck = false;

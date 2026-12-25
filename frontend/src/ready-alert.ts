@@ -35,11 +35,12 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
   const load = useCallback(() => {
     if (!on) return
     const request = ++latest.current
-    api<(ReadyQty & { id: number })[]>('/ready-lines').then((lines) => {
+    api<(ReadyQty & { id: number; tables: { code: string }[] })[]>('/ready-lines').then((lines) => {
       if (request !== latest.current) return
       setWaiting(lines.reduce((sum, l) => sum + readyQty(l), 0))
-      const ids = new Set(lines.filter((l) => readyQty(l) > 0).map((l) => l.id))
-      setFresh((list) => list.filter((l) => ids.has(l.lineId))) // người khác đã mang thì thôi báo
+      const now = new Map(lines.filter((l) => readyQty(l) > 0).map((l) => [l.id, l.tables.map((t) => t.code)]))
+      // Người khác đã mang thì thôi báo; khách chuyển bàn thì báo bàn mới (BR-D02).
+      setFresh((list) => list.filter((l) => now.has(l.lineId)).map((l) => ({ ...l, tableCodes: now.get(l.lineId)! })))
     }).catch(() => {})
   }, [on])
   useEffect(() => {

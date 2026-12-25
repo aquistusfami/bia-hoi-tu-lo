@@ -390,7 +390,13 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       )}
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
-        <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
+        <>
+          <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
+          <details className="disclosure exceptions">
+            <summary>Việc khác</summary>
+            <div className="row"><WriteOffForm sessionId={session.id} onDone={onClosed} /></div>
+          </details>
+        </>
       )}
 
       {bill && !invoices && (
@@ -493,12 +499,19 @@ interface WriteOffResult { writtenOffAmount: number; invoices: { code: string; w
 /**
  * UC-F04 A3, UC-E02 A9 (BR-E16): khách bỏ về không trả. Nhân viên báo, quản ca nhập PIN duyệt ngay trên máy này
  * (UC-G04); hóa đơn chưa trả sang Thất thu, phiên đóng, bàn sang Chờ dọn. Không ghi nợ khách.
+ * Không truyền amount khi khách bỏ về trước lúc kiểm đồ, chưa có tạm tính: hỏi máy chủ số còn phải trả.
  */
-function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount: number; onDone: (result: WriteOffResult) => void }) {
+function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount?: number; onDone: (result: WriteOffResult) => void }) {
   const [open, setOpen] = useState(false)
   const [supervisors, setSupervisors] = useState<Supervisor[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const [quoted, setQuoted] = useState<number>()
+  const due = amount ?? quoted
+  const known = amount !== undefined
+  const quote = useCallback(() => api<{ amount: number }>(`/sessions/${sessionId}/write-off`).then((r) => setQuoted(r.amount)).catch((e: Error) => setError(e.message)), [sessionId])
+  useEffect(() => { if (open && !known) void quote() }, [open, known, quote])
 
   useEffect(() => {
     if (open) api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`))
@@ -515,10 +528,11 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
     try {
       onDone(await api<WriteOffResult>(`/sessions/${sessionId}/write-off`, {
         method: 'POST',
-        body: JSON.stringify({ supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), reason: f.get('reason'), expectedAmount: amount }),
+        body: JSON.stringify({ supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), reason: f.get('reason'), expectedAmount: due }),
       }))
     } catch (err) {
       setError((err as Error).message)
+      if (!known) await quote() // số vừa đổi thì quản ca xem số mới rồi duyệt lại
     } finally {
       setBusy(false)
     }
@@ -528,12 +542,12 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
   return (
     <form className="card" onSubmit={submit}>
       <h3>Khách bỏ về: đóng phiên thất thu</h3>
-      <p>Số còn phải trả <strong>{vnd(amount)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN.</p>
+      <p>Số còn phải trả <strong>{due === undefined ? '…' : vnd(due)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <textarea name="reason" required maxLength={500} aria-label="Lý do, sự cố" placeholder="Mô tả sự cố, ví dụ: khách rời quán lúc 21:30, không liên lạc được" />
       <SupervisorFields supervisors={supervisors} />
       <div className="row">
-        <button type="submit" disabled={busy}>Quản ca duyệt thất thu</button>
+        <button type="submit" disabled={busy || !due}>Quản ca duyệt thất thu</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setError('') }}>Thôi</button>
       </div>
     </form>
