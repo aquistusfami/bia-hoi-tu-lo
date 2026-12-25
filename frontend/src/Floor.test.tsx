@@ -240,3 +240,26 @@ it('đếm bàn theo trạng thái, món chờ mang không tính phần đã h�
   for (const part of ['Trống 1', 'Có khách 1', 'Chờ thanh toán 1', 'Chờ dọn 0', '2phần chờ mang ra']) expect(legend).toContain(part)
   expect(host.querySelector('.table-tile [aria-label="2 phần chờ mang ra"]')).not.toBeNull()
 })
+
+it('lỗi mạng một nhịp giữ khung bàn đang mở, hai nhịp liền thì đóng để không mở nhầm phiên', async () => {
+  vi.useFakeTimers()
+  try {
+    mockFloor(() => undefined)
+    const base = apiMock.getMockImplementation()!
+    let down = false
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (down && path === '/checkout/sessions') throw new TypeError('Failed to fetch')
+      return base(path, init)
+    })
+    await act(async () => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />); await vi.advanceTimersByTimeAsync(0) })
+    clickTable('A2')
+    expect(host.querySelector('.opener')).not.toBeNull()
+    down = true
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(host.querySelector('.opener')).not.toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(host.querySelector('.opener')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})

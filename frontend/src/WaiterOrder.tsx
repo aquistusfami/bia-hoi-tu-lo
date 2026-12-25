@@ -140,12 +140,13 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     const requestKey = pending?.orderId === draftOrder.id ? pending.key : createIdempotencyKey()
     pendingSubmitRef.current = { orderId: draftOrder.id, key: requestKey }
 
+    let reused = false
     try {
-      await api(`/sessions/${sessionId}/orders/submit`, {
+      ({ reused = false } = await api<{ reused?: boolean }>(`/sessions/${sessionId}/orders/submit`, {
         method: 'POST',
         headers: { 'idempotency-key': requestKey },
         body: JSON.stringify({ orderId: draftOrder.id, confirmedReadBack: true }),
-      })
+      }))
     } catch (err) {
       if (err instanceof ApiError && err.status < 500) {
         pendingSubmitRef.current = null
@@ -163,12 +164,16 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
     setSent(`Đã gửi ${draftLines.reduce((n, l) => n + l.qtyOrdered, 0)} phần tới bếp/quầy`)
     setOrders((prev) => prev.filter((o) => o.id !== draftOrder.id))
 
+    // BR-B01: gọi thêm thì phiên về Đang phục vụ, bỏ nhắc "đã thanh toán", "chờ thanh toán".
+    // Gửi lại order đã nhận thì trạng thái có thể đã đổi tiếp, chỉ lấy theo máy chủ ở lần tải dưới.
+    const showStatus = (status: string) => setSessions((prev) => prev.map((s) => (String(s.id) === sessionId ? { ...s, status } : s)))
+    if (!reused) showStatus('SERVING')
+
     // Tách lỗi tải lại khỏi lỗi gửi để không hiểu nhầm là gửi thất bại và không giữ lại khóa cũ.
     try {
       const r = await api<{ session: { status: string }; orders: SessionOrder[] }>(`/sessions/${sessionId}/orders`)
       setOrders(r.orders)
-      // BR-B01: gọi thêm thì phiên về Đang phục vụ, bỏ nhắc "đã thanh toán", "chờ thanh toán".
-      setSessions((prev) => prev.map((s) => (String(s.id) === sessionId ? { ...s, status: r.session.status } : s)))
+      showStatus(r.session.status)
     } catch (err) {
       setError(`Đã gửi bếp/quầy nhưng không tải lại được order: ${(err as Error).message}`)
     } finally {
@@ -280,8 +285,8 @@ export function WaiterOrder({ userId, initialSessionId }: { userId: number; init
               </button>
             )}
           </div>
-          {!compact && draftLines.length > 0 && (
-            <ul className="cart-lines">
+          {draftLines.length > 0 && (
+            <ul className="cart-lines" hidden={compact}>
               {draftLines.map((l) => (
                 <li key={l.id}>
                   <div>

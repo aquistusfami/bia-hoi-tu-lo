@@ -1,5 +1,5 @@
 import { allTables, matchesTable } from './table-filter'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent } from './realtime'
 
@@ -68,6 +68,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const infoFails = useRef(0)
   const load = useCallback(() => {
     // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
     // BR-A04: cập nhật sơ đồ và danh sách giữ bàn cùng lúc.
@@ -85,12 +86,15 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       setPicked((p) => p.filter((id) => free.has(id)))
       setMoving((m) => m?.to && !free.has(Number(m.to)) ? { ...m, to: '' } : m)
       setAttaching((a) => a && { ...a, tableIds: a.tableIds.filter((id) => free.has(id)) })
-      // Thông tin phụ: lỗi quyền hay mạng thì giữ số cũ, không chặn sơ đồ và không đóng khung bàn đang mở.
+      // Thông tin phụ: lỗi một nhịp thì giữ số cũ để khung bàn đang mở không chớp tắt;
+      // lỗi hai nhịp liền thì bỏ, tránh mở nhầm phiên đã chuyển sang bàn khác.
       const [info, lines] = await Promise.allSettled([
         api<BusyInfo[]>('/checkout/sessions'),
         api<ReadyLine[]>('/ready-lines'),
       ])
+      infoFails.current = info.status === 'fulfilled' ? 0 : infoFails.current + 1
       if (info.status === 'fulfilled') setBusyInfo(info.value)
+      else if (infoFails.current > 1) setBusyInfo([])
       if (lines.status === 'fulfilled') setReady(lines.value)
     }).catch((e: Error) => setError(e.message))
   }, [])

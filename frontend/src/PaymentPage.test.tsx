@@ -313,3 +313,16 @@ it('BR-E04: tờ in ghi riêng tiền chai trả lại từ két', async () => {
   expect(document.querySelector('.receipt')!.textContent).toContain('1 × 380.000380.000Trừ chai trả lại-95.000')
   vi.unstubAllGlobals()
 })
+
+it('BR-E09: dán số có phần lẻ hoặc chấm sai chỗ thì chặn, không nhân số tiền lên', async () => {
+  await requestPayment()
+  await click('Thanh toán ')
+  const money = host.querySelector<HTMLInputElement>('.money')!
+  const blocked = (text: string) => {
+    const e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } })
+    act(() => { money.dispatchEvent(e) })
+    return e.defaultPrevented
+  }
+  expect(['150000.00', '150000,00', '150000.000đ', '1500.000'].map(blocked)).toEqual([true, true, true, true])
+  expect(['150000', '150.000', ' 1.500.000 đ '].map(blocked)).toEqual([false, false, false])
+})

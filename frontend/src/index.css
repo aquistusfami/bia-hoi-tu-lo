@@ -263,7 +263,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .cart { flex: none; max-height: 72dvh; overflow-y: auto; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(17, 24, 39, 0.18); }
 .cart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cart-head button, .cart-lines button { flex: none; padding: 6px 10px; }
-.cart .row[hidden] { display: none; }
+.cart .row[hidden], .cart-lines[hidden] { display: none; }
 .cart-head strong { white-space: nowrap; }
 .cart-head span { color: var(--muted); }
 .cart > .row > button { flex: 1; min-height: 52px; }
