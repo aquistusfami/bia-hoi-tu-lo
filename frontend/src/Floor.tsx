@@ -120,6 +120,7 @@ export function FloorPlan({ onChange, onOpenSession, areaIds = [] }: { onChange:
   const reload = useCallback(() => { void load() }, [load])
   useRealtimeEvent('reconnected', reload)
   useRealtimeEvent('line.ready', reload) // BR-B09: món xong thì cờ hiện ngay, không đợi nhịp 15 giây
+  useRealtimeEvent('line.ready_undone', reload)
 
   // at: các phiên phải còn ngồi đúng bàn. Sơ đồ có thể cũ tới 15 giây, trong lúc đó bàn đã đổi khách thì không ghép, gộp nhầm.
   async function run(path: string, body: unknown, at: { id: number; code: string }[] = []) {

@@ -241,6 +241,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .ticket-line .acts button { min-height: 52px; padding: 8px 10px; }
 .ticket-line .acts .ok { flex: 1 1 7em; }
 .ticket-line .acts .secondary { color: var(--accent-strong); border-color: currentColor; }
+.undo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0 24px; }
 .station-title, .floor-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .station-title strong, .stock-item strong { color: var(--error); }
 .station-cancel { background: var(--warn-soft); color: var(--text); border: 1px solid #c99a3a; padding: 14px; border-radius: var(--r); }

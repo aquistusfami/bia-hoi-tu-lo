@@ -57,6 +57,7 @@ export function useSoundBlocked() {
 export function useReadyAlert(on: boolean, areaIds: number[]) {
   const [waiting, setWaiting] = useState(0)
   const [fresh, setFresh] = useState<ReadyEvent[]>([])
+  const [undone, setUndone] = useState<ReadyEvent[]>([])
   const latest = useRef(0) // phản hồi cũ về muộn không được xóa thông báo vừa hiện
   const load = useCallback(() => {
     if (!on) return
@@ -77,13 +78,25 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
   useRealtimeRooms(on ? areaIds.map((id) => `area:${id}`) : [])
   useRealtimeEvent<ReadyEvent>('line.ready', useCallback((e) => {
     if (!on) return
+    setUndone((list) => list.filter((l) => l.lineId !== e.lineId))
     setFresh((list) => [...list.filter((l) => l.lineId !== e.lineId), e])
     signal()
+    load()
+  }, [on, load]))
+  useRealtimeEvent<ReadyEvent>('line.ready_undone', useCallback((e) => {
+    if (!on) return
+    setUndone((list) => [...list.filter((l) => l.lineId !== e.lineId), e])
     load()
   }, [on, load]))
   useRealtimeEvent('line.served', load)
   useRealtimeEvent('session.table_changed', load)
   useRealtimeEvent('cancel.updated', load)
   useRealtimeEvent('reconnected', load)
-  return { waiting, fresh, dismiss: useCallback(() => setFresh([]), []) }
+  return {
+    waiting,
+    fresh,
+    undone,
+    dismiss: useCallback(() => setFresh([]), []),
+    dismissUndone: useCallback(() => setUndone([]), []),
+  }
 }

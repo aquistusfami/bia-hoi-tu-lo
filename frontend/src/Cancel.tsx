@@ -164,6 +164,7 @@ export function CancelPanel({ sessionId, onChanged, soldOutLineId }: {
   const reload = useCallback(() => { void load() }, [load])
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('line.ready', reload)
+  useRealtimeEvent('line.ready_undone', reload)
   useRealtimeEvent('line.served', reload)
   useRealtimeEvent('line.waived', reload)
   useRealtimeEvent('line.linked', reload)

@@ -35,6 +35,16 @@ interface TicketLine {
   note: string | null
 }
 
+interface StationReadyLine {
+  lineId: number
+  tableCodes: string[]
+  menuItemName: string
+  saleUnitName: string
+  note: string | null
+  undoableQty: number
+  readyAt: string | null
+}
+
 // Các bàn cùng gọi một món, cùng tình trạng, cùng ghi chú: làm chung một mẻ.
 interface Batch { key: string; status: TicketLine['status']; note: string | null; lines: TicketLine[] }
 
@@ -66,7 +76,7 @@ function byDish(tickets: TicketLine[]) {
 }
 
 // BR-B08: số báo xong là phần vừa làm thêm, không phải số cộng dồn.
-// Bếp: món chưa bắt đầu thì "Bắt đầu" là nút chính; "Xong ngay" phải chạm hai lần vì báo xong rồi không lùi được.
+// Bếp: món chưa bắt đầu thì "Bắt đầu" là nút chính; "Xong ngay" phải chạm hai lần để tránh báo nhầm cho phục vụ.
 function BatchActions({ batch, name, station, disabled, update }: {
   batch: Batch
   name: string
@@ -89,7 +99,7 @@ function BatchActions({ batch, name, station, disabled, update }: {
     const timer = window.setTimeout(() => setAskingFor(''), 5000)
     return () => window.clearTimeout(timer)
   }, [asking])
-  // Mẻ vừa đổi thì số trên nút đổi ngay dưới ngón tay: bỏ qua cú chạm trong nửa giây đó, vì báo xong không lùi được.
+  // Mẻ vừa đổi thì số trên nút đổi ngay dưới ngón tay: bỏ qua cú chạm trong nửa giây đó để tránh báo nhầm.
   // Mẻ mới hiện cũng tính, để chạm đúp không ăn sang mẻ sau.
   const changedAt = useRef(0)
   useEffect(() => { changedAt.current = Date.now() }, [content])
@@ -115,8 +125,35 @@ function BatchActions({ batch, name, station, disabled, update }: {
   )
 }
 
+function ReadyUndoRow({ line, disabled, onUndo }: {
+  line: StationReadyLine
+  disabled: boolean
+  onUndo: (lineId: number, qty: number) => Promise<void>
+}) {
+  const [picked, setPicked] = useState<number | null>(null)
+  const qty = Math.min(picked ?? line.undoableQty, line.undoableQty)
+  return (
+    <div className="ticket-line">
+      <div>
+        <strong>{line.menuItemName}</strong> · Bàn {line.tableCodes.join(', ')} · {line.undoableQty} {line.saleUnitName}
+        {line.note && <p className="note">Ghi chú: {line.note}</p>}
+      </div>
+      <form className="acts" onSubmit={(e) => {
+        e.preventDefault()
+        void onUndo(line.lineId, qty).then(() => setPicked(null))
+      }}>
+        {line.undoableQty > 1 && (
+          <Stepper label={`Số chưa xong ${line.menuItemName}`} value={qty} min={1} max={line.undoableQty} disabled={disabled} onChange={setPicked} />
+        )}
+        <button className="secondary" disabled={disabled}>Chưa xong{qty > 1 ? ` ${qty}` : ''}</button>
+      </form>
+    </div>
+  )
+}
+
 export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [tickets, setTickets] = useState<TicketLine[] | null>(null) // null: chưa tải được lần nào
+  const [readyLines, setReadyLines] = useState<StationReadyLine[]>([])
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [affectedLines, setAffectedLines] = useState<AvailabilityAffectedLine[]>([])
@@ -156,24 +193,39 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
       .catch((err) => { if (request === requests.sent) setError((err as Error).message) })
   }, [station])
 
+  const readyRequest = useRef({ sent: 0, displayed: 0 })
+  const loadReady = useCallback(() => {
+    const requests = readyRequest.current
+    const request = ++requests.sent
+    return api<StationReadyLine[]>(`/stations/${station}/ready-lines`)
+      .then((lines) => {
+        if (request < requests.displayed) return
+        requests.displayed = request
+        setReadyLines(lines)
+      })
+      .catch(() => {}) // lỗi tải danh sách vừa báo xong không che danh sách phiếu đang làm
+  }, [station])
+
+  const loadQueue = useCallback(() => Promise.all([loadTickets(), loadReady()]), [loadTickets, loadReady])
+
   const loadAll = useCallback(() => {
-    loadTickets()
+    void loadQueue()
     api<MenuItem[]>(`/menu?includeInactive=true&station=${station}`)
       .then((items) => { setMenu(items); setMenuError('') })
       .catch((err) => setMenuError(`Chưa tải được thực đơn: ${(err as Error).message}`))
-  }, [loadTickets, station])
+  }, [loadQueue, station])
 
   useEffect(() => { loadAll() }, [loadAll])
   // Số phút chờ và dấu chậm do máy chủ tính (BR-G10): tải lại đều để bếp vắng thao tác vẫn thấy số mới.
   useEffect(() => {
-    const timer = window.setInterval(() => void loadTickets(), 30_000)
+    const timer = window.setInterval(() => void loadQueue(), 30_000)
     return () => window.clearInterval(timer)
-  }, [loadTickets])
+  }, [loadQueue])
   // Sự kiện đơn/phiếu chỉ tải lại danh sách phiếu; nối lại mạng hoặc đổi thực đơn mới tải cả hai.
-  useRealtimeEvent('order.sent', loadTickets)
-  useRealtimeEvent('line.status_changed', loadTickets)
-  useRealtimeEvent('ticket.table_changed', loadTickets)
-  useRealtimeEvent('cancel.updated', loadTickets) // BR-C04: hủy xong thì số cần làm phải giảm
+  useRealtimeEvent('order.sent', loadQueue)
+  useRealtimeEvent('line.status_changed', loadQueue)
+  useRealtimeEvent('ticket.table_changed', loadQueue)
+  useRealtimeEvent('cancel.updated', loadQueue) // BR-C04: hủy xong thì số cần làm phải giảm
   useRealtimeEvent('menu.availability_changed', loadAll)
   useRealtimeEvent<{ menuItemName: string; lineId: number; tableCodes: string[]; qtyEffective: number; saleUnitName: string }>(
     'menu.sold_out_impacted',
@@ -213,7 +265,23 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
     } catch (err) {
       setActionError((err as Error).message)
     } finally {
-      await loadTickets() // lỗi giữa mẻ thì các bàn đã báo vẫn được ghi: tải lại để thấy đúng phần còn
+      await loadQueue() // lỗi giữa mẻ thì các bàn đã báo vẫn được ghi: tải lại để thấy đúng phần còn
+      setBusy(false)
+    }
+  }
+
+  async function undoReady(lineId: number, qty: number) {
+    setBusy(true)
+    setActionError('')
+    try {
+      await api(`/order-lines/${lineId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'UNDO_READY', qty }),
+      })
+    } catch (err) {
+      setActionError((err as Error).message)
+    } finally {
+      await loadQueue()
       setBusy(false)
     }
   }
@@ -249,6 +317,16 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         {lateCount > 0 && <strong>{lateCount} món chậm</strong>}
         {soundBlocked && <button type="button" className="secondary" onClick={signal}>Bật chuông</button>}
       </div>
+      {readyLines.length > 0 && (
+        <details className="disclosure">
+          <summary>Vừa báo xong · {readyLines.length} món chưa mang ra</summary>
+          <div className="undo-list">
+            {readyLines.map((line) => (
+              <ReadyUndoRow key={line.lineId} line={line} disabled={busy} onUndo={undoReady} />
+            ))}
+          </div>
+        </details>
+      )}
       <details className="disclosure stock">
         <summary>Tình trạng thực đơn · {menu.filter((item) => item.soldOut).length} món hết</summary>
         <input className="menu-search" type="search" aria-label="Tìm món tại trạm" placeholder="Tìm món để báo hết hoặc báo có lại"
