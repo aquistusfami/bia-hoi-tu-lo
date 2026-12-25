@@ -25,6 +25,7 @@ interface Payment {
   excessStatus: 'AWAITING_REFUND' | 'REFUNDED' | null
   tenderedAmount: number | null
   changeAmount: number | null
+  requestKey: string
 }
 interface Invoice extends Bill {
   id: number
@@ -45,6 +46,7 @@ interface Seller { name: string; address: string; taxCode: string }
 // GET /payments/:id/transfer-qr (BR-E11): tài khoản theo P20, demo = tài khoản thử.
 interface TransferQr { amount: number; content: string; bankBin: string; accountNo: string; accountName: string; demo: boolean; payload: string }
 
+const wholeMoney = /^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/ // "150000.00" không phải 15.000.000
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
 const methodName = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ' }
@@ -166,6 +168,9 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
   const [checked, setChecked] = useState(false)
+  const [checkedElsewhere, setCheckedElsewhere] = useState(false) // máy khác kiểm xong khi máy này đang nhập dở đồ trả
+  const entering = useRef(false)
+  const noteEntering = useCallback((on: boolean) => { entering.current = on }, [])
   // BR-E05: chưa xác minh được phiếu tạm tính; 'login' khi máy chủ báo hết phiên đăng nhập (401).
   const [verifyWarning, setVerifyWarning] = useState<'unverified' | 'login' | null>(null)
   const [bill, setBill] = useState<PreBill | null>(null)
@@ -304,6 +309,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   }, [session.status, requestPayment, run, prebill])
 
   const onChecked = useCallback(() => {
+    setCheckedElsewhere(false)
     setChecked(true)
     void run(prebill)
   }, [run, prebill])
@@ -312,6 +318,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   useRealtimeEvent<{ sessionId: number }>('session.items_checked', useCallback(({ sessionId }) => {
     if (sessionId !== session.id || !requested || checked) return
     setUnserved([]) // máy chủ chỉ ghi khi không còn món chưa phục vụ
+    if (entering.current) return setCheckedElsewhere(true) // giữ số đồ trả đang nhập, kẻo khách bị tính cả đồ đã trả
     onChecked()
   }, [session.id, requested, checked, onChecked]))
 
@@ -390,7 +397,19 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       )}
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
-        <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
+        <>
+          {checkedElsewhere && (
+            <div className="notice" role="status">
+              <p>Máy khác vừa xác nhận đã kiểm đồ. Khách có trả đồ thì gửi quầy xác nhận trước khi sang tạm tính.</p>
+              <button type="button" className="secondary" onClick={onChecked}>Sang tạm tính</button>
+            </div>
+          )}
+          <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} onEntering={noteEntering} />
+          <details className="disclosure exceptions">
+            <summary>Việc khác</summary>
+            <div className="row"><WriteOffForm sessionId={session.id} onDone={onClosed} /></div>
+          </details>
+        </>
       )}
 
       {bill && !invoices && (
@@ -493,12 +512,19 @@ interface WriteOffResult { writtenOffAmount: number; invoices: { code: string; w
 /**
  * UC-F04 A3, UC-E02 A9 (BR-E16): khách bỏ về không trả. Nhân viên báo, quản ca nhập PIN duyệt ngay trên máy này
  * (UC-G04); hóa đơn chưa trả sang Thất thu, phiên đóng, bàn sang Chờ dọn. Không ghi nợ khách.
+ * Không truyền amount khi khách bỏ về trước lúc kiểm đồ, chưa có tạm tính: hỏi máy chủ số còn phải trả.
  */
-function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount: number; onDone: (result: WriteOffResult) => void }) {
+function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount?: number; onDone: (result: WriteOffResult) => void }) {
   const [open, setOpen] = useState(false)
   const [supervisors, setSupervisors] = useState<Supervisor[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const [quoted, setQuoted] = useState<number>()
+  const due = amount ?? quoted
+  const known = amount !== undefined
+  const quote = useCallback(() => api<{ amount: number }>(`/sessions/${sessionId}/write-off`).then((r) => setQuoted(r.amount)).catch((e: Error) => setError(e.message)), [sessionId])
+  useEffect(() => { if (open && !known) void quote() }, [open, known, quote])
 
   useEffect(() => {
     if (open) api<Supervisor[]>('/accounts/supervisors').then(setSupervisors).catch((e: Error) => setError(`Không tải được danh sách quản ca: ${e.message}`))
@@ -515,10 +541,11 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
     try {
       onDone(await api<WriteOffResult>(`/sessions/${sessionId}/write-off`, {
         method: 'POST',
-        body: JSON.stringify({ supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), reason: f.get('reason'), expectedAmount: amount }),
+        body: JSON.stringify({ supervisorId: Number(f.get('supervisorId')), pin: f.get('pin'), reason: f.get('reason'), expectedAmount: due }),
       }))
     } catch (err) {
       setError((err as Error).message)
+      if (!known) await quote() // số vừa đổi thì quản ca xem số mới rồi duyệt lại
     } finally {
       setBusy(false)
     }
@@ -528,12 +555,12 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
   return (
     <form className="card" onSubmit={submit}>
       <h3>Khách bỏ về: đóng phiên thất thu</h3>
-      <p>Số còn phải trả <strong>{vnd(amount)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN.</p>
+      <p>Số còn phải trả <strong>{due === undefined ? '…' : vnd(due)}</strong> ghi thành khoản thất thu, hóa đơn chưa trả sang Thất thu. Cần quản ca duyệt bằng PIN.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <textarea name="reason" required maxLength={500} aria-label="Lý do, sự cố" placeholder="Mô tả sự cố, ví dụ: khách rời quán lúc 21:30, không liên lạc được" />
       <SupervisorFields supervisors={supervisors} />
       <div className="row">
-        <button type="submit" disabled={busy}>Quản ca duyệt thất thu</button>
+        <button type="submit" disabled={busy || !due}>Quản ca duyệt thất thu</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setError('') }}>Thôi</button>
       </div>
     </form>
@@ -565,10 +592,14 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     if (shownVersion.current === invoice.version) return
     shownVersion.current = invoice.version
     if (!request.current) return
+    // Khoản vừa gửi đã được ghi thì vẫn phải báo tiền thừa cho thu ngân trả khách (BR-E09).
+    const { key } = request.current
+    const recorded = invoice.payments.find((p) => p.requestKey === key)
+    if (recorded) setChange(recorded.changeAmount)
     request.current = null
     setAmount('')
     setError('Hóa đơn vừa thay đổi, có thể khoản vừa gửi đã được ghi. Xem các khoản đã thu rồi nhập lại số tiền.')
-  }, [invoice.version])
+  }, [invoice.version, invoice.payments])
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
   const [discounting, setDiscounting] = useState(false)
   const [dmode, setDmode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT')
@@ -634,6 +665,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
     const payment = method === 'CASH' ? { method, tendered: value } : { method, amount: value }
     const content = JSON.stringify(payment)
     if (request.current?.content !== content) request.current = { key: createIdempotencyKey(), content }
+    setChange(null) // tiền thừa của lần thu trước
     const r = await send(`/invoices/${invoice.id}/payments`, { ...payment, invoiceVersion: invoice.version, requestKey: request.current.key })
     if (r) {
       setChange(method === 'CASH' ? r.change : null)
@@ -764,7 +796,8 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
-              onPaste={(e) => { if (!/^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/.test(e.clipboardData.getData('text'))) e.preventDefault() }} // "150000.00" không phải 15.000.000
+              onPaste={(e) => { if (!wholeMoney.test(e.clipboardData.getData('text'))) e.preventDefault() }}
+              onDrop={(e) => { if (!wholeMoney.test(e.dataTransfer.getData('text'))) e.preventDefault() }}
               value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
                 // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
                 const digits = e.target.value.replace(/[.\sđ]/g, '')

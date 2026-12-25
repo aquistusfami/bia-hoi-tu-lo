@@ -158,7 +158,7 @@ function setup() {
     },
     setStatus: async (id: number, status: InvoiceWithLines['status'], issuedAt: Date | null) =>
       void Object.assign(inv(id), { status }, issuedAt ? { issuedAt } : {}),
-    allPaidForSession: async (sid: number) => db.invoices.every((i) => i.sessionId !== sid || i.status === 'PAID'),
+    allPaidForSession: async (sid: number) => db.invoices.every((i) => i.sessionId !== sid || i.status === 'PAID' || !i.lines.length),
     findPaidIssuedBetween: async (start: Date, end: Date) =>
       clone(db.invoices.filter((i) => i.status === 'PAID' && i.issuedAt! >= start && i.issuedAt! < end)),
   };
@@ -495,6 +495,7 @@ describe('InvoiceService.prebill (UC-E01 bước 8–9)', () => {
     const { db, invoices } = setup();
     db.needsCheck = true;
     await rejects(invoices.prebill(SESSION), ConflictException, 'ITEMS_NOT_CHECKED');
+    expect(await invoices.prebill(SESSION, true)).toMatchObject({ remaining: 1_000_000 }); // BR-E16: khách đã bỏ về
     await rejects(invoices.openForSession(cashier, SESSION), ConflictException, 'ITEMS_NOT_CHECKED');
     expect(db.invoices).toEqual([]);
     db.needsCheck = false;
@@ -1006,6 +1007,29 @@ describe('InvoiceService.splitByItem, mergeSplit (UC-E03, BR-E07)', () => {
     db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [line(1, 10, 300_000, 2, { qtyWaived: 2 }), line(2, 20, 20_000, 20)] };
     const r = await invoices.openForSession(cashier, SESSION);
     expect(r.invoices.map((i) => [i.code, i.amountDue])).toEqual([['HD5N1', 400_000]]);
+  });
+
+  it('BR-E14: hóa đơn đầu hết món khi lập lại thì bị xóa, thu xong hóa đơn còn lại là phiên Đã thanh toán', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    await invoices.split(cashier, SESSION, { invoices: refs(opened.invoices), parts: [[], [{ orderLineId: 1, quantity: 2 }]] });
+    db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [line(1, 10, 300_000, 2), line(2, 20, 20_000, 20, { qtyWaived: 20 })] };
+    const r = await invoices.openForSession(cashier, SESSION);
+    expect(r.invoices.map((i) => [i.code, i.amountDue])).toEqual([['HD5N2', 600_000]]);
+    await payments.record(cashier, 2, cash(r.invoices[0].version, 600_000));
+    expect(db.markPaid).toBe(1);
+  });
+
+  it('BR-E14: hóa đơn trống không xóa được vì có giao dịch thất bại cũng không giữ phiên ở Chờ thanh toán', async () => {
+    const { db, invoices, payments } = setup();
+    const opened = await invoices.openForSession(cashier, SESSION);
+    const split = await invoices.split(cashier, SESSION, { invoices: refs(opened.invoices), parts: [[], [{ orderLineId: 1, quantity: 2 }]] });
+    const t = await payments.record(cashier, 1, transfer(split.invoices[0].version, 400_000));
+    await payments.markFailed(cashier, t.payment.id);
+    db.session = { status: 'AWAITING_PAYMENT', lineVersion: 2, lines: [line(1, 10, 300_000, 2), line(2, 20, 20_000, 20, { qtyWaived: 20 })] };
+    const r = await invoices.openForSession(cashier, SESSION);
+    await payments.record(cashier, 2, cash(r.invoices.find((i) => i.id === 2)!.version, 600_000));
+    expect(db.markPaid).toBe(1);
   });
 });
 

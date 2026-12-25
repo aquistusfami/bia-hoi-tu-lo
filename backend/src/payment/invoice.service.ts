@@ -66,6 +66,7 @@ export interface PaymentView {
   tenderedAmount: number | null;
   changeAmount: number | null;
   reference: string | null;
+  requestKey: string; // máy vừa gửi mà mất phản hồi nhận ra khoản của mình (BR-E12)
   paidAt: Date;
 }
 
@@ -169,6 +170,7 @@ export function paymentView(p: Payment): PaymentView {
     tenderedAmount: p.tenderedAmount,
     changeAmount: p.changeAmount,
     reference: p.reference,
+    requestKey: p.requestKey,
     paidAt: p.paidAt,
   };
 }
@@ -397,8 +399,8 @@ export class InvoiceService {
       });
   }
 
-  /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). */
-  async prebill(sessionId: number): Promise<PreBill> {
+  /** UC-E01 bước 8–9, A9: tạm tính, không ghi gì (BR-E05). guestsGone: khách bỏ về nên không kiểm đồ được (BR-E16). */
+  async prebill(sessionId: number, guestsGone = false): Promise<PreBill> {
     return this.prisma.$transaction(async (tx) => {
       const snap = await this.session.getForBilling(sessionId, tx);
       if (snap.status !== 'SERVING' && snap.status !== 'AWAITING_PAYMENT')
@@ -408,7 +410,7 @@ export class InvoiceService {
         );
       await this.requireAllServed(sessionId, tx);
       await this.requireNoPendingReturns(sessionId, tx);
-      await this.requireItemsChecked(sessionId, tx);
+      if (!guestsGone) await this.requireItemsChecked(sessionId, tx);
       const priced = await this.price(snap);
       const all = await this.invoices.findBySession(sessionId, tx);
       const unpaid = all.filter((i) => i.status !== 'PAID');
@@ -721,10 +723,14 @@ export class InvoiceService {
     const opens = (await this.invoices.findBySession(sessionId, tx)).filter(
       (i) => i.status === 'OPEN',
     );
-    for (const inv of opens.slice(1)) {
-      if (inv.lines.length) continue;
+    // Hóa đơn trống không thu được (NOTHING_DUE) nên giữ lại thì phiên không bao giờ sang Đã thanh toán (BR-E14).
+    // Chỉ giữ một hóa đơn trống khi mọi hóa đơn đều trống.
+    let left = opens.length;
+    for (const inv of opens.reverse()) {
+      if (inv.lines.length || left === 1) continue;
       if ((await this.payments.findByInvoice(inv.id, tx)).length) continue;
       await this.invoices.remove(inv.id, tx);
+      left--;
       await this.audit.record(
         {
           action: 'INVOICE_MERGED',

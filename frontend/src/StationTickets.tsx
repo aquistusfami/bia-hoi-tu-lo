@@ -75,6 +75,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const [affectedLines, setAffectedLines] = useState<AvailabilityAffectedLine[]>([])
   const [affectedMenuName, setAffectedMenuName] = useState('')
   const [error, setError] = useState('')
+  const [menuError, setMenuError] = useState('') // riêng, kẻo phiếu tải xong thì xóa mất
   const [busy, setBusy] = useState<number | null>(null)
 
   // BR-B08: phản hồi cũ về muộn không được ghi đè danh sách phiếu mới.
@@ -95,8 +96,8 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   const loadAll = useCallback(() => {
     loadTickets()
     api<MenuItem[]>(`/menu?includeInactive=true&station=${station}`)
-      .then(setMenu)
-      .catch((err) => setError((err as Error).message))
+      .then((items) => { setMenu(items); setMenuError('') })
+      .catch((err) => setMenuError(`Chưa tải được thực đơn: ${(err as Error).message}`))
   }, [loadTickets, station])
 
   useEffect(() => { loadAll() }, [loadAll])
@@ -221,6 +222,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {menuError && <p className="error" role="alert">{menuError}</p>}
       {tickets === null && !error && <p>Đang tải phiếu…</p>}
       {tickets?.length === 0 && !error && <p className="muted">Không có phiếu đang chờ. Order mới sẽ hiện ở đây ngay khi phục vụ gửi.</p>}
       {orders.length > 1 && (

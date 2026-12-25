@@ -393,6 +393,27 @@ it('BR-E12: khoản đã ghi mà mất phản hồi thì tải lại hóa đơn,
   expect(sent[1].requestKey).not.toBe(sent[0].requestKey)
 })
 
+it('BR-E09: khoản trả nốt đã ghi mà mất phản hồi thì vẫn hiện đúng tiền thừa phải trả khách', async () => {
+  const open = { ...invoice, splitMode: 'NONE', version: 1 }
+  responses['/sessions/1/invoice'] = { invoices: [open] }
+  await requestPayment()
+  await click('Thanh toán')
+  const payment = { id: 21, method: 'CASH', status: 'SUCCEEDED', amount: open.remaining, excessAmount: 0, excessStatus: null, tenderedAmount: 5000000, changeAmount: 5000000 - open.remaining }
+  api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/invoices/1/payments') {
+      const { requestKey } = JSON.parse(String(init!.body))
+      const paid = { ...open, version: 2, status: 'PAID', paid: open.remaining, remaining: 0, payments: [{ ...payment, requestKey }] }
+      responses['/invoices/1'] = paid
+      responses['/sessions/1/invoice'] = { invoices: [paid] }
+      throw new TypeError('Failed to fetch')
+    }
+    return responses[path]
+  })
+  for (const key of ['5', '000', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+  await act(async () => host.querySelector<HTMLInputElement>('input.money')!.form!.requestSubmit())
+  expect(host.querySelector('.change.back')!.textContent).toContain((5000000 - open.remaining).toLocaleString('vi-VN'))
+})
+
 it('BR-E09: hóa đơn đổi khi chưa gửi khoản nào thì giữ số tiền khách đưa đang nhập', async () => {
   const open = { ...invoice, splitMode: 'NONE', version: 1, payments: [{ id: 8, method: 'BANK_TRANSFER', status: 'PENDING', amount: 10000 }] }
   responses['/sessions/1/invoice'] = { invoices: [open] }
@@ -499,4 +520,33 @@ it('BR-E02: đang mở bàn thì tự sang tạm tính khi phục vụ kiểm đ
   await act(async () => handler({ sessionId: 1 }))
   expect(host.textContent).toContain('Tạm tính lúc')
   expect(called('/sessions/1/items-checked')).toBe(0)
+})
+
+it('BR-E16: khách bỏ về trước khi kiểm đồ thì vẫn ghi thất thu được, đúng số máy chủ tính', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  responses['/accounts/supervisors'] = [{ id: 2, fullName: 'Bình' }]
+  responses['/sessions/1/write-off'] = { amount: 60000, writtenOffAmount: 60000, invoices: [{ code: 'HD1', writtenOff: 60000 }] }
+  await requestPayment()
+  expect(called('/sessions/1/prebill')).toBe(0)
+  await click('Khách bỏ về')
+  expect(host.textContent).toContain('Số còn phải trả 60.000đ')
+  host.querySelector<HTMLTextAreaElement>('textarea[name=reason]')!.value = 'Khách đã rời quán'
+  host.querySelector<HTMLSelectElement>('form.card select[name=supervisorId]')!.value = '2'
+  host.querySelector<HTMLInputElement>('form.card input[name=pin]')!.value = '1234'
+  await click('Quản ca duyệt thất thu')
+  const [, init] = api.mock.calls.find(([p, i]) => p === '/sessions/1/write-off' && i?.method === 'POST')!
+  expect(JSON.parse(init.body)).toMatchObject({ expectedAmount: 60000 })
+  expect(host.textContent).toContain('Đã đóng phiên thất thu')
+})
+
+it('BR-E02: đang nhập dở đồ trả mà máy khác kiểm xong thì giữ số đang nhập', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  await act(async () => host.querySelector<HTMLButtonElement>('.return-line [aria-label="Thêm 1"]')!.click())
+  const handler = vi.mocked(useRealtimeEvent).mock.calls.filter(([e, h]) => e === 'session.items_checked' && h.length === 1).at(-1)![1]
+  await act(async () => handler({ sessionId: 1 }))
+  expect(called('/sessions/1/prebill')).toBe(0)
+  expect(host.textContent).toContain('Máy khác vừa xác nhận đã kiểm đồ')
+  await click('Sang tạm tính')
+  expect(host.textContent).toContain('Tạm tính lúc')
 })

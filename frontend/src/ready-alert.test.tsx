@@ -14,7 +14,7 @@ vi.mock('./realtime', () => ({
 
 function Probe({ on }: { on: boolean }) {
   const { waiting, fresh } = useReadyAlert(on, [3])
-  return <p>{waiting}|{fresh.map((l) => l.menuItemName).join()}</p>
+  return <p>{waiting}|{fresh.map((l) => l.menuItemName).join()}<i>{fresh.flatMap((l) => l.tableCodes).join()}</i></p>
 }
 const ready = { lineId: 8, menuItemName: 'Nem', saleUnitName: 'đĩa', tableCodes: ['B02'] }
 
@@ -26,9 +26,9 @@ it('BR-B09: món xong thì hiện tên món, số phần chờ mang; mang hết 
   expect(host.textContent).toBe('0|')
   expect(rooms).toHaveBeenLastCalledWith(['area:3'])
   // Bếp xong 3, đã hủy 1 trong 4: chỉ còn 3 phần phải mang (BR-C01).
-  api.mockResolvedValue([{ id: 8, qtyReadyToServe: 4, qtyOrdered: 4, qtyCancelled: 1, qtyServed: 0 }])
+  api.mockResolvedValue([{ id: 8, tables: [{ code: 'B05' }], qtyReadyToServe: 4, qtyOrdered: 4, qtyCancelled: 1, qtyServed: 0 }])
   await act(async () => handlers.get('line.ready')!(ready))
-  expect(host.textContent).toBe('3|Nem')
+  expect(host.textContent).toBe('3|NemB05') // BR-D02: khách đã chuyển từ B02 sang B05
   api.mockResolvedValue([])
   await act(async () => handlers.get('line.served')!())
   expect(host.textContent).toBe('0|')
@@ -39,7 +39,7 @@ it('BR-B09: người khác đã mang món đó thì thôi báo; phản hồi cũ
   const host = document.createElement('div')
   const root = createRoot(host)
   let late!: (rows: unknown[]) => void
-  const line = (id: number) => ({ id, qtyReadyToServe: 1, qtyOrdered: 1, qtyCancelled: 0, qtyServed: 0 })
+  const line = (id: number) => ({ id, tables: [], qtyReadyToServe: 1, qtyOrdered: 1, qtyCancelled: 0, qtyServed: 0 })
   api.mockReturnValueOnce(new Promise((resolve) => { late = resolve }))
   await act(async () => root.render(<Probe on />))
   api.mockResolvedValue([line(8), line(9)])

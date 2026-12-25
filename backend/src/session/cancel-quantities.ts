@@ -58,6 +58,21 @@ export function isChargeable(
   return CANCELLABLE.includes(line.status) || (line.status === 'SERVED' && qtyWaivable(line) > 0);
 }
 
+/** Két bán giá riêng trả hết chai vẫn còn tiền khi giá két lớn hơn tổng giá hoàn các chai (BR-E04). */
+export function owesCrate(
+  line: Pick<CancelLineQty, 'qtyServed' | 'qtyWaived'> & {
+    unitPrice: number;
+    bottlesReturned: number;
+    saleUnit: { refundPerBottle: number | null };
+  },
+): boolean {
+  const { refundPerBottle } = line.saleUnit;
+  return (
+    refundPerBottle != null &&
+    (line.qtyServed - line.qtyWaived) * line.unitPrice > line.bottlesReturned * refundPerBottle
+  );
+}
+
 /**
  * Chia số hủy theo BR-C04 (mục 4.2): phần chưa làm lấy trước và gửi bếp/quầy,
  * phần còn lại (đã làm, chưa phục vụ) chờ quản ca duyệt.
