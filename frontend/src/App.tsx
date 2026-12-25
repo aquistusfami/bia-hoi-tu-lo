@@ -160,6 +160,8 @@ const wsStatusLabel: Record<RealtimeStatus, string> = {
   reconnecting: 'Đang kết nối lại…',
 }
 
+interface LateLine { lineId: number; station: 'KITCHEN' | 'BAR'; menuItemName: string; tableCodes: string[]; thresholdMinutes: number }
+
 // Màn hình chính theo vai trò: mỗi nhóm thay phần thân bằng màn hình của mình.
 function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [shift, setShift] = useState<Shift | null | undefined>(undefined)
@@ -168,6 +170,9 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [view, setView] = useState<View>('floor')
   const [excessAlert, setExcessAlert] = useState(false)
   useRealtimeEvent('TRANSFER_EXCESS', useCallback(() => setExcessAlert(true), []))
+  // BR-B09: máy chủ báo mỗi món một lần, chỉ gửi cho quản ca.
+  const [late, setLate] = useState<LateLine[]>([])
+  useRealtimeEvent<LateLine>('dispatch.overdue', useCallback((l) => setLate((rows) => [...rows.filter((r) => r.lineId !== l.lineId), l]), []))
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [floorRev, setFloorRev] = useState(0)
@@ -262,6 +267,18 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="row notice" role="status">
             Có chuyển khoản dư. Xem mục Hoàn tiền dư trong Tài chính.
             <button className="secondary" onClick={() => setExcessAlert(false)}>Đã biết</button>
+          </div>
+        )}
+        {late.length > 0 && (
+          <div className="row notice" role="status">
+            <div>
+              {late.map((l) => (
+                <div key={l.lineId}>
+                  Món chờ lâu: bàn {l.tableCodes.join(', ')}, {l.menuItemName} ({l.station === 'BAR' ? 'quầy bia' : 'bếp'}), quá {l.thresholdMinutes} phút chưa xong.
+                </div>
+              ))}
+            </div>
+            <button className="secondary" onClick={() => setLate([])}>Đã biết</button>
           </div>
         )}
         {current === 'floor' && (

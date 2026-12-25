@@ -65,7 +65,17 @@ describe('uncoveredLines (BR-B01)', () => {
       { lines: [{ orderLineId: 2, quantity: 5 }] },
       { lines: [{ orderLineId: 2, quantity: 7 }] },
     ]);
-    expect(c.get(2)).toBe(12);
+    expect(c.get(2)?.quantity).toBe(12);
+  });
+
+  it('BR-E04, BR-E07: két đã tách rồi khách mới trả chai: tiền trừ chai tính đúng một lần', () => {
+    // Tách 1 + 1 lúc chưa trả chai: 300.000 mỗi hóa đơn. Trả 5 chai thì cả dòng còn 530.000.
+    const second = { lines: [{ orderLineId: 3, quantity: 1, amount: 300_000 }] };
+    const first = uncoveredLines([all[2]], lines, coverage([second]));
+    expect(first).toEqual([billed(3, 1, 230_000)]);
+    // Lập lại hóa đơn thứ hai theo hóa đơn đầu: vẫn 300.000, tổng đúng 530.000.
+    expect(uncoveredLines([all[2]], lines, coverage([{ lines: first }]))).toEqual([billed(3, 1, 300_000)]);
+    expect(billedForInvoice(first, all, lines)).toEqual(first);
   });
 });
 

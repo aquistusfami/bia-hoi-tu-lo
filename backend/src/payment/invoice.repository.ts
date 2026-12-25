@@ -89,6 +89,7 @@ export class InvoiceRepository {
           create: billed.map((b) => ({
             orderLineId: b.orderLineId,
             quantity: b.quantity,
+            amount: b.amount,
           })),
         },
       },
@@ -118,6 +119,7 @@ export class InvoiceRepository {
           create: billed.map((b) => ({
             orderLineId: b.orderLineId,
             quantity: b.quantity,
+            amount: b.amount,
           })),
         },
       },

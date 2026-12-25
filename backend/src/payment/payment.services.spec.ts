@@ -102,7 +102,7 @@ function setup() {
       const row: InvoiceWithLines = {
         id: ++invoiceSeq, splitMode: 'NONE', ...data, status: 'OPEN', assignedAmount: data.assignedAmount ?? null, issuedAt: null,
         discountAmount: 0, discountReason: null, discountApprovedById: null, createdAt: db.now, version: 0,
-        lines: billed.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity })),
+        lines: billed.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity, amount: b.amount })),
       };
       db.invoices.push(row);
       return clone(row);
@@ -122,7 +122,7 @@ function setup() {
       Object.assign(inv(id), {
         basedOnLineVersion: lineVersion,
         version: inv(id).version + 1,
-        lines: billed.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity })),
+        lines: billed.map((b) => ({ orderLineId: b.orderLineId, quantity: b.quantity, amount: b.amount })),
       });
       return clone(inv(id));
     },

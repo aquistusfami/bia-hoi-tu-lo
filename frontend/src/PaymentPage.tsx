@@ -15,7 +15,7 @@ interface Unserved { orderLineId: number; item: string; qty: number; status: str
 interface Line { orderLineId: number; name: string | null; quantity: number; unitPrice: number; amount: number }
 interface TaxLine { taxGroupId: number; rate: number; taxAmount: number; netAmount: number }
 interface Bill { lines: Line[]; subtotal: number; discountAmount: number; amountDue: number; paid: number; remaining: number; taxLines: TaxLine[] | null }
-interface PreBill extends Bill { at: string; lineVersion: number }
+interface PreBill extends Bill { at: string; lineVersion: number; sessionStatus: 'SERVING' | 'AWAITING_PAYMENT' }
 interface Payment {
   id: number
   method: 'CASH' | 'BANK_TRANSFER' | 'CARD'
@@ -168,6 +168,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   // BR-E05: chưa xác minh được phiếu tạm tính; 'login' khi máy chủ báo hết phiên đăng nhập (401).
   const [verifyWarning, setVerifyWarning] = useState<'unverified' | 'login' | null>(null)
   const [bill, setBill] = useState<PreBill | null>(null)
+  const [moneyChanged, setMoneyChanged] = useState(false)
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
   const [settledTotal, setSettledTotal] = useState(0)
   function showInvoices(result: SessionInvoices<Invoice>) {
@@ -189,20 +190,27 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     const scheduleWarning = () => window.setTimeout(() => setVerifyWarning((w) => w ?? 'unverified'), 30_000)
     let warningTimer = scheduleWarning()
     const verify = async () => {
-      let rows: Session[]
+      let latest: PreBill
       try {
-        rows = await api<Session[]>('/checkout/sessions', { signal: controller.signal })
+        latest = await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST', signal: controller.signal })
       } catch (err) {
+        // Có món mới, đồ trả chờ xác nhận hoặc phiên đã trả đủ: phiếu cũ hết hiệu lực.
+        if (!controller.signal.aborted && err instanceof ApiError && (err.status === 409 || err.status === 404)) return onStale()
         // BR-E05: chưa xác minh được thì giữ phiếu, thử lại khi có mạng hoặc ở lần kiểm tra kế tiếp.
         // Lỗi mạng thường tự hết nên chỉ cảnh báo sau 30 giây; máy chủ đã trả lỗi (401, 403, 5xx) thì cảnh báo ngay.
         if (!controller.signal.aborted && err instanceof ApiError) setVerifyWarning(err.status === 401 ? 'login' : 'unverified')
         return
       }
-      if (controller.signal.aborted || !Array.isArray(rows)) return
-      const latest = rows.find((s) => s.id === session.id)
-      if (latest?.status !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion) return onStale()
+      if (controller.signal.aborted) return
+      if (latest.sessionStatus !== 'AWAITING_PAYMENT' || latest.lineVersion !== bill.lineVersion) return onStale()
       window.clearTimeout(warningTimer)
       setVerifyWarning(null)
+      // Máy khác vừa thu một phần hoặc giảm giá: món không đổi, chỉ số tiền đổi.
+      if (latest.amountDue !== bill.amountDue || latest.paid !== bill.paid) {
+        setBill(latest)
+        setMoneyChanged(true)
+        return
+      }
       warningTimer = scheduleWarning()
     }
     const timer = window.setInterval(verify, 10000)
@@ -251,6 +259,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     try {
       setBill(await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST' }))
       setVerifyWarning(null)
+      setMoneyChanged(false)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'RETURN_PENDING') {
         setChecked(false)
@@ -311,6 +320,18 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     setSelectedId((current) => current ?? inv.id)
     setInvoices((list) => list?.map((i) => (i.id === inv.id ? { ...i, ...inv } : i)) ?? null)
   }
+  // BR-E12: máy khác vừa đổi hóa đơn (có thể đã tách) thì tải lại mọi hóa đơn của bàn, không chỉ hóa đơn đang mở.
+  async function reload(id: number) {
+    const inv = await api<Invoice>(`/invoices/${id}`).catch(() => null)
+    const all = await api<SessionInvoices<Invoice>>(`/sessions/${session.id}/invoice`, { method: 'POST' }).catch(() => null)
+    if (!all) return inv ? replace(inv) : undefined // mất mạng, hoặc phiên đã trả đủ nên không mở lại hóa đơn
+    // Máy chủ không trả lại hóa đơn đã trả đủ; giữ hóa đơn đang hiện để thu ngân xem khoản vừa ghi.
+    const paid = (invoices ?? []).map((i) => (i.id === id && inv ? { ...i, ...inv } : i))
+      .filter((i) => i.status === 'PAID' && !all.invoices.some((x) => x.id === i.id))
+    setSelectedId((current) => current ?? id)
+    setSettledTotal((all.settledTotal ?? 0) - paid.reduce((sum, i) => sum + i.paid, 0))
+    setInvoices([...paid, ...all.invoices])
+  }
   // UC-E03: chỉ hóa đơn Mở chưa có giao dịch thành công hay chờ xác nhận mới tách, gộp được (A3).
   const canSplit = invoices ? splittable(invoices) : []
   const merge = () => run(async () => showInvoices(await mergeInvoices(session.id, canSplit)))
@@ -364,7 +385,8 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
           {verifyWarning === 'unverified' && (
             <p className="error" role="alert">Chưa xác minh được phiếu tạm tính. Số tiền có thể đã thay đổi. Hãy tính lại trước khi báo khách.</p>
           )}
-          <p>Tạm tính lúc {dateTime(bill.at)}, chưa thu tiền.</p>
+          {moneyChanged && <p role="status">Máy khác vừa thu tiền hoặc đổi giảm giá. Số tiền dưới đây đã cập nhật.</p>}
+          <p>Tạm tính lúc {dateTime(bill.at)}, {bill.paid > 0 ? `đã thu ${vnd(bill.paid)}, còn ${vnd(bill.remaining)}` : 'chưa thu tiền'}.</p>
           <BillTable bill={bill} />
           <div className="row">
             {canCollect && (bill.lines.length > 0 || bill.remaining > 0) && <button disabled={busy} onClick={openInvoices}>Thanh toán {vnd(bill.remaining)}</button>}
@@ -425,6 +447,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
                   limit={limit}
                   onChange={replace}
                   onReopen={openInvoices}
+                  onReload={() => reload(inv.id)}
                 />
               </div>
             ))}
@@ -500,7 +523,7 @@ function WriteOffForm({ sessionId, amount, onDone }: { sessionId: number; amount
 }
 
 // UC-E02 bước 3–9, A1, A3, A4, A6, A7 cho một hóa đơn; UC-E04 giảm giá.
-function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange, onReopen }: {
+function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange, onReopen, onReload }: {
   invoice: Invoice
   session: Session
   seller: Seller | null
@@ -508,6 +531,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
   limit: DiscountLimit | null
   onChange: (i: Invoice) => void
   onReopen: () => Promise<void>
+  onReload: () => Promise<void>
 }) {
   const [method, setMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH')
   const [amount, setAmount] = useState('')
@@ -580,7 +604,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
       setError(answered ? e.message : 'Chưa nhận được phản hồi của máy chủ. Bấm lại để gửi lại, hệ thống không ghi trùng.')
       // A6, A7: người khác vừa cập nhật hóa đơn, món vừa đổi hoặc mất phản hồi thì tải lại số mới.
       if (answered && (e.code === 'LINES_CHANGED' || e.code === 'SPLIT_TOTAL_DECREASED')) await onReopen()
-      else if (!answered || e.status === 409) await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
+      else if (!answered || e.status === 409) await onReload()
       return null
     } finally {
       setBusy(false)
@@ -611,7 +635,7 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
       setError(e.message)
       if (e instanceof ApiError && e.status === 409) {
         if (e.code === 'LINES_CHANGED' || e.code === 'SPLIT_TOTAL_DECREASED') await onReopen()
-        else await api<Invoice>(`/invoices/${invoice.id}`).then(onChange).catch(() => {})
+        else await onReload()
       }
       return false
     } finally {

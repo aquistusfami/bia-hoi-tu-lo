@@ -21,6 +21,7 @@ vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.f
 let host: HTMLDivElement
 let root: Root
 const bill = { lines: [], subtotal: 100000, discountAmount: 0, amountDue: 100000, paid: 0, remaining: 100000 }
+const prebill = { ...bill, sessionStatus: 'AWAITING_PAYMENT', at: '2026-12-25T03:00:00.000Z', lineVersion: 1 }
 const invoice = { ...bill, id: 1, code: 'HD1', status: 'OPEN', splitMode: 'EQUAL', payments: [] }
 const supervisorPath = '/accounts/supervisors?onDuty=true'
 let responses: Record<string, unknown>
@@ -35,7 +36,7 @@ beforeEach(() => {
     '/discount-limit': { maxPercent: 5, maxAmount: 50000 },
     '/sessions/1/request-payment': { unserved: [] },
     '/sessions/1/returnable-lines': [],
-    '/sessions/1/prebill': { ...bill, at: new Date().toISOString() },
+    '/sessions/1/prebill': { ...bill, sessionStatus: 'AWAITING_PAYMENT', at: new Date().toISOString() },
     '/sessions/1/invoice': { invoices: [invoice] },
     [supervisorPath]: [{ id: 2, fullName: 'Bình' }],
   }
@@ -172,13 +173,13 @@ it('BR-E09: mở lại bàn cộng hóa đơn đã trả đủ vào tổng bàn 
 it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi có mạng và theo định kỳ', async () => {
   vi.useFakeTimers()
   try {
-    responses['/sessions/1/prebill'] = { ...bill, at: new Date().toISOString(), lineVersion: 1 }
+    responses['/sessions/1/prebill'] = prebill
     await requestPayment()
     expect(host.textContent).toContain('Tạm tính lúc')
 
     api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
-    expect(api).toHaveBeenCalledWith('/checkout/sessions', expect.anything())
+    expect(api).toHaveBeenLastCalledWith('/sessions/1/prebill', expect.anything())
     expect(host.textContent).toContain('Tạm tính lúc')
     expect(host.textContent).not.toContain('không còn dùng được')
 
@@ -190,8 +191,6 @@ it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi 
     expect(host.textContent).toContain(warning)
     expect(host.textContent).toContain('Tạm tính lúc')
 
-    const session = { id: 1, tables: ['A01'], status: 'AWAITING_PAYMENT', lineVersion: 1 }
-    responses['/checkout/sessions'] = [session]
     api.mockClear()
     await act(async () => { window.dispatchEvent(new Event('online')) })
     expect(api).toHaveBeenCalledTimes(1)
@@ -199,7 +198,13 @@ it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi 
 
     expect(host.textContent).not.toContain(warning)
 
-    responses['/checkout/sessions'] = [{ ...session, lineVersion: 2 }]
+    // Máy khác vừa thu một phần: phiếu hiện số mới, không bắt kiểm đồ lại.
+    responses['/sessions/1/prebill'] = { ...prebill, paid: 40000, remaining: 60000 }
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(host.textContent).toContain('đã thu 40.000đ, còn 60.000đ')
+    expect(host.textContent).toContain('Thanh toán 60.000đ')
+
+    responses['/sessions/1/prebill'] = { ...prebill, lineVersion: 2 }
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
     expect(host.textContent).toContain('Phiếu tạm tính trước đó không còn dùng được')
     expect(host.textContent).not.toContain('Tạm tính lúc')
@@ -211,7 +216,7 @@ it('BR-E05: giữ tạm tính khi kiểm tra lỗi mạng, kiểm tra lại khi 
 it('BR-E05: máy chủ trả lỗi khi kiểm tra thì cảnh báo ngay, vẫn giữ phiếu', async () => {
   vi.useFakeTimers()
   try {
-    responses['/sessions/1/prebill'] = { ...bill, at: new Date().toISOString(), lineVersion: 1 }
+    responses['/sessions/1/prebill'] = prebill
     await requestPayment()
     api.mockRejectedValueOnce(new ApiError('Lỗi máy chủ', 500))
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
@@ -226,7 +231,7 @@ it('BR-E05: máy chủ trả lỗi khi kiểm tra thì cảnh báo ngay, vẫn g
 it('BR-E05: hết phiên đăng nhập khi kiểm tra thì báo đăng nhập lại, vẫn giữ phiếu', async () => {
   vi.useFakeTimers()
   try {
-    responses['/sessions/1/prebill'] = { ...bill, at: new Date().toISOString(), lineVersion: 1 }
+    responses['/sessions/1/prebill'] = prebill
     await requestPayment()
     api.mockRejectedValueOnce(new ApiError('Unauthorized', 401))
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
@@ -358,6 +363,7 @@ it('BR-E12: khoản đã ghi mà mất phản hồi thì tải lại hóa đơn,
   const sent: { requestKey: string; invoiceVersion: number }[] = []
   await requestPayment()
   await click('Thanh toán')
+  responses['/sessions/1/invoice'] = { invoices: [responses['/invoices/1']] }
   api.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path !== '/invoices/1/payments') return responses[path]
     sent.push(JSON.parse(String(init!.body)))
@@ -386,4 +392,30 @@ it('BR-E09: hóa đơn đổi khi chưa gửi khoản nào thì giữ số tiề
   await click('Đã nhận')
   expect(api.mock.calls.some(([path]) => path === '/payments/8/confirm')).toBe(true)
   expect(host.querySelector<HTMLInputElement>('input.money')!.value).toBe('50.000')
+})
+
+it('BR-E12: máy khác vừa tách hóa đơn thì tải lại mọi hóa đơn, không báo đã thanh toán đủ', async () => {
+  const open = { ...invoice, splitMode: 'NONE', version: 1 }
+  responses['/sessions/1/invoice'] = { invoices: [open] }
+  await requestPayment()
+  await click('Thanh toán')
+  const half = { ...open, splitMode: 'EQUAL', version: 2, subtotal: 50000, amountDue: 50000, remaining: 50000 }
+  const other = { ...half, id: 2, code: 'HD2', version: 0 }
+  responses['/invoices/1'] = half
+  responses['/sessions/1/invoice'] = { invoices: [half, other] }
+  let taken = false
+  api.mockImplementation(async (path: string) => {
+    if (path !== '/invoices/1/payments') return responses[path]
+    if (!taken) { taken = true; throw new ApiError('Hóa đơn vừa được thu ngân khác cập nhật', 409, 'INVOICE_CHANGED') }
+    return { invoice: { ...half, version: 3, status: 'PAID', paid: 50000, remaining: 0 }, change: 0 }
+  })
+  const pay = async () => {
+    for (const key of ['5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('.invoice-detail > :not([hidden]) button')).find((b) => b.textContent === key)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await act(async () => host.querySelector<HTMLInputElement>('.invoice-detail > :not([hidden]) input.money')!.form!.requestSubmit())
+  }
+  await pay()
+  expect(host.querySelector('.checkout-summary')?.textContent).toContain('Còn lại100.000đ')
+  await pay()
+  expect(host.querySelector('.checkout-summary')?.textContent).toContain('Còn lại50.000đ')
+  expect(host.textContent).not.toContain('Đã thanh toán đủ')
 })

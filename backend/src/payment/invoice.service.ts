@@ -370,7 +370,9 @@ export class InvoiceService {
     share: InvoiceWithLines, all: InvoiceWithLines[], snap: BillingSnapshot, priced: Priced, tx: DbTx,
   ) {
     const assigned = all.filter(isShare).reduce((sum, i) => sum + (i.assignedAmount ?? 0), 0);
-    const { billed } = this.amountDue(share, snap, priced);
+    const ids = new Set(share.lines.map((l) => l.orderLineId));
+    const others = all.filter((i) => !isShare(i));
+    const billed = uncoveredLines(priced.billed, snap.lines, coverage(others)).filter((b) => ids.has(b.orderLineId));
     if (this.calc.subtotal(billed) < assigned)
       throw new ConflictException({
         code: 'SPLIT_TOTAL_DECREASED',
