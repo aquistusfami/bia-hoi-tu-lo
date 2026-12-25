@@ -10,10 +10,12 @@ const api = vi.hoisted(() => vi.fn())
 const ApiError = vi.hoisted(() => class ApiError extends Error {
   readonly status: number
   readonly code?: string
-  constructor(message: string, status: number, code?: string) {
+  readonly details?: unknown
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
   }
 })
 vi.mock('./api', () => ({ api, ApiError }))
@@ -606,17 +608,27 @@ it('BR-E02: đang mở bàn thì tự sang tạm tính khi phục vụ kiểm đ
 it('BR-E16: khách bỏ về trước khi kiểm đồ thì vẫn ghi thất thu được, đúng số máy chủ tính', async () => {
   responses['/sessions/1/returnable-lines'] = [lon]
   responses['/accounts/supervisors'] = [{ id: 2, fullName: 'Bình' }]
-  responses['/sessions/1/write-off'] = { amount: 60000, writtenOffAmount: 60000, invoices: [{ code: 'HD1', writtenOff: 60000 }] }
+  responses['/sessions/1/write-off'] = { amount: 0, writtenOffAmount: 60000, invoices: [{ code: 'HD1', writtenOff: 60000 }] }
   await requestPayment()
   expect(called('/sessions/1/prebill')).toBe(0)
   await click('Khách bỏ về')
-  expect(host.textContent).toContain('Số còn phải trả 60.000đ')
+  expect(host.textContent).toContain('Số còn phải trả 0đ')
+  api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/sessions/1/write-off' && init?.method === 'POST') throw new ApiError('Số vừa đổi', 409, 'WRITE_OFF_AMOUNT_CHANGED', { amount: 65000 })
+    return responses[path]
+  })
   host.querySelector<HTMLTextAreaElement>('textarea[name=reason]')!.value = 'Khách đã rời quán'
   host.querySelector<HTMLSelectElement>('form.card select[name=supervisorId]')!.value = '2'
   host.querySelector<HTMLInputElement>('form.card input[name=pin]')!.value = '1234'
   await click('Quản ca duyệt thất thu')
-  const [, init] = api.mock.calls.find(([p, i]) => p === '/sessions/1/write-off' && i?.method === 'POST')!
-  expect(JSON.parse(init.body)).toMatchObject({ expectedAmount: 60000 })
+  const sent = () => JSON.parse(api.mock.calls.filter(([p, i]) => p === '/sessions/1/write-off' && i?.method === 'POST').at(-1)![1].body)
+  expect(sent()).toMatchObject({ expectedAmount: 0 })
+  // Máy chủ tính ra số khác: hiện số đó, duyệt lại thì gửi đúng số mới.
+  expect(host.textContent).toContain('Số còn phải trả 65.000đ')
+  api.mockImplementation(async (path: string) => responses[path])
+  host.querySelector<HTMLInputElement>('form.card input[name=pin]')!.value = '1234'
+  await click('Quản ca duyệt thất thu')
+  expect(sent()).toMatchObject({ expectedAmount: 65000 })
   expect(host.textContent).toContain('Đã đóng phiên thất thu')
 })
 
