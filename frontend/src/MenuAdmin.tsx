@@ -124,7 +124,7 @@ export function MenuAdmin() {
           {menu.map((item) => (
             <tr key={item.id}>
               <td>{item.name}<br /><small>{item.station === 'KITCHEN' ? 'Bếp' : 'Quầy bia'} · {item.saleUnits.map((u) => `${u.name} ${u.price.toLocaleString('vi-VN')}đ`).join(', ')}</small>
-                <details className="disclosure">
+                <details className="disclosure menu-units">
                   <summary>Khách trả được: {item.saleUnits.filter((u) => u.returnable).map((u) => u.name).join(', ') || 'không'}</summary>
                   {item.saleUnits.map((u) => (
                     <label key={u.id} className="inline">

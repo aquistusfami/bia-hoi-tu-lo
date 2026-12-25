@@ -12,7 +12,7 @@ export function TableFilter({ areas, value, onChange }: {
         <option value="">Tất cả khu vực</option>
         {areas.map((name) => <option key={name}>{name}</option>)}
       </select>
-      <input type="search" aria-label="Tìm mã bàn" placeholder="Tìm mã bàn" value={value.code}
+      <input type="search" aria-label="Tìm số bàn" placeholder="Tìm số bàn" value={value.code}
         onChange={(e) => onChange({ ...value, code: e.target.value })} />
     </div>
   )

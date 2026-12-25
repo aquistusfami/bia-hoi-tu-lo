@@ -872,6 +872,17 @@ function PendingTransfer({ payment, code, busy, onConfirm, onFail }: {
   )
 }
 
+/** Bia gọi nhiều lượt in thành một dòng như hóa đơn quán; từng lượt đã có trên phiếu kiểm đồ (BR-E02). */
+function mergeLines(lines: Line[]) {
+  const merged = new Map<string, Line>()
+  for (const l of lines) {
+    const key = `${l.name}|${l.unitPrice}`
+    const m = merged.get(key)
+    merged.set(key, m ? { ...m, quantity: m.quantity + l.quantity, amount: m.amount + l.amount } : l)
+  }
+  return [...merged.values()]
+}
+
 function BillTable({ bill }: { bill: Bill }) {
   return (
     <>
@@ -879,7 +890,7 @@ function BillTable({ bill }: { bill: Bill }) {
         <table>
           <thead><tr><th>Món</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th></tr></thead>
           <tbody>
-            {bill.lines.map((l) => (
+            {mergeLines(bill.lines).map((l) => (
               <tr key={l.orderLineId}><td>{l.name}</td><td className="num">{l.quantity}</td><td className="num">{vnd(l.unitPrice)}</td><td className="num">{vnd(l.amount)}</td></tr>
             ))}
           </tbody>
@@ -927,7 +938,7 @@ function Receipt({ title, seller, session, bill, at, code, printNo = 1, payments
       {code && bill.lines.length === 0 && <section>{row('Tách từ hóa đơn chung của bàn', '')}</section>}
       {bill.lines.length > 0 && (
         <section>
-          {bill.lines.map((l) => (
+          {mergeLines(bill.lines).map((l) => (
             <div className="item" key={l.orderLineId}>
               <b>{l.name}</b>
               {row(`${l.quantity} × ${l.unitPrice.toLocaleString('vi-VN')}`, (l.quantity * l.unitPrice).toLocaleString('vi-VN'))}

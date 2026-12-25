@@ -4,7 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/common/prisma.service.js';
 
-// Chỉ chạy trên CSDL mới do test/check-shift.sh tạo. Các bước nối tiếp dùng chung phiên A01.
+// Chỉ chạy trên CSDL mới do test/check-shift.sh tạo. Các bước nối tiếp dùng chung phiên bàn 1.
 describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ liệu mẫu', () => {
   it('27, 28, 31 – bàn giao, nhận việc dở và đối soát (BR-F03–08, BR-G01)', async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -59,7 +59,7 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       const orders = () => db.order.findMany({ include: { lines: { orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } });
       const before = await orders();
       const { body: preview } = await a.get('shifts/current/handover-preview').expect(200);
-      expect(preview.snapshot.sessions[0]).toMatchObject({ tables: ['A01'], pendingCancelRequests: 1 });
+      expect(preview.snapshot.sessions[0]).toMatchObject({ tables: ['1'], pendingCancelRequests: 1 });
       expect(preview.snapshot.sessions[0].lines.map((l: { status: string }) => l.status)).toEqual(
         expect.arrayContaining(['IN_PROGRESS', 'READY']),
       );

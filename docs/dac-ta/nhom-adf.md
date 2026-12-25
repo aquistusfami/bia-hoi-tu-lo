@@ -57,7 +57,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 
 ### Yêu cầu đặc biệt
 
-- Lượt đặt có đủ tên, số điện thoại, số khách, giờ đến (BR-A01); không giữ cùng một bàn cho hai lượt có khung giờ chồng nhau, khung giờ tính theo P02 (150 phút) và P03 (30 phút) (BR-A03); tổng sức chứa các bàn giữ ≥ số khách (BR-A02).
+- Lượt đặt có đủ tên, số điện thoại, số khách, giờ đến (BR-A01); không giữ cùng một bàn cho hai lượt có khung giờ chồng nhau, khung giờ tính theo P02 (240 phút) và P03 (30 phút) (BR-A03); tổng sức chứa các bàn giữ ≥ số khách (BR-A02).
 - Lịch đặt không khóa bàn từ đầu ngày: bàn chỉ không xếp cho khách vãng lai từ P04 trước giờ đặt (BR-A04).
 - Chỉ thu tên và số điện thoại; số điện thoại mã hóa trong CSDL, người không có quyền đặt bàn hoặc quản ca thấy dạng che (BR-G06); tự xóa sau P12 = 90 ngày, tên giữ dạng viết tắt (BR-G07).
 - Đặt cọc thuộc tầng Mở rộng (BR-A12), không có trong use case này.

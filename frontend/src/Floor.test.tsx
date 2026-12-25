@@ -102,8 +102,8 @@ it('BR-B09, BR-D02, BR-E14: ô bàn hiện món chậm, bàn ghép, đã thanh t
   act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
   await flush()
   const tile = (code: string) => [...host.querySelectorAll('.table-tile')].find((t) => t.querySelector('.code')?.textContent === code)
-  expect(tile('A1')?.textContent).toContain('Ghép A1 + A2')
-  expect(tile('A2')?.textContent).toContain('Ghép A1 + A2')
+  expect(tile('A1')?.textContent).toContain('Ghép A1, A2')
+  expect(tile('A2')?.textContent).toContain('Ghép A1, A2')
   expect(tile('A3')?.textContent).toContain('Món chậm')
   expect(tile('A1')?.textContent).not.toContain('Món chậm')
   expect(tile('A4')?.textContent).toContain('Đã thanh toán')
@@ -224,7 +224,7 @@ it('lọc mã bàn không phân biệt hoa thường, giữ lựa chọn khi đ�
   mockFloor(() => undefined)
   await act(async () => root.render(<FloorPlan onChange={() => {}} />))
   clickTable('A3')
-  const query = host.querySelector<HTMLInputElement>('[aria-label="Tìm mã bàn"]')!
+  const query = host.querySelector<HTMLInputElement>('[aria-label="Tìm số bàn"]')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(query, 'a1')
     query.dispatchEvent(new Event('input', { bubbles: true }))

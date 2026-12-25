@@ -380,7 +380,7 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 | Giả định | Nguồn công khai cho thấy | Còn phải hỏi |
 | --- | --- | --- |
 | Quy mô 100 bàn, 600 lượt gửi order mỗi giờ (mục 8) | Có đoàn 30 khách ngồi 5 bàn ([Văn Quán](https://tienphong.vn/nha-hang-o-ha-noi-noi-gi-khi-bi-khach-to-ke-khong-len-toi-110-ca-bia-bill-hon-18-trieu-dong-post1779175.tpo)). Một bàn gọi bia 16 lượt trong khoảng 3 giờ 30 phút ([Thu Hằng](https://www.tiktok.com/@thitruongbiz.vn/video/7636256487857212692)). Nếu cả 100 bàn đều như vậy thì khoảng 460 lượt mỗi giờ, thấp hơn mức giả định | Số bàn, số nhân viên mỗi ca, số thiết bị |
-| Một lượt khách ngồi 150 phút (P02) | Cả ba bàn có ghi giờ đều ngồi lâu hơn: 16:56–21:13 ([Hải Xồm](https://www.tiktok.com/@chamlaixiu/video/7642367344425143573)), 18:43–22:11 (Thu Hằng), hơn 19h đến 23h (Văn Quán). Ba bàn này đều uống nhiều nên không đại diện cho mọi khách | **Lệch với P02, nhóm cần quyết có tăng không** |
+| Một lượt khách ngồi 150 phút (P02 trước 25/12/2026) | Cả ba bàn có ghi giờ đều ngồi lâu hơn: 16:56–21:13 ([Hải Xồm](https://www.tiktok.com/@chamlaixiu/video/7642367344425143573)), 18:43–22:11 (Thu Hằng), hơn 19h đến 23h (Văn Quán). Ba bàn này đều uống nhiều nên không đại diện cho mọi khách | **Đã tăng P02 lên 240 phút (25/12/2026)** |
 | Quầy bia rót bia, nhận phiếu riêng với bếp | [Quán nhậu Tự Do](https://www.tiktok.com/@tuantudo86/video/7501633398360902920) chia tờ ghi món thành đồ bar và đồ bếp, gửi phiếu về từng nơi | Quán bia hơi có để phục vụ tự rót không |
 | Đơn vị bán cốc, ca, lít, tháp, chai, két | Hải Xồm bán cốc và lít; Văn Quán bán ca; khách nhắc tới tháp. Lạc gói tính tiền theo gói | Khăn lạnh, đá có tính tiền không |
 | Thu ngân lập tạm tính và thu tiền, phục vụ báo từ bàn | Văn Quán: phục vụ báo kế toán, kế toán in tạm tính, khách đồng ý mới xuất hóa đơn. Phiếu Thu Hằng có chỗ ký của nhân viên và kế toán | Phục vụ có thu hộ tiền không (BR-F05) |
@@ -460,14 +460,14 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 
 ### Việc cài đặt theo cập nhật ngày 25/12/2026
 
-Chương trình chưa có bốn phần này. Cài xong thì chạy lại kịch bản 12 và 18.
+Bốn phần dưới đây đã cài; kịch bản 12 và 18 đã chạy lại (`06-kiem-thu.md`).
 
-| Việc | Quy tắc | Phần phải sửa |
+| Việc | Quy tắc | Cách làm trong chương trình |
 | --- | --- | --- |
-| Phiếu kiểm đồ không giá, ghi từng lượt gọi | BR-E02 | Danh sách kiểm đồ trả thêm số lượng và giờ gửi của từng lượt; màn Kiểm đồ, bản in |
-| Số lần in tạm tính | BR-E05, BR-G05 | Cột đếm trên phiên, route ghi lần in, nhật ký, dòng "In lần N" trên phiếu |
-| Trả hàng đóng gói | P07, BR-C08 | Cờ được trả trên đơn vị bán thay cho danh sách tên chai/lon trong mã; màn thực đơn; dữ liệu mẫu lạc gói, khăn lạnh |
-| Nhóm thuế nước ngọt có đường, bia hơi bán theo lít | P13, BR-H01 | Dữ liệu mẫu; không đổi cấu trúc bảng |
+| Phiếu kiểm đồ không giá, ghi từng lượt gọi | BR-E02 | Màn Kiểm đồ cộng các lượt của cùng món, ghi giờ và số lượng từng lượt; nút "In phiếu kiểm đồ" khổ 80 mm |
+| Số lần in tạm tính | BR-E05, BR-G05 | Phiên đếm số lần in (`prebillPrintCount`), mỗi lần in ghi nhật ký, từ lần hai phiếu ghi "In lần N" |
+| Trả hàng đóng gói | P07, BR-C08 | Đơn vị bán có cờ được trả (`returnable`), quản ca bật tắt ở màn Thực đơn |
+| Nhóm thuế nước ngọt có đường, bia hơi bán theo lít | P13, BR-H01 | Thêm vào dữ liệu mẫu, không đổi cấu trúc bảng |
 
 ### Nguồn tham khảo
 

@@ -153,6 +153,7 @@ Theo mục 3 của mẫu Đăng nhập, áp vào kiến trúc đã chốt: React
 | `GET /api/checkout/seller` | Thông tin người bán (P19) in trên phiếu | `prebill` |
 | `POST /api/sessions/{sessionId}/request-payment` | UC-E01 bước 1–3: phiên sang Chờ thanh toán, trả các dòng chưa phục vụ (BR-E01) và phiên đã kiểm đồ chưa (`itemsChecked`, BR-E02) | `prebill` |
 | `POST /api/sessions/{sessionId}/prebill` | UC-E01: kiểm đồ, tạm tính; còn món chưa phục vụ: 409 `UNSERVED_LINES`; chưa kiểm đồ: 409 `ITEMS_NOT_CHECKED` (BR-E02) | `prebill`: phục vụ, thu ngân |
+| `POST /api/sessions/{sessionId}/prebill/prints` `{lineVersion}` | UC-E01: ghi một lần in tạm tính, trả `printNo`; ghi nhật ký `PREBILL_PRINTED` (BR-E05, BR-G05); món đã đổi hoặc phiên không còn Chờ thanh toán: 409 `PREBILL_STALE` | `prebill`: phục vụ, thu ngân |
 | `POST /api/sessions/{sessionId}/write-off` `{supervisorId, pin, reason, expectedAmount}` | UC-F04 A3 / UC-E02 A9: khách bỏ về, đóng phiên thất thu (BR-E16); 401 sai PIN, 409 `TRANSFER_PENDING`, `WRITE_OFF_AMOUNT_CHANGED`, `NOTHING_TO_WRITE_OFF`, `SESSION_NOT_WRITABLE_OFF`, `UNSERVED_LINES`, `RETURN_PENDING` | `writeOff`: phục vụ, thu ngân báo; quản ca duyệt bằng PIN trong cùng yêu cầu |
 | `GET`, `POST /api/tax-rates`; `GET /api/reports/revenue-by-tax` | UC-H01 | `manageTax`: chỉ quản ca |
 

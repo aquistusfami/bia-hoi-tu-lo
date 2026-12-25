@@ -78,7 +78,7 @@ button.ok:hover { background: var(--accent-strong); }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 1rem; font-weight: 600; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--line-strong); }
 td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-td.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+td.actions > * { margin: 3px 6px 3px 0; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--accent-soft); }
 pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
@@ -259,6 +259,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 1rem; }
 .stock-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 6px 20px; max-height: 34dvh; overflow-y: auto; margin-top: 10px; }
 .stock-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .stock-item button { flex: none; }
+.menu-units { width: fit-content; border: 0; background: none; padding: 0; }
 .incidents { margin-top: 16px; }
 .incidents summary { color: var(--warn); }
 .incidents h3:first-child { display: none; }

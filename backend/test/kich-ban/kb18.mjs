@@ -29,16 +29,21 @@ async function must(token, method, path, body, expect = [200, 201]) {
 const login = async (u) => (await must(null, 'POST', '/auth/login', { username: u, password: PASS })).accessToken;
 const key = () => crypto.randomUUID();
 
-// Đơn vị bán theo prisma/seed.ts: 4 = két Bia Hà Nội (380.000đ, 20 chai, hoàn 19.000đ/chai),
-// 5 = lon Tiger (25.000đ), 8 = cốc trà đá (5.000đ), 9 = đĩa lạc rang (20.000đ), 11 = đĩa nem chua rán (60.000đ),
-// 47 = gói lạc (10.000đ).
-const KET = 4, TIGER = 5, TRA_DA = 8, LAC = 9, NEM = 11, LAC_GOI = 47;
-
 const pv = await login('phucvu01');
 const qb = await login('quaybia01');
 const bep = await login('bep01');
 const tn = await login('thungan01');
 const qc = await login('quanca01');
+
+// Đơn vị bán tra theo tên trong thực đơn của seed.
+const menu = await must(pv, 'GET', '/menu');
+const unit = (item, name) => {
+  const u = menu.find((x) => x.name === item)?.saleUnits.find((x) => x.name === name);
+  if (!u) throw new Error(`Không thấy ${item} (${name}) trong thực đơn`);
+  return u.id;
+};
+const KET = unit('Bia Hà Nội chai', 'két'), TIGER = unit('Bia Tiger bạc', 'lon'), TRA_DA = unit('Trà đá', 'cốc');
+const LAC = unit('Lạc rang', 'đĩa'), NEM = unit('Nem chua rán', 'đĩa'), LAC_GOI = unit('Lạc gói', 'gói');
 
 for (const [t, areas] of [[qc, [1]], [pv, [1]], [qb, []], [bep, []], [tn, []]]) {
   const r = await call(t, 'POST', '/shifts', { areaIds: areas });
@@ -150,11 +155,11 @@ list = await must(tn, 'GET', '/checkout/sessions');
 row = list.find((s) => s.id === sessionId);
 check('Phục vụ kiểm đồ xong: thu ngân thấy đã kiểm, ai kiểm (BR-E02)', r.itemsChecked === true && !!row?.itemsCheckedBy, row?.itemsCheckedBy);
 
-// Thành tiền: két 380.000 − 5 × 19.000 = 285.000; Tiger (4 − 1) × 25.000 = 75.000; lạc 20.000; nem đã hủy.
+// Thành tiền: két 380.000 − 5 × 19.000 = 285.000; Tiger (4 − 1) × 32.000 = 96.000; lạc 20.000; nem đã hủy.
 const pre1 = await must(pv, 'POST', `/sessions/${sessionId}/prebill`);
 check(
-  'Tạm tính theo số quầy xác nhận: 285.000 + 75.000 + 20.000 = 380.000đ (BR-E03, BR-E04)',
-  pre1.amountDue === 380_000,
+  'Tạm tính theo số quầy xác nhận: 285.000 + 96.000 + 20.000 = 401.000đ (BR-E03, BR-E04)',
+  pre1.amountDue === 401_000,
   `${pre1.amountDue}đ, thuế tham khảo ${pre1.taxLines.map((t) => `${t.rate ?? t.ratePercent}: ${t.taxAmount ?? t.tax}`).join(', ')}`,
 );
 
@@ -185,7 +190,7 @@ await serveAll();
 r = await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
 check('Gọi thêm sau khi kiểm: phải kiểm đồ lại (BR-E02)', r.itemsChecked === false);
 const again = await must(pv, 'GET', `/sessions/${sessionId}/returnable-lines`);
-const tigers = again.filter((l) => l.menuItemName === 'Bia Tiger lon');
+const tigers = again.filter((l) => l.menuItemName === 'Bia Tiger bạc');
 check(
   'Tiger gọi hai lượt: danh sách kiểm đồ có giờ gửi và số lượng từng lượt, không có giá (BR-E02)',
   tigers.map((l) => l.qtyServed).join() === '4,1' && tigers[0].sentAt < tigers[1].sentAt && again.every((l) => !('price' in l || 'unitPrice' in l)),
@@ -201,8 +206,8 @@ await must(tn, 'POST', `/sessions/${sessionId}/items-checked`, { supervisorId, p
 check('Thu ngân kiểm hộ, quản ca duyệt bằng PIN: ghi được (BR-E02, UC-G04)', true);
 const pre2 = await must(tn, 'POST', `/sessions/${sessionId}/prebill`);
 check(
-  'Phiếu tạm tính cũ hết hiệu lực: phiên bản dòng món đã tăng, tạm tính mới 380.000 + 10.000 + 25.000 + 10.000 = 425.000đ (BR-E05)',
-  pre2.lineVersion > pre1.lineVersion && pre2.amountDue === 425_000,
+  'Phiếu tạm tính cũ hết hiệu lực: phiên bản dòng món đã tăng, tạm tính mới 401.000 + 10.000 + 32.000 + 5.000 = 448.000đ (BR-E05)',
+  pre2.lineVersion > pre1.lineVersion && pre2.amountDue === 448_000,
   `phiên bản ${pre1.lineVersion} → ${pre2.lineVersion}, ${pre2.amountDue}đ`,
 );
 

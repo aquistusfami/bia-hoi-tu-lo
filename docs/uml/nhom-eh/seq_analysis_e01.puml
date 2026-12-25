@@ -37,5 +37,10 @@ C -> T : 23: // lấy thuế suất hiện hành theo nhóm
 C -> C : 24: // cộng tổng, tách thuế tham khảo
 C -> S : 25: // lấy phiên bản dòng món hiện tại
 C --> F : 26: // tạm tính (thời điểm lập, phiên bản dòng món)
-F --> PV : 27: // hiện, in phiếu tạm tính
+F --> PV : 27: // hiện phiếu tạm tính
+PV -> F : 28: // chọn in tạm tính
+F -> C : 29: // ghi lần in(phiên, phiên bản dòng món)
+C -> S : 30: // tăng số lần in tạm tính
+C --> F : 31: // số thứ tự lần in
+F --> PV : 32: // in phiếu, từ lần hai ghi "In lần N"
 @enduml

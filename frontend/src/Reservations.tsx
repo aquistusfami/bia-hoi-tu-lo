@@ -296,7 +296,7 @@ export function Reservations() {
           <fieldset>
             <legend>Bàn giữ ({capacity} chỗ{short > 0 ? `, thiếu ${short} chỗ` : ''})</legend>
             <TableFilter value={filter} onChange={setFilter} areas={[...new Set(options.map((t) => t.areaName))]} />
-            {!!selected.length && <p className="chosen-tables">Đã chọn {selected.map((t) => t.code).join(', ')}</p>}
+            {!!selected.length && <p className="chosen-tables">Đã chọn bàn {selected.map((t) => t.code).join(', ')}</p>}
             <div className="reservation-options">
               {visible.map((t) => (
                 <label key={t.id} className="inline">
@@ -310,7 +310,7 @@ export function Reservations() {
                       })
                     }
                   />
-                  {' '}{t.code} · {t.capacity} chỗ · {t.areaName}
+                  {' '}Bàn {t.code} · {t.capacity} chỗ · {t.areaName}
                 </label>
               ))}
             </div>

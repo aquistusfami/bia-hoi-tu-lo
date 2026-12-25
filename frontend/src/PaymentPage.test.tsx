@@ -275,7 +275,10 @@ it('UC-E02: tờ in hóa đơn có số hóa đơn, bàn, thuế và tiền th�
   vi.stubGlobal('print', vi.fn())
   responses['/sessions/1/invoice'] = { invoices: [{
     ...invoice, status: 'PAID', paid: 100000, remaining: 0, issuedAt: new Date().toISOString(),
-    lines: [{ orderLineId: 1, name: 'Nem (Đĩa)', quantity: 2, unitPrice: 50000, amount: 100000 }],
+    lines: [ // hai lượt gọi cùng món in thành một dòng
+      { orderLineId: 1, name: 'Nem (Đĩa)', quantity: 1, unitPrice: 50000, amount: 50000 },
+      { orderLineId: 2, name: 'Nem (Đĩa)', quantity: 1, unitPrice: 50000, amount: 50000 },
+    ],
     taxLines: [{ taxGroupId: 1, rate: 8, taxAmount: 7407, netAmount: 92593 }],
     payments: [{ id: 3, method: 'CASH', status: 'SUCCEEDED', amount: 100000, tenderedAmount: 150000, changeAmount: 50000, excessAmount: 0 }],
   }] }

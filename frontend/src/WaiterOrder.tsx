@@ -249,7 +249,7 @@ export function WaiterOrder({ userId, initialSessionId, notes }: { userId: numbe
         <div className="chips" role="group" aria-label="Bàn">
           {sessions.map((s) => (
             <button key={s.id} type="button" className="chip" aria-pressed={String(s.id) === sessionId} disabled={busy} onClick={() => { setSessionId(String(s.id)); setSent('') }}>
-              {s.tables.map((t) => t.code).join(', ')}
+              Bàn {s.tables.map((t) => t.code).join(', ')}
             </button>
           ))}
         </div>
