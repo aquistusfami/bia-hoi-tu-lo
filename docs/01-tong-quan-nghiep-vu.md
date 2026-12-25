@@ -95,7 +95,7 @@ Gồm 31 nghiệp vụ chia 6 nhóm: NV01–NV17 của thầy giữ nguyên mã,
 | NV23 | Chuyển bàn | Phục vụ, thu ngân | D | Bổ sung | Chuyển liên kết phiên, giữ nguyên order; báo vị trí mới cho bếp/quầy |
 | NV24 | Ghép bàn, gộp phiên | Phục vụ, thu ngân | D | Bổ sung | Thêm bàn vào phiên hoặc gộp hai phiên; cần xác nhận, giữ lịch sử |
 | NV25 | Tách phiên | Phục vụ, thu ngân | D | Bổ sung | Một nhóm tách thành hai; phân bổ món và nghĩa vụ thanh toán |
-| NV26 | Kiểm đồ và trả đồ | Phục vụ, quầy bia | E | Bổ sung | Đếm đồ đã dùng, quầy xác nhận đồ trả nguyên vẹn; diễn ra trước tạm tính |
+| NV26 | Kiểm đồ và trả đồ | Phục vụ, quầy bia | E | Bổ sung | Đọc món đã dùng cho khách xác nhận, quầy xác nhận đồ trả nguyên vẹn; diễn ra trước tạm tính |
 | NV27 | Tách hóa đơn | Thu ngân | E | Bổ sung | Theo món, chia đều, hoặc theo số tiền chỉ định |
 | NV28 | Áp dụng giảm giá | Thu ngân, quản ca | E | Bổ sung | Vượt ngưỡng thì quản ca duyệt; ghi người và lý do |
 | NV29 | Điều chỉnh, hoàn tiền sau thanh toán | Thu ngân, quản ca | E | Bổ sung | Khi phát hiện sai hóa đơn; bắt buộc quản ca duyệt |
@@ -409,7 +409,7 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 
 | # | Kịch bản | Kết quả mong đợi | Quy tắc | Tầng |
 | --- | --- | --- | --- | --- |
-| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng đã gửi chưa phục vụ phải phục vụ hoặc hủy trước; kiểm đồ làm trước tạm tính, bắt buộc với chai/lon/két, đồ trả có quầy bia xác nhận; tạm tính theo công thức, chỉ để xem và hết hiệu lực khi dòng món thay đổi | BR-E01–E03, BR-E05 | Bắt buộc |
+| 18 | Kiểm đồ và điều chỉnh trước khi tính tiền | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng đã gửi chưa phục vụ phải phục vụ hoặc hủy trước; kiểm đồ làm trước tạm tính, bắt buộc với mọi món, đồ trả có quầy bia xác nhận; thu ngân kiểm hộ cần quản ca duyệt; tạm tính theo công thức, chỉ để xem và hết hiệu lực khi dòng món thay đổi | BR-E01–E03, BR-E05 | Bắt buộc |
 | 19 | Một khách thanh toán trước rồi rời bàn | Tách hóa đơn theo món cho khách đó hoặc thu một phần; phiên vẫn mở cho những người ở lại, còn phải trả = phải trả − đã thu | BR-E07, BR-E08 | Nên có |
 | 20 | Chia đều hoặc tách bill theo món | Theo món: mỗi đơn vị thuộc đúng một hóa đơn; chia đều: làm tròn 1.000đ, phần dư vào hóa đơn đầu; tổng các hóa đơn bằng số phải trả; mỗi hóa đơn tính thuế riêng theo dòng nó chứa, chia đều thì phân bổ theo tỷ lệ nhóm thuế của phiên | BR-E07, BR-H06 | Nên có |
 | 21 | Thanh toán kết hợp tiền mặt và chuyển khoản | Một hóa đơn nhận nhiều giao dịch; chỉ sang Đã thanh toán khi tổng giao dịch thành công bằng số phải trả (chuyển khoản còn Chờ xác nhận chưa tính); tiền mặt dư thì ghi tiền thối | BR-E09, BR-E11 | Nên có |

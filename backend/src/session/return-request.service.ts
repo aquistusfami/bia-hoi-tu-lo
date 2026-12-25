@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
+import { CredentialsService } from '../auth/credentials.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { BilledLineGuard } from '../common/billed-line.guard.js';
 import { ClockService } from '../common/clock.service.js';
@@ -16,6 +18,7 @@ import {
 } from '../common/prisma.service.js';
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import type { SessionStatus } from '../generated/prisma/client.js';
+import { isChargeable } from './cancel-quantities.js';
 import {
   applyReturn,
   isReturnable,
@@ -27,16 +30,18 @@ import { findLineLockingSession } from './lock-line.js';
 import { OrderRepository } from './order.repository.js';
 import type {
   ConfirmReturnInput,
+  ItemsCheckedInput,
   ReturnRequestInput,
 } from './return-request.schemas.js';
 import { ReturnRequestRepository } from './return-request.repository.js';
 import { SessionRepository } from './session.repository.js';
 
-/** Dòng kiểm đồ (UC-E01 bước 4): đồ chai/lon/két đã phục vụ, kèm yêu cầu đang chờ. */
+/** Dòng kiểm đồ (UC-E01 bước 4): mọi món đã phục vụ còn tính tiền; đồ chai/lon/két kèm yêu cầu trả đang chờ. */
 export interface ReturnableLineView {
   lineId: number;
   menuItemName: string;
   saleUnitName: string;
+  returnable: boolean; // chai/lon/két (P07): nhập được số trả
   byBottle: boolean; // dòng két: nhập số chai (BR-E04)
   bottlesPerUnit: number | null;
   qtyServed: number;
@@ -45,6 +50,7 @@ export interface ReturnableLineView {
   bottlesReturned: number;
   maxReturn: number; // trừ cả số đang chờ quầy xác nhận
   version: number;
+  lineVersion: number; // của phiên, gửi lại khi xác nhận đã kiểm đồ (BR-E02)
   pending: {
     id: number;
     quantity: number;
@@ -115,36 +121,48 @@ export class ReturnRequestService {
     private readonly currentShift: CurrentShift,
     private readonly clock: ClockService,
     private readonly billedLines: BilledLineGuard,
+    private readonly credentials: CredentialsService,
   ) {}
 
-  /** GET /sessions/{id}/returnable-lines (bước 4). Không có dòng nào: A2, bỏ qua kiểm đồ. */
-  async listReturnable(sessionId: number): Promise<ReturnableLineView[]> {
-    if (!(await this.sessions.findById(sessionId)))
-      throw new NotFoundException('Phiên phục vụ không tồn tại');
-    const served = await this.returns.findServedLines(sessionId);
+  /** GET /sessions/{id}/returnable-lines (bước 4): món đọc cho khách xác nhận (BR-E02). Không còn dòng nào: A2. */
+  async listReturnable(sessionId: number, tx?: DbTx): Promise<ReturnableLineView[]> {
+    const session = await this.sessions.findById(sessionId, tx);
+    if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
+    const served = await this.returns.findServedLines(sessionId, tx);
     // BR-E15: dòng đã thuộc hóa đơn đã thu tiền thì không trả được nữa, không hiện để chọn.
     const billed = new Set(
-      await this.billedLines.lockedLineIds(served.map((l) => l.id)),
+      await this.billedLines.lockedLineIds(
+        served.map((l) => l.id),
+        tx,
+      ),
     );
     return served
-      .filter((l) => !billed.has(l.id) && isReturnable(l.saleUnit))
+      // Dòng vừa miễn hết mà còn yêu cầu trả thì vẫn hiện để rút được.
+      .filter(
+        (l) => l.returnRequests.length > 0 || (!billed.has(l.id) && isChargeable(l)),
+      )
       .map((l) => {
         const pending = l.returnRequests[0] ?? null;
+        const returnable = isReturnable(l.saleUnit);
         return {
           lineId: l.id,
           menuItemName: l.saleUnit.menuItem.name,
           saleUnitName: l.saleUnit.name,
+          returnable,
           byBottle: returnsByBottle(l.saleUnit),
           bottlesPerUnit: l.saleUnit.bottlesPerUnit,
           qtyServed: l.qtyServed,
           qtyWaived: l.qtyWaived,
           qtyReturned: l.qtyReturned,
           bottlesReturned: l.bottlesReturned,
-          maxReturn: Math.max(
-            0,
-            maxReturn(l, l.saleUnit) - (pending?.quantity ?? 0),
-          ),
+          maxReturn: returnable
+            ? Math.max(
+                0,
+                maxReturn(l, l.saleUnit) - (pending?.quantity ?? 0),
+              )
+            : 0,
           version: l.version,
+          lineVersion: session.lineVersion,
           pending: pending && {
             id: pending.id,
             quantity: pending.quantity,
@@ -152,8 +170,14 @@ export class ReturnRequestService {
             createdAt: pending.createdAt,
           },
         };
-      })
-      .filter((l) => l.maxReturn > 0 || l.pending);
+      });
+  }
+
+  /** Cho payment (BR-E02): còn món phải trả mà chưa kiểm đồ với khách thì chưa lập tạm tính, hóa đơn. */
+  async needsCheck(sessionId: number, tx?: DbTx): Promise<boolean> {
+    const session = await this.sessions.findById(sessionId, tx);
+    if (session?.itemsCheckedAt) return false;
+    return (await this.listReturnable(sessionId, tx)).length > 0;
   }
 
   /** Cho payment (UC-E01 A5): còn yêu cầu chờ quầy bia thì chưa lập tạm tính. */
@@ -269,7 +293,31 @@ export class ReturnRequestService {
   }
 
   /** POST /sessions/{id}/items-checked: kiểm đồ xong, báo thu ngân lập tạm tính (BR-E02). */
-  async markChecked(user: AuthUser, sessionId: number, device?: string) {
+  async markChecked(
+    user: AuthUser,
+    sessionId: number,
+    input?: ItemsCheckedInput,
+    device?: string,
+  ) {
+    // Thu ngân không tự xác nhận món của khách: kiểm hộ thì quản ca duyệt bằng PIN (UC-G04).
+    // PIN kiểm trước giao dịch để lần sai vẫn được lưu (BR-G03).
+    let approverId: number | undefined;
+    if (user.role === 'THU_NGAN') {
+      if (!input?.supervisorId || !input.pin)
+        throw new ForbiddenException({
+          code: 'SUPERVISOR_REQUIRED',
+          message:
+            'Phục vụ kiểm đồ với khách; thu ngân kiểm hộ thì cần quản ca duyệt',
+        });
+      approverId = (
+        await this.credentials.verifySupervisorPin(
+          input.supervisorId,
+          input.pin,
+          `session:${sessionId}`,
+          device,
+        )
+      ).id;
+    }
     const checkedAt = this.clock.now(); // BR-G10
     await this.prisma.$transaction(async (tx) => {
       await this.currentShift.require(user.id, tx); // BR-F01
@@ -285,6 +333,14 @@ export class ReturnRequestService {
           'UNSERVED_LINES',
           'Còn món chưa phục vụ, phục vụ hoặc hủy trước khi kiểm đồ',
         ); // BR-E01
+      if (
+        input?.lineVersion !== undefined &&
+        input.lineVersion !== session.lineVersion
+      )
+        throw conflict(
+          'LINES_CHANGED',
+          'Món của bàn vừa thay đổi. Đọc lại danh sách cho khách rồi xác nhận',
+        );
       if (await this.hasPending(sessionId, tx))
         throw conflict('RETURN_PENDING', 'Còn đồ trả chờ quầy bia xác nhận'); // A5
       await this.sessions.markItemsChecked(sessionId, user.id, checkedAt, tx);
@@ -292,6 +348,7 @@ export class ReturnRequestService {
         {
           action: 'ITEMS_CHECKED',
           actorId: user.id,
+          approverId, // BR-G04
           device,
           target: `session:${sessionId}`,
         },

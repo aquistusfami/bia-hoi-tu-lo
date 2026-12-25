@@ -57,7 +57,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-B06 | Mỗi lần gửi mang một mã chống trùng; gửi lại cùng mã không tạo order mới. In lại phiếu cũng không tạo order mới. | NV05 | Ràng buộc |
 | BR-B07 | Hai nhân viên gọi cùng lúc cho một phiên tạo hai order riêng, cả hai đều được giữ. | NV09 | Ràng buộc |
 | BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng, không nhảy lùi (trừ khi hủy). | NV21 | Ràng buộc |
-| BR-B09 | Món Sẵn sàng thì hệ thống báo nhân viên phụ trách phiên; dòng món chờ quá P06 kể từ lúc gửi thì báo chậm cho quản ca. | NV21, NV12 | Kích hoạt |
+| BR-B09 | Món Sẵn sàng thì hệ thống báo nhân viên phụ trách phiên; dòng món chờ quá P06 kể từ lúc gửi thì báo chậm cho quản ca, sơ đồ bàn của phục vụ và thu ngân đánh dấu bàn đó có món chậm. | NV21, NV12 | Kích hoạt |
 | BR-B10 | Bếp/quầy đánh dấu hết món hoặc đặt số suất còn lại; các dòng đã gửi chưa làm của món đó được liệt kê để xử lý theo NV06. | NV22, NV06 | Kích hoạt |
 | BR-B11 | Không quản lý kho: hết món chỉ là trạng thái do bếp/quầy cập nhật, không tự trừ tồn. | NV22 | Ràng buộc |
 | BR-B12 | Theo dõi order tại bàn: mở phiên thì hệ thống sinh một mã QR riêng cho phiên (mã ngẫu nhiên, không đoán được), in trên phiếu hoặc hiện để khách quét. Trang chỉ đọc, không cần đăng nhập: hiện món, số lượng và trạng thái dòng món (Đã gửi, Đang làm, Sẵn sàng, Đã phục vụ, Đã hủy), cập nhật theo thời gian thực; không gọi món, không hiện thông tin khách hay nhân viên. Mã hết hiệu lực khi phiên đóng; chuyển bàn giữ mã, gộp phiên dùng mã của phiên còn lại. | NV31 | Ràng buộc |
@@ -106,7 +106,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
 | BR-E01 | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng món đã gửi nhưng chưa phục vụ phải được phục vụ hoặc hủy (BR-C04) trước khi lập tạm tính. | NV13 | Ràng buộc |
-| BR-E02 | Kiểm đồ diễn ra trước tạm tính; bắt buộc với đồ uống chai/lon/két, nhân viên nhập số trả lại theo BR-C08. Thường phục vụ kiểm đồ cùng khách tại bàn rồi xác nhận đã kiểm đồ, thu ngân lập tạm tính tại quầy; thu ngân, quản ca kiểm được khi hỗ trợ. Hệ thống ghi người và giờ xác nhận. Phiên có thêm món (gọi thêm, nhận món mang nhầm, gộp phiên) thì phải kiểm lại. | NV26 | Ràng buộc |
+| BR-E02 | Kiểm đồ diễn ra trước tạm tính, bắt buộc với mọi bàn còn món phải trả tiền: phục vụ đọc từng món đã dùng cho khách xác nhận tại bàn; khách trả lại chai/lon/két thì nhập số trả theo BR-C08. Chưa kiểm đồ thì không lập được tạm tính, hóa đơn. Phục vụ xác nhận đã kiểm đồ, thu ngân lập tạm tính tại quầy; quản ca kiểm được khi hỗ trợ, thu ngân kiểm hộ thì cần quản ca duyệt bằng PIN. Hệ thống ghi người, giờ xác nhận và người duyệt. Phiên có thêm món (gọi thêm, nhận món mang nhầm, gộp phiên) thì phải kiểm lại. | NV26 | Ràng buộc |
 | BR-E03 | Số lượng tính tiền theo công thức trên, không âm; thành tiền dòng = số lượng tính tiền × đơn giá đã chốt lúc gọi (BR-B02). | NV26, NV13 | Tính toán |
 | BR-E04 | Chai trả lại từ két bán giá riêng được giảm theo giá hoàn mỗi chai khai báo trên đơn vị bán "két", không theo giá lẻ. | NV26 | Tính toán |
 | BR-E05 | Phiếu tạm tính chỉ để xem, không thu tiền; có thay đổi dòng món sau đó thì tạm tính cũ hết hiệu lực. | NV13 | Ràng buộc |
@@ -156,7 +156,8 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | Chuyển, ghép, tách bàn | ✓ | — | — | ✓ | ✓ |
 | Kết thúc phiên, dọn bàn | ✓ | — | — | ✓ | ✓ |
 | Đóng phiên thất thu (khách bỏ về) | báo | — | — | báo | Duyệt |
-| Kiểm đồ, tạm tính | ✓ | — | — | ✓ | ✓ |
+| Kiểm đồ với khách | ✓ | — | — | kiểm hộ, quản ca duyệt | ✓ |
+| Lập tạm tính | ✓ | — | — | ✓ | ✓ |
 | Xác nhận đồ trả | — | — | ✓ | — | ✓ |
 | Tách hóa đơn, thu tiền | thu hộ nếu được cấp (chưa cài ở bản Bắt buộc) | — | — | ✓ | ✓ |
 | Giảm giá trong P05 | — | — | — | ✓ | ✓ |

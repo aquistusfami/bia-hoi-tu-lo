@@ -30,5 +30,16 @@ export const confirmReturnSchema = z.object({
     .min(0, 'Số nhận phải ≥ 0'),
 });
 
+// POST /api/sessions/{id}/items-checked: thu ngân kiểm hộ thì kèm PIN quản ca (BR-E02, UC-G04); phục vụ, quản ca không gửi gì.
+export const itemsCheckedSchema = z
+  .object({
+    supervisorId: z.number().int().positive(),
+    pin: z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số'),
+    lineVersion: z.number().int(), // bản danh sách đã đọc cho khách
+  })
+  .partial()
+  .optional();
+
+export type ItemsCheckedInput = z.infer<typeof itemsCheckedSchema>;
 export type ReturnRequestInput = z.infer<typeof returnRequestSchema>;
 export type ConfirmReturnInput = z.infer<typeof confirmReturnSchema>;

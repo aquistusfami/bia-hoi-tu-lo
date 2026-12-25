@@ -122,6 +122,9 @@ function setup(
   const clock = { now: () => NOW };
   // BR-E15: mặc định không dòng nào thuộc hóa đơn đã thu tiền.
   const billed = { lockedLineIds: vi.fn().mockResolvedValue([]) };
+  const credentials = {
+    verifySupervisorPin: vi.fn().mockResolvedValue({ id: 9 }),
+  };
   const service = new ReturnRequestService(
     prisma as never,
     returns as never,
@@ -132,6 +135,7 @@ function setup(
     shift as never,
     clock as never,
     billed as never,
+    credentials as never,
   );
   return {
     service,
@@ -142,6 +146,7 @@ function setup(
     gateway,
     shift,
     billed,
+    credentials,
     events,
   };
 }
@@ -150,7 +155,7 @@ const codeOf = (e: unknown) =>
   ((e as ConflictException).getResponse() as { code?: string }).code;
 
 describe('ReturnRequestService.listReturnable (bước 4)', () => {
-  it('chỉ dòng chai/lon/két (P07); trừ số đang chờ; bỏ dòng đã trả hết', async () => {
+  it('mọi món còn tính tiền, chỉ chai/lon/két nhập được số trả (BR-E02, P07); trừ số đang chờ; bỏ dòng đã trả hết', async () => {
     const { service, returns } = setup();
     returns.findServedLines.mockResolvedValue([
       {
@@ -180,9 +185,12 @@ describe('ReturnRequestService.listReturnable (bước 4)', () => {
       },
     ]);
     const rows = await service.listReturnable(1);
-    expect(rows.map((r) => [r.lineId, r.byBottle, r.maxReturn])).toEqual([
-      [11, false, 6],
-      [13, true, 35],
+    expect(
+      rows.map((r) => [r.lineId, r.returnable, r.byBottle, r.maxReturn]),
+    ).toEqual([
+      [11, true, false, 6],
+      [12, false, false, 0],
+      [13, true, true, 35],
     ]);
     expect(rows[0].pending).toMatchObject({
       id: 5,
@@ -199,7 +207,7 @@ describe('ReturnRequestService.listReturnable (bước 4)', () => {
     ]);
     billed.lockedLineIds.mockResolvedValue([11]);
     const rows = await service.listReturnable(1);
-    expect(billed.lockedLineIds).toHaveBeenCalledWith([11, 12]);
+    expect(billed.lockedLineIds).toHaveBeenCalledWith([11, 12], undefined);
     expect(rows.map((r) => r.lineId)).toEqual([12]);
   });
 
@@ -592,10 +600,92 @@ describe('ReturnRequestService.hasPending (UC-E01 A5, cho payment)', () => {
   });
 });
 
+describe('ReturnRequestService.needsCheck (BR-E02, cho payment)', () => {
+  it('còn món tính tiền mà chưa kiểm: cần kiểm; đã kiểm hoặc không còn món tính tiền: không', async () => {
+    const { service, returns, sessions } = setup();
+    const coc = lockedLine({ id: 12, saleUnit: unitCoc });
+    returns.findServedLines.mockResolvedValue([{ ...coc, returnRequests: [] }]);
+    expect(await service.needsCheck(1)).toBe(true);
+    sessions.findById.mockResolvedValue({ id: 1, itemsCheckedAt: NOW });
+    expect(await service.needsCheck(1)).toBe(false);
+    sessions.findById.mockResolvedValue({ id: 1, itemsCheckedAt: null });
+    returns.findServedLines.mockResolvedValue([
+      { ...coc, qtyWaived: 10, returnRequests: [] },
+    ]);
+    expect(await service.needsCheck(1)).toBe(false);
+  });
+});
+
 describe('ReturnRequestService.markChecked (BR-E02)', () => {
+  it('thu ngân kiểm hộ: thiếu PIN thì 403, có PIN thì ghi quản ca duyệt (UC-G04, BR-G04)', async () => {
+    const { service, sessions, audit, credentials } = setup();
+    const cashier = user('THU_NGAN', 8);
+    const e = await service.markChecked(cashier, 1).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ForbiddenException);
+    expect(codeOf(e)).toBe('SUPERVISOR_REQUIRED');
+    expect(sessions.markItemsChecked).not.toHaveBeenCalled();
+    await service.markChecked(
+      cashier,
+      1,
+      { supervisorId: 9, pin: '2468' },
+      'pos',
+    );
+    expect(credentials.verifySupervisorPin).toHaveBeenCalledWith(
+      9,
+      '2468',
+      'session:1',
+      'pos',
+    );
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 8, approverId: 9 }),
+      tx,
+    );
+  });
+
+  it('món đã đổi sau khi đọc danh sách (nhận món mang nhầm): 409 LINES_CHANGED, không ghi', async () => {
+    const { service, sessions } = setup();
+    sessions.findByIdForUpdate.mockResolvedValue({
+      id: 1,
+      status: 'AWAITING_PAYMENT',
+      lineVersion: 6,
+    });
+    const e = await service
+      .markChecked(user(), 1, { lineVersion: 5 })
+      .catch((x: unknown) => x);
+    expect(codeOf(e)).toBe('LINES_CHANGED');
+    expect(sessions.markItemsChecked).not.toHaveBeenCalled();
+    await service.markChecked(user(), 1, { lineVersion: 6 });
+    expect(sessions.markItemsChecked).toHaveBeenCalled();
+  });
+
+  it('dòng vừa miễn hết mà còn yêu cầu trả: vẫn hiện để rút, không kẹt giữa kiểm đồ và tạm tính', async () => {
+    const { service, returns } = setup();
+    returns.findServedLines.mockResolvedValue([
+      {
+        ...lockedLine({ qtyWaived: 10 }),
+        returnRequests: [
+          { id: 5, quantity: 1, createdAt: NOW, requestedBy: { fullName: 'PV' } },
+        ],
+      },
+    ]);
+    expect((await service.listReturnable(1)).map((l) => l.pending?.id)).toEqual([5]);
+  });
+
+  it('thu ngân kiểm hộ sai PIN: không ghi (BR-G03)', async () => {
+    const { service, sessions, credentials } = setup();
+    credentials.verifySupervisorPin.mockRejectedValue(new Error('sai PIN'));
+    await expect(
+      service.markChecked(user('THU_NGAN', 8), 1, {
+        supervisorId: 9,
+        pin: '0000',
+      }),
+    ).rejects.toThrow('sai PIN');
+    expect(sessions.markItemsChecked).not.toHaveBeenCalled();
+  });
+
   it('ghi người, giờ máy chủ và nhật ký, báo thu ngân sau commit', async () => {
     const { service, sessions, audit, gateway, events } = setup();
-    await service.markChecked(user(), 1, 'may-1');
+    await service.markChecked(user(), 1, undefined, 'may-1');
     expect(sessions.markItemsChecked).toHaveBeenCalledWith(1, 7, NOW, tx);
     expect(audit.record).toHaveBeenCalledWith(
       {

@@ -54,8 +54,8 @@ async function click(label: string) {
   await act(async () => button!.click())
 }
 
-async function requestPayment() {
-  await act(async () => root.render(<PaymentPage canCollect isSupervisor={false} initialSessionId={1} />))
+async function requestPayment(canCollect = true) {
+  await act(async () => root.render(<PaymentPage canCollect={canCollect} isSupervisor={false} initialSessionId={1} />))
   await click('Yêu cầu thanh toán')
 }
 
@@ -431,7 +431,7 @@ it('BR-E12: máy khác vừa tách hóa đơn thì tải lại mọi hóa đơn,
   expect(host.textContent).not.toContain('Đã thanh toán đủ')
 })
 
-const lon = { lineId: 3, menuItemName: 'Bia lon', saleUnitName: 'lon', byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
+const lon = { lineId: 3, menuItemName: 'Bia lon', saleUnitName: 'lon', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, lineVersion: 5, pending: null }
 const called = (path: string) => api.mock.calls.filter(([p]) => p === path).length
 
 it('BR-E02: phục vụ đã kiểm đồ thì thu ngân mở bàn vào thẳng tạm tính', async () => {
@@ -439,7 +439,7 @@ it('BR-E02: phục vụ đã kiểm đồ thì thu ngân mở bàn vào thẳng 
   responses['/sessions/1/returnable-lines'] = [lon]
   responses['/sessions/1/request-payment'] = { unserved: [], itemsChecked: true }
   await act(async () => root.render(<PaymentPage canCollect isSupervisor={false} initialSessionId={1} />))
-  expect(host.textContent).not.toContain('Kiểm đồ trả lại')
+  expect(host.textContent).not.toContain('Kiểm đồ với khách')
   expect(host.textContent).toContain('Tạm tính lúc')
   await click('Danh sách bàn')
   expect(host.textContent).toContain('Đã kiểm đồ: Lan')
@@ -447,16 +447,40 @@ it('BR-E02: phục vụ đã kiểm đồ thì thu ngân mở bàn vào thẳng 
 
 it('BR-E02: chưa kiểm đồ thì phải bấm Đã kiểm đồ, ghi lại rồi mới lập tạm tính', async () => {
   responses['/sessions/1/returnable-lines'] = [lon]
-  await requestPayment()
+  await requestPayment(false)
   expect(called('/sessions/1/prebill')).toBe(0)
   await click('Đã kiểm đồ')
   expect(called('/sessions/1/items-checked')).toBe(1)
   expect(host.textContent).toContain('Tạm tính lúc')
 })
 
-it('BR-E02: máy chủ từ chối ghi kiểm đồ thì chưa lập tạm tính', async () => {
+it('BR-E02: bàn chỉ có đồ ăn vẫn phải đọc món cho khách xác nhận, không có ô nhập số trả', async () => {
+  responses['/sessions/1/returnable-lines'] = [{ ...lon, menuItemName: 'Lạc rang', saleUnitName: 'đĩa', returnable: false, maxReturn: 0 }]
+  await requestPayment(false)
+  expect(host.textContent).toContain('Lạc rang')
+  expect(host.querySelector('[aria-label="Thêm 1"]')).toBeNull()
+  expect(host.textContent).not.toContain('Gửi quầy xác nhận')
+  expect(called('/sessions/1/prebill')).toBe(0)
+})
+
+it('BR-E02: thu ngân đợi phục vụ kiểm đồ; kiểm hộ thì gửi PIN quản ca', async () => {
   responses['/sessions/1/returnable-lines'] = [lon]
   await requestPayment()
+  expect(host.textContent).toContain('Phục vụ đang kiểm đồ với khách tại bàn')
+  expect(called('/sessions/1/items-checked')).toBe(0)
+  host.querySelector<HTMLSelectElement>('[name="supervisorId"]')!.value = '2'
+  const pin = host.querySelector<HTMLInputElement>('[name="pin"]')!
+  pin.value = '2468'
+  await act(async () => pin.form!.requestSubmit())
+  const [, init] = api.mock.calls.find(([p]) => p === '/sessions/1/items-checked')!
+  expect(JSON.parse(init.body)).toEqual({ lineVersion: 5, supervisorId: 2, pin: '2468' })
+  expect(pin.value).toBe('')
+  expect(host.textContent).toContain('Tạm tính lúc')
+})
+
+it('BR-E02: máy chủ từ chối ghi kiểm đồ thì chưa lập tạm tính', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment(false)
   api.mockImplementation(async (path: string) => {
     if (path === '/sessions/1/items-checked') throw new ApiError('Còn đồ trả chờ quầy bia xác nhận', 409, 'RETURN_PENDING')
     return responses[path]

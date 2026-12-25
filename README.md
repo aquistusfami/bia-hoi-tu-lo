@@ -29,7 +29,7 @@ Mật khẩu mặc định là `Bia@2026`. Để thử nhiều vai trò trên m�
 | Phục vụ | `phucvu01` | Mở bàn, gọi món, mang món, chuyển bàn và dọn bàn |
 | Bếp | `bep01` | Nhận phiếu món ăn, báo hết món và báo món đã làm xong |
 | Quầy bia | `quaybia01` | Chuẩn bị đồ uống, xác nhận chai và lon trả lại |
-| Thu ngân | `thungan01` | Kiểm đồ, tách hóa đơn, thu tiền và chốt ca |
+| Thu ngân | `thungan01` | Lập tạm tính, tách hóa đơn, thu tiền và chốt ca |
 | Quản ca | `quanca01` | Duyệt bàn giao, tra nhật ký, xem doanh thu, quản lý thuế suất và ghi nhận hoàn tiền dư |
 
 PIN mẫu của quản ca là `2468`. Chỉ dùng các thông tin đăng nhập này trong môi trường thử nghiệm.

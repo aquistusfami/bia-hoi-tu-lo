@@ -257,14 +257,14 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     }
   }, [])
 
-  // UC-E01 bước 8–9. A5: còn đồ trả chờ quầy bia (409 RETURN_PENDING) thì quay lại bước kiểm đồ.
+  // UC-E01 bước 8–9. Còn đồ trả chờ quầy bia (A5) hoặc máy khác vừa thêm món nên phải kiểm lại (BR-E02) thì quay lại bước kiểm đồ.
   const prebill = useCallback(async () => {
     try {
       setBill(await api<PreBill>(`/sessions/${session.id}/prebill`, { method: 'POST' }))
       setVerifyWarning(null)
       setMoneyChanged(false)
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'RETURN_PENDING') {
+      if (err instanceof ApiError && (err.code === 'RETURN_PENDING' || err.code === 'ITEMS_NOT_CHECKED')) {
         setChecked(false)
         setBill(null)
       }
@@ -390,7 +390,7 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       )}
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
-        <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} />
+        <ReturnEntryPanel sessionId={session.id} needsApproval={canCollect && !isSupervisor} onChecked={onChecked} />
       )}
 
       {bill && !invoices && (
