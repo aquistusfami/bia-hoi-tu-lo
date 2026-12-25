@@ -30,8 +30,8 @@ const plan = [
 ]
 const sessions = [{ id: 5, status: 'SERVING', tables: [{ id: 1, code: 'A1' }] }]
 const busy = [
-  { id: 5, status: 'SERVING', guestCount: 4, openedAt, tables: ['A1'] },
-  { id: 9, status: 'SERVING', guestCount: 2, openedAt, tables: ['A2'] },
+  { id: 5, status: 'SERVING', guestCount: 4, openedAt, tables: ['A1'], hasCharge: true },
+  { id: 9, status: 'SERVING', guestCount: 2, openedAt, tables: ['A2'], hasCharge: false },
 ]
 
 let host: HTMLDivElement
@@ -95,6 +95,25 @@ describe('FloorPlan UC-D02', () => {
     expect(host.textContent).toContain('Không còn bàn phù hợp')
     clickTable('A1')
     expect(button('Ghép bàn').disabled).toBe(true)
+  })
+
+  it('BR-E16: phiên không có gì phải trả thì đóng được ngay, phiên còn món tính tiền thì không', async () => {
+    const calls: Array<{ path: string; body: unknown }> = []
+    mockFloor(async (path, init) => {
+      if (path !== '/sessions/9/close') return undefined
+      calls.push({ path, body: JSON.parse(String(init?.body)) })
+      return { sessionId: 9, tableIds: [2] }
+    })
+
+    act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+    await flush()
+    clickTable('A1')
+    expect(host.textContent).not.toContain('Khách đã rời')
+    clickTable('A2')
+    clickButton('Khách đã rời, không phải trả tiền')
+    await flush()
+
+    expect(calls).toEqual([{ path: '/sessions/9/close', body: { guestsLeft: true } }])
   })
 
   it('ghép bàn trống vào phiên đang mở kèm lý do', async () => {

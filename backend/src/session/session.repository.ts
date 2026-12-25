@@ -80,7 +80,11 @@ export class SessionRepository {
     return this.prisma.serviceSession.findMany({
       where: { status: { in: ['SERVING', 'AWAITING_PAYMENT'] } },
       orderBy: { openedAt: 'asc' },
-      include: { ...sessionWithTablesInclude, itemsCheckedBy: { select: { fullName: true } } },
+      include: {
+        ...sessionWithTablesInclude,
+        itemsCheckedBy: { select: { fullName: true } },
+        orders: { select: { lines: { select: { status: true, qtyServed: true, qtyReturned: true, qtyWaived: true, unitPrice: true, bottlesReturned: true, saleUnit: { select: { refundPerBottle: true } } } } } },
+      },
     });
   }
 

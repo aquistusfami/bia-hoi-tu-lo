@@ -3,6 +3,8 @@ import {
   applyWaive,
   type CancelLineQty,
   checkStoppable,
+  isChargeable,
+  owesCrate,
   qtyCancellable,
   qtyUnprepared,
   qtyWaivable,
@@ -59,6 +61,31 @@ describe('qtyCancellable, qtyUnprepared, qtyWaivable', () => {
         }),
       ),
     ).toBe(1);
+  });
+});
+
+describe('isChargeable (BR-E16)', () => {
+  it.each([
+    ['chưa phục vụ xong', { status: 'READY' }, true],
+    ['đã phục vụ, còn tính tiền', { status: 'SERVED', qtyServed: 3, qtyWaived: 2 }, true],
+    ['đã miễn hết', { status: 'SERVED', qtyServed: 3, qtyWaived: 3 }, false],
+    ['phần trả, phần miễn', { status: 'SERVED', qtyServed: 3, qtyReturned: 1, qtyWaived: 2 }, false],
+    ['nháp', { status: 'NOT_SENT' }, false],
+    ['đã hủy', { status: 'CANCELLED', qtyCancelled: 3 }, false],
+  ] as const)('%s', (_name, part, expected) => {
+    expect(isChargeable(line(part))).toBe(expected);
+  });
+});
+
+describe('owesCrate (BR-E04, BR-E16)', () => {
+  const crate = { qtyServed: 1, qtyWaived: 0, unitPrice: 300_000, bottlesReturned: 20, saleUnit: { refundPerBottle: 14_000 } };
+  it.each([
+    ['V5: trả đủ 20 chai vẫn còn 20.000đ', {}, true],
+    ['giá hoàn bằng giá két', { saleUnit: { refundPerBottle: 15_000 } }, false],
+    ['két được miễn', { qtyWaived: 1, bottlesReturned: 0 }, false],
+    ['món không bán theo két', { bottlesReturned: 0, saleUnit: { refundPerBottle: null } }, false],
+  ])('%s', (_name, part, expected) => {
+    expect(owesCrate({ ...crate, ...part })).toBe(expected);
   });
 });
 

@@ -10,7 +10,7 @@ interface Table { id: number; code: string; capacity: number; status: TableStatu
 interface Area { id: number; name: string; tables: Table[] }
 interface MySession { id: number; status: string; tables: { id: number; code: string }[] }
 // /checkout/sessions (phục vụ, thu ngân, quản ca) cho số khách, giờ vào; /ready-lines (phục vụ) cho món chờ mang.
-interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[] }
+interface BusyInfo { id: number; status: string; guestCount: number; openedAt: string; tables: string[]; hasCharge: boolean }
 interface ReadyLine { tables: { code: string }[]; qtyReadyToServe: number; qtyOrdered: number; qtyCancelled: number; qtyServed: number }
 interface MergePreview { sessionId: number; status: string; orderCount: number; paidAmount: number }
 interface HeldTable { tableId: number; code: string; arrivalTime: string }
@@ -209,6 +209,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const pickedTable = tables.find((t) => t.code === picking?.code && t.status === 'OCCUPIED')
   const active = pickedTable && (mineOf(pickedTable.id)?.id ?? infoOf(pickedTable.code)?.id) === picking?.sessionId ? picking : null
   const activeMine = active && sessions.find((s) => s.id === active.sessionId)
+  const activeInfo = active && busyInfo.find((s) => s.id === active.sessionId)
   const startMove = (s: MySession, from = s.tables[0]?.id ?? 0) => {
     setAttaching(null)
     setMerging(null)
@@ -332,6 +333,10 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
           )}
           {activeMine?.status === 'PAID' && (
             <button disabled={busy} onClick={() => { setActive(null); void run(`/sessions/${activeMine.id}/close`, { guestsLeft: true }) }}>Khách đã rời</button>
+          )}
+          {/* BR-E16: mở nhầm, khách chưa gọi món hoặc món đã miễn hết thì đóng được, không cần thanh toán. */}
+          {activeInfo?.hasCharge === false && (
+            <button className="secondary" disabled={busy} onClick={() => { setActive(null); void run(`/sessions/${activeInfo.id}/close`, { guestsLeft: true }) }}>Khách đã rời, không phải trả tiền</button>
           )}
           {activeMine && (
             <button className="secondary" disabled={busy || free.length === 0} onClick={() => { startMove(activeMine, activeMine.tables.find((t) => t.code === active.code)?.id); setActive(null) }}>Chuyển bàn</button>

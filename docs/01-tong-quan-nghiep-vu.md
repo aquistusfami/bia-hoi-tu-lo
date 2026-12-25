@@ -58,7 +58,7 @@ Không gắn cố định một bàn với một order và một hóa đơn. Ví
 
 ## 4. Quy trình tổng thể
 
-_[Sơ đồ: quy trình tổng thể · 9 bước chính, 4 nhóm việc song song — xem trong doc gốc]_
+_[Sơ đồ: quy trình tổng thể · 9 bước chính, 4 nhóm việc song song — xem trong [bản cũ trên Claude Doc](https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf)]_
 
 Cột giữa là luồng chính của một phiên; vòng gọi thêm lặp lại nhiều lần trong tối, đây là đặc thù của quán bia hơi. Khối bên phải xảy ra bất kỳ lúc nào từ khi gọi món tới khi tạm tính. Hai dải đầu ca và cuối ca độc lập với phiên: một phiên có thể kéo qua nhiều ca. Khách vãng lai bắt đầu thẳng từ bước đón khách.
 
@@ -246,7 +246,7 @@ Phần phân tích đặc tả đủ 31 nghiệp vụ. Phần cài đặt chia b
 
 Đề xuất: một ứng dụng web responsive, một backend **modular monolith** (một khối triển khai, chia module rõ ràng) và một cơ sở dữ liệu PostgreSQL, đóng gói bằng Docker. Kiến trúc này vừa sức nhóm 5 người và dễ vận hành ở một quán. Microservices không cần thiết vì quán chỉ có một cơ sở và thêm nhiều chi phí vận hành.
 
-_[Sơ đồ: kiến trúc đề xuất · 4 loại thiết bị, 8 module, 1 CSDL — xem trong doc gốc]_
+_[Sơ đồ: kiến trúc đề xuất · 4 loại thiết bị, 8 module, 1 CSDL — xem [`uml/kien-truc-goi.puml`](uml/kien-truc-goi.puml)]_
 
 Mọi yêu cầu từ thiết bị đi qua lớp xác thực, phân quyền và nhật ký trước khi vào các module nghiệp vụ; dữ liệu khách chỉ nằm trong CSDL và bản sao lưu đã mã hóa.
 
@@ -392,7 +392,7 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 | 8 | Khách gọi thêm bia nhiều lần | Mỗi lần gọi là một order mới, tự chuyển tới quầy bia; gọi lại một dòng bia đã gọi ≤ 2 chạm, kể cả bước xác nhận đọc lại; tạm tính cộng đủ các lần | BR-B04, BR-B05, NFR03 | Bắt buộc |
 | 9 | Khách đổi món đang chế biến | Hủy theo trạng thái: Đang làm thì bếp/quầy xác nhận còn dừng được; không dừng được thì phục vụ hỏi khách, khách vẫn đổi thì quản ca duyệt như món đã làm (duyệt: Đã hủy, không tính tiền, ghi nhật ký; từ chối: món vẫn phục vụ và tính tiền); dòng nhiều phần thì phần chưa làm hủy ngay; từ Sẵn sàng trở đi thì quản ca duyệt; dòng cũ hủy có lý do và liên kết với dòng mới | BR-C04–C06 | Bắt buộc |
 | 10 | Bếp hoặc quầy bia báo hết món sau khi đã nhận order | Món bị khóa, không gọi được nữa; hệ thống liệt kê các dòng đã gửi chưa làm để phục vụ báo khách, hủy với lý do "hết món" hoặc đổi món | BR-B03, BR-B10, BR-C03 | Bắt buộc |
-| 11 | Nhân viên mang nhầm món | Món mang nhầm không tính là đã phục vụ cho phiên đúng, bếp/quầy làm lại; phần nhầm chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; đã dùng thì chuyển sang phiên của bàn nhận nhầm nếu khách bàn đó đồng ý trả, nếu không thì miễn tiền (quản ca duyệt) | BR-C09, BR-C10 | Bắt buộc |
+| 11 | Nhân viên mang nhầm món | Món mang nhầm không tính tiền cho phiên đúng, bếp/quầy làm lại bằng dòng món mới; phần nhầm chưa dùng thì thu hồi hoặc hủy với lý do "phục vụ nhầm"; đã dùng thì chuyển sang phiên của bàn nhận nhầm nếu khách bàn đó đồng ý trả, nếu không thì miễn tiền (quản ca duyệt) | BR-C09, BR-C10 | Bắt buộc |
 | 12 | Khách trả lại bia chưa mở | Chỉ nhận chai/lon còn nguyên nắp, bia hơi đã rót không trả (P07); quầy bia xác nhận đã nhận lại đúng số lượng mới ghi số trả; số lượng trả không tính tiền, riêng chai trả từ két bán giá riêng thì trừ theo giá hoàn mỗi chai khai báo trên đơn vị "két", không theo giá lẻ | BR-C08, BR-E02–E04 | Bắt buộc |
 | 13 | Khách quét QR xem món của bàn đang ở đâu; QR của phiên đã đóng không xem được nữa | Trang chỉ đọc, không cần đăng nhập, hiện món và trạng thái theo thời gian thực, không hiện thông tin khách hay nhân viên; phiên đóng thì mã hết hiệu lực | BR-B12 | Nên có |
 
@@ -442,4 +442,4 @@ Quy trình trong tài liệu này tổng hợp từ tài liệu của nhà cung 
 Quy trình tổng hợp từ tài liệu nhà cung cấp phần mềm POS, chưa khảo sát trực tiếp tại quán: [VietPOS – POS bia hơi](https://vietpos.com/giai-phap/bia) · [POS365 – Kinh nghiệm mở quán bia hơi](https://www.pos365.vn/mo-quan-bia-hoi-5722.html) · [KiotViet – Phần mềm tính tiền quán bia hơi](https://www.kiotviet.vn/phan-mem-tinh-tien-quan-bia-hoi-quan-nhau-order-thanh-toan-in-hoa-don-ngay-tren-dien-thoai/) · [Quán Số – Quy trình phục vụ tại bàn](https://quanso.vn/chi-tiet/quy-trinh-phuc-vu-voi-phuong-thuc-thanh-toan-tai-ban) · [Sapo – Quy trình quản lý nhà hàng](https://www.sapo.vn/blog/quy-trinh-quan-ly-nha-hang-chuyen-nghiep)
 
 ---
-_Xuất từ Claude Doc: https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf — doc là bản gốc; sửa ở doc rồi xuất lại._
+_File này là bản gốc; sửa thẳng ở đây qua PR._

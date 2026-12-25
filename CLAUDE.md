@@ -14,7 +14,7 @@ Quy trình: RUP rút gọn, lặp theo tuần (OOAD: use case → phân tích BC
 | `docs/02-quy-tac-nghiep-vu.md` | Quy tắc BR-A…BR-H, tham số P01–P20, công thức tính tiền và thuế, ma trận phân quyền |
 | `docs/03-phan-cong.md` | Ai làm gì (TV1–TV5), lịch, bảng theo dõi 16 việc, cách phối hợp |
 
-Bản gốc là Claude Doc https://claude.ai/artifact/VugDxhqJsZEFfoRrGc3zCf; các file trong `docs/` là bản xuất. Sơ đồ quy trình tổng thể và sơ đồ kiến trúc chỉ có trong doc.
+Các file trong `docs/` là bản gốc; sửa thẳng ở đây qua PR. Sơ đồ kiến trúc: `docs/uml/kien-truc-goi.puml`.
 
 **Code phải tuân theo `docs/02-quy-tac-nghiep-vu.md`.** Khi cài đặt một quy tắc, ghi mã BR trong comment/test (ví dụ `// BR-E07`). Gặp chỗ quy tắc mâu thuẫn hoặc thiếu thì hỏi, không tự đặt ra.
 

@@ -27,6 +27,7 @@ export interface CheckoutSession {
   openedAt: Date;
   tables: string[];
   itemsCheckedBy: string | null; // người kiểm đồ xong (BR-E02); null: chưa kiểm
+  hasCharge: boolean; // false: không có món phải trả, đóng phiên được ngay (BR-E16)
 }
 
 /** Dòng đã gửi nhưng chưa phục vụ đủ (BR-E01). */

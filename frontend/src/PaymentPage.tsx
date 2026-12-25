@@ -229,10 +229,12 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     }
   }, [bill, invoices, busy, session.id, onStale])
 
-  async function closeSession() {
+  async function closeSession(nothingDue = false) {
     setBusy(true)
     setError('')
     try {
+      // BR-E14: đã trả đủ rồi gọi thêm mà phần thêm hủy, miễn hết thì bước lập hóa đơn đưa phiên về Đã thanh toán.
+      if (nothingDue) await api(`/sessions/${session.id}/invoice`, { method: 'POST' })
       await api(`/sessions/${session.id}/close`, { method: 'POST', body: JSON.stringify({ guestsLeft: true }) })
       onClosed()
     } catch (e) {
@@ -419,6 +421,8 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
           <BillTable bill={bill} />
           <div className="row">
             {canCollect && (bill.lines.length > 0 || bill.remaining > 0) && <button disabled={busy} onClick={openInvoices}>Thanh toán {vnd(bill.remaining)}</button>}
+            {/* BR-E16: không còn gì phải thu thì đóng phiên, không cần giao dịch. */}
+            {canCollect && bill.lines.length === 0 && bill.remaining === 0 && <button disabled={busy} onClick={() => void closeSession(true)}>Khách đã rời, đóng phiên</button>}
             <button className="secondary" disabled={busy} onClick={() => request()}>Tính lại</button>
             <button className="secondary" disabled={busy} onClick={recheck}>Kiểm đồ lại</button>
             <PrintButton label="In tạm tính">

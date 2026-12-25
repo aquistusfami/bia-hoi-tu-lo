@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { DbTx } from '../common/prisma.service.js';
 import type { SessionStatus } from '../generated/prisma/client.js';
+import { isChargeable, owesCrate } from './cancel-quantities.js';
 
 export interface LockedSession {
   id: number;
@@ -28,12 +29,13 @@ export class SessionClosingRepository {
     return rows.map((r) => r.tableId);
   }
 
-  /** Phiên còn dòng món đã gửi bếp/quầy hoặc đã phục vụ (dòng nháp, đã hủy, đã trả không tính). */
+  /** Phiên còn dòng món chưa phục vụ xong hoặc còn tính tiền (nháp, đã hủy, đã trả, đã miễn hết không tính). */
   async hasChargeableLines(sessionId: number, tx: DbTx): Promise<boolean> {
-    const n = await tx.orderLine.count({
-      where: { order: { sessionId }, status: { in: ['SENT', 'IN_PROGRESS', 'READY', 'SERVED'] } },
+    const lines = await tx.orderLine.findMany({
+      where: { order: { sessionId } },
+      select: { status: true, qtyServed: true, qtyReturned: true, qtyWaived: true, unitPrice: true, bottlesReturned: true, saleUnit: { select: { refundPerBottle: true } } },
     });
-    return n > 0;
+    return lines.some((l) => isChargeable(l) || owesCrate(l));
   }
 
   /** Đóng phiên và tháo mọi bàn khỏi phiên, nhả chỉ mục BR-D09 để bàn xếp được cho phiên mới. */

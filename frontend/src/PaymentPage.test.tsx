@@ -67,6 +67,16 @@ it('BR-E01: yêu cầu đã ghi nhận, món chưa phục vụ chỉ chặn tạ
   expect(api.mock.calls.flat()).not.toContain('/sessions/1/prebill')
 })
 
+it('BR-E16: tạm tính không còn gì phải thu thì đóng phiên được ngay', async () => {
+  responses['/sessions/1/prebill'] = { ...prebill, subtotal: 0, amountDue: 0, remaining: 0 }
+  responses['/sessions/1/invoice'] = { invoices: [] }
+  await requestPayment()
+  expect(host.textContent).not.toContain('Thanh toán 0')
+  await click('Khách đã rời, đóng phiên')
+  const paths = api.mock.calls.map((c) => c[0])
+  expect(paths.indexOf('/sessions/1/close')).toBeGreaterThan(paths.indexOf('/sessions/1/invoice'))
+})
+
 it.each(['EQUAL', 'BY_AMOUNT'])('BR-E07: %s không hiện bảng món trống, vẫn có tổng tiền', async (splitMode) => {
   responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, splitMode }] }
   await requestPayment()

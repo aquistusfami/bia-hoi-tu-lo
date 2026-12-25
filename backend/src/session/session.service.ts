@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
+import { isChargeable, owesCrate } from './cancel-quantities.js';
 import { SessionRepository } from './session.repository.js';
 
 // Việc dở của một phiên cho biên bản bàn giao (BR-F05).
@@ -95,6 +96,7 @@ export class SessionService implements OnModuleInit {
       openedAt: s.openedAt,
       tables: s.tables.map((t) => t.table.code),
       itemsCheckedBy: s.itemsCheckedBy?.fullName ?? null,
+      hasCharge: s.orders.some((o) => o.lines.some((l) => isChargeable(l) || owesCrate(l))),
     }));
   }
 
