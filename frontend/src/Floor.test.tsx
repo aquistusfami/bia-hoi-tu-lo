@@ -240,3 +240,45 @@ it('đếm bàn theo trạng thái, món chờ mang không tính phần đã h�
   for (const part of ['Trống 1', 'Có khách 1', 'Chờ thanh toán 1', 'Chờ dọn 0', '2phần chờ mang ra']) expect(legend).toContain(part)
   expect(host.querySelector('.table-tile [aria-label="2 phần chờ mang ra"]')).not.toBeNull()
 })
+
+it('lỗi mạng một nhịp giữ khung bàn đang mở, hai nhịp liền thì đóng để không mở nhầm phiên', async () => {
+  vi.useFakeTimers()
+  try {
+    mockFloor(() => undefined)
+    const base = apiMock.getMockImplementation()!
+    let down = false
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (down && path === '/checkout/sessions') throw new TypeError('Failed to fetch')
+      return base(path, init)
+    })
+    await act(async () => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />); await vi.advanceTimersByTimeAsync(0) })
+    clickTable('A2')
+    expect(host.querySelector('.opener')).not.toBeNull()
+    down = true
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(host.querySelector('.opener')).not.toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(host.querySelector('.opener')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('BR-D09: bàn vừa đổi khách ở máy khác thì không ghép nhầm vào phiên cũ', async () => {
+  let current = busy
+  const attach = vi.fn()
+  mockFloor(async (path) => { if (path.endsWith('/attach-tables')) attach(); return undefined })
+  const base = apiMock.getMockImplementation()!
+  apiMock.mockImplementation(async (path: string, init?: RequestInit) =>
+    path === '/checkout/sessions' ? current : path === '/sessions/open' ? [] : base(path, init))
+  act(() => { root.render(<FloorPlan onChange={() => {}} onOpenSession={() => {}} />) })
+  await flush()
+  clickTable('A1')
+  clickButton('Ghép bàn')
+  act(() => { host.querySelector<HTMLInputElement>('.transfer input[type="checkbox"]')!.click() })
+  current = [{ ...busy[0], tables: ['B1'] }, busy[1]]
+  clickButton('Ghép bàn')
+  await flush()
+  expect(attach).not.toHaveBeenCalled()
+  expect(host.textContent).toContain('Bàn A1 vừa đổi khách')
+})

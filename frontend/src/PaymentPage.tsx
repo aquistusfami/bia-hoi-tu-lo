@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from './api'
 import { CashierCancel, type Supervisor, SupervisorFields } from './Cancel'
@@ -45,6 +45,7 @@ interface Seller { name: string; address: string; taxCode: string }
 // GET /payments/:id/transfer-qr (BR-E11): tài khoản theo P20, demo = tài khoản thử.
 interface TransferQr { amount: number; content: string; bankBin: string; accountNo: string; accountName: string; demo: boolean; payload: string }
 
+const wholeMoney = /^\s*(\d+|\d{1,3}(\.\d{3})+)\s*đ?\s*$/ // "150000.00" không phải 15.000.000
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 const dateTime = (s: string) => new Date(s).toLocaleString('vi-VN')
 const methodName = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ' }
@@ -77,7 +78,11 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
         setError('')
         const s = r.find((x) => x.id === pending.current)
         pending.current = undefined
-        if (s) setSelected(s)
+        // Bàn đang mở: máy khác gộp hoặc chuyển bàn thì tờ in phải theo số khách và bàn mới.
+        setSelected((cur) => {
+          const now = r.find((x) => x.id === cur?.id)
+          return s ?? (cur && now ? { ...cur, guestCount: now.guestCount, tables: now.tables } : cur)
+        })
       })
       .catch((e: Error) => {
         if (version === loadVersion.current) setError(e.message)
@@ -707,7 +712,19 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
           <label>
             {method === 'CASH' ? 'Khách đưa (đồng)' : 'Số tiền cần chuyển (đồng)'}
             <input className="money" required inputMode="numeric" autoComplete="off" disabled={busy}
-              value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 9))} />
+              onPaste={(e) => { if (!wholeMoney.test(e.clipboardData.getData('text'))) e.preventDefault() }}
+              onDrop={(e) => { if (!wholeMoney.test(e.dataTransfer.getData('text'))) e.preventDefault() }}
+              value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => {
+                // Chỉ nhận chữ số và dấu chấm hàng nghìn: bỏ bừa ký tự lạ thì dán "150000,00" thành 15.000.000.
+                const digits = e.target.value.replace(/[.\sđ]/g, '')
+                if (!/^\d{0,9}$/.test(digits)) return
+                // Thêm dấu chấm làm con trỏ nhảy về cuối; phần bên phải con trỏ không đổi nên đặt lại theo nó.
+                const input = e.target
+                const right = input.value.length - (input.selectionStart ?? input.value.length)
+                flushSync(() => setAmount(digits.replace(/^0+/, '')))
+                const at = Math.max(0, input.value.length - right)
+                input.setSelectionRange(at, at)
+              }} />
           </label>
           {method === 'CASH' && (
             <>
@@ -830,7 +847,7 @@ function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
       {!code && <p className="tag">CHƯA THANH TOÁN</p>}
       <section>
         {code && row('Số', <b>{code}</b>)}
-        {row('Bàn', <b>{session.tables.join(', ')}</b>)}
+        {row('Bàn', <b>{session.tables.join(', ')}</b>, 'wrap')}
         {row('Số khách', session.guestCount)}
         {row('Giờ vào', time(session.openedAt))}
         {at && row(code ? 'Thanh toán' : 'Lập lúc', time(at))}
@@ -842,7 +859,9 @@ function Receipt({ title, seller, session, bill, at, code, payments = [] }: {
           {bill.lines.map((l) => (
             <div className="item" key={l.orderLineId}>
               <b>{l.name}</b>
-              {row(`${l.quantity} × ${l.unitPrice.toLocaleString('vi-VN')}`, l.amount.toLocaleString('vi-VN'))}
+              {row(`${l.quantity} × ${l.unitPrice.toLocaleString('vi-VN')}`, (l.quantity * l.unitPrice).toLocaleString('vi-VN'))}
+              {/* BR-E04: chai trả lại từ két trừ theo giá hoàn, không đổi số lượng két. */}
+              {l.amount !== l.quantity * l.unitPrice && row('Trừ chai trả lại', (l.amount - l.quantity * l.unitPrice).toLocaleString('vi-VN'))}
             </div>
           ))}
         </section>

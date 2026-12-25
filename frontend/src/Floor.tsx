@@ -1,5 +1,5 @@
 import { allTables, matchesTable } from './table-filter'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { useRealtimeEvent } from './realtime'
 
@@ -62,12 +62,14 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   const [guests, setGuests] = useState('')
   const [cleaning, setCleaning] = useState<{ id: number; code: string } | null>(null)
   const [moving, setMoving] = useState<{ sessionId: number; from: number; to: string; reason: keyof typeof reasons; note: string } | null>(null)
-  const [active, setActive] = useState<{ sessionId: number; code: string } | null>(null)
+  const [picking, setActive] = useState<{ sessionId: number; code: string } | null>(null)
   const [attaching, setAttaching] = useState<{ sessionId: number; code: string; tableIds: number[]; reason: keyof typeof reasons; note: string } | null>(null)
   const [merging, setMerging] = useState<{ sessionId: number; code: string; otherTableId: number; otherSessionId: number; preview: MergePreview | null; confirmed: boolean } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const infoFails = useRef(0)
+  const readyFails = useRef(0)
   const load = useCallback(() => {
     // /sessions/open chỉ cho phục vụ; thu ngân, quản ca xem sơ đồ không có danh sách phiên của mình.
     // BR-A04: cập nhật sơ đồ và danh sách giữ bàn cùng lúc.
@@ -85,13 +87,18 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
       setPicked((p) => p.filter((id) => free.has(id)))
       setMoving((m) => m?.to && !free.has(Number(m.to)) ? { ...m, to: '' } : m)
       setAttaching((a) => a && { ...a, tableIds: a.tableIds.filter((id) => free.has(id)) })
-      // Thông tin phụ: lỗi quyền hay mạng thì ô bàn chỉ thiếu số khách, món chờ, không chặn sơ đồ.
+      // Thông tin phụ: lỗi một nhịp thì giữ số cũ để khung bàn đang mở không chớp tắt;
+      // lỗi hai nhịp liền thì bỏ, tránh mở nhầm phiên đã chuyển sang bàn khác.
       const [info, lines] = await Promise.allSettled([
         api<BusyInfo[]>('/checkout/sessions'),
         api<ReadyLine[]>('/ready-lines'),
       ])
-      setBusyInfo(info.status === 'fulfilled' ? info.value : [])
-      setReady(lines.status === 'fulfilled' ? lines.value : [])
+      infoFails.current = info.status === 'fulfilled' ? 0 : infoFails.current + 1
+      if (info.status === 'fulfilled') setBusyInfo(info.value)
+      else if (infoFails.current > 1) setBusyInfo([])
+      readyFails.current = lines.status === 'fulfilled' ? 0 : readyFails.current + 1
+      if (lines.status === 'fulfilled') setReady(lines.value)
+      else if (readyFails.current > 1) setReady([])
     }).catch((e: Error) => setError(e.message))
   }, [])
   // Backend chưa phát sự kiện khi bàn đổi trạng thái nên tải lại mỗi 15 giây, như danh sách thu ngân (PaymentPage).
@@ -102,10 +109,17 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
   }, [load])
   useRealtimeEvent('reconnected', useCallback(() => { void load() }, [load]))
 
-  async function run(path: string, body: unknown) {
+  // at: các phiên phải còn ngồi đúng bàn. Sơ đồ có thể cũ tới 15 giây, trong lúc đó bàn đã đổi khách thì không ghép, gộp nhầm.
+  async function run(path: string, body: unknown, at: { id: number; code: string }[] = []) {
     setBusy(true)
     setError('')
     try {
+      if (at.length) {
+        const [mine, info] = await Promise.all([api<MySession[]>('/sessions/open').catch(() => []), api<BusyInfo[]>('/checkout/sessions')])
+        const moved = at.find(({ id, code }) => !mine.some((s) => s.id === id && s.tables.some((t) => t.code === code))
+          && !info.some((s) => s.id === id && s.tables.includes(code)))
+        if (moved) throw new Error(`Bàn ${moved.code} vừa đổi khách, chọn lại bàn trên sơ đồ`)
+      }
       await api(path, { method: 'POST', body: JSON.stringify(body) })
       await load()
       onChange()
@@ -135,8 +149,8 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   async function attach() {
     if (!attaching) return
-    const { sessionId, tableIds, reason, note } = attaching
-    if (await run(`/sessions/${sessionId}/attach-tables`, { tableIds, reason, note: note || undefined })) setAttaching(null)
+    const { sessionId, code, tableIds, reason, note } = attaching
+    if (await run(`/sessions/${sessionId}/attach-tables`, { tableIds, reason, note: note || undefined }, [{ id: sessionId, code }])) setAttaching(null)
   }
 
   async function pickMergeTable(tableId: number) {
@@ -162,7 +176,8 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
 
   async function merge() {
     if (!merging || !merging.otherSessionId) return
-    if (await run(`/sessions/${merging.sessionId}/merge`, { mergeSessionId: merging.otherSessionId, customersConfirmed: true })) setMerging(null)
+    const at = [{ id: merging.sessionId, code: merging.code }, { id: merging.otherSessionId, code: tables.find((t) => t.id === merging.otherTableId)?.code ?? '' }]
+    if (await run(`/sessions/${merging.sessionId}/merge`, { mergeSessionId: merging.otherSessionId, customersConfirmed: true }, at)) setMerging(null)
   }
 
   const infoOf = (code: string) => busyInfo.find((s) => s.tables.includes(code))
@@ -190,6 +205,9 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
     ...area,
     tables: area.tables.filter((t) => matchesTable(filter, area.name, t.code) && (!onlyFree || free.includes(t))),
   })).filter((area) => area.tables.length)
+  // Bàn vừa được máy khác chuyển hoặc trả thì đóng khung, để "Khách đã rời" không đóng nhầm phiên đang ngồi bàn khác.
+  const pickedTable = tables.find((t) => t.code === picking?.code && t.status === 'OCCUPIED')
+  const active = pickedTable && (mineOf(pickedTable.id)?.id ?? infoOf(pickedTable.code)?.id) === picking?.sessionId ? picking : null
   const activeMine = active && sessions.find((s) => s.id === active.sessionId)
   const startMove = (s: MySession, from = s.tables[0]?.id ?? 0) => {
     setAttaching(null)
@@ -297,7 +315,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             {guestChoices.map((n) => (
               <button key={n} type="button" className="chip" aria-pressed={guests === String(n)} aria-label={`${n} khách`} onClick={() => setGuests(String(n))}>{n}</button>
             ))}
-            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guests} onChange={(e) => setGuests(e.target.value)} />
+            <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guests} onFocus={(e) => e.target.select()} onChange={(e) => setGuests(e.target.value)} />
           </div>
           {/* BR-A11: chỉ nhắc, nhân viên vẫn quyết định. */}
           {Number(guests) > seats && <span className="opener-title" role="status">Quá số chỗ, có thể chạm thêm bàn trống bên cạnh.</span>}

@@ -6,4 +6,5 @@ export interface ReadyLine {
   menuItemName: string
   saleUnitName: string
   qtyReadyToServe: number
+  version: number
 }

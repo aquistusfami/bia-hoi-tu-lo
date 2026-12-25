@@ -281,3 +281,48 @@ it('BR-E09: bấm 000 làm số tiền quá 9 chữ số thì giữ nguyên số
   await press('2')
   expect(host.querySelector<HTMLInputElement>('.money')!.value).toBe('15.000.002')
 })
+
+it('BR-E09: dán số có ký tự lạ thì không nhận, gõ 0 đầu thì bỏ', async () => {
+  await requestPayment()
+  await click('Thanh toán ')
+  const money = host.querySelector<HTMLInputElement>('.money')!
+  const fill = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(money, value)
+    money.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await fill('150.000')
+  expect(money.value).toBe('150.000')
+  await fill('150000,00')
+  expect(money.value).toBe('150.000')
+  await fill('')
+  await fill('0')
+  for (const key of ['1', '5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+  expect(money.value).toBe('150.000')
+})
+
+it('BR-E04: tờ in ghi riêng tiền chai trả lại từ két', async () => {
+  vi.stubGlobal('print', vi.fn())
+  responses['/sessions/1/invoice'] = { invoices: [{
+    ...invoice, splitMode: 'NONE', status: 'PAID', subtotal: 285000, amountDue: 285000, paid: 285000, remaining: 0, issuedAt: new Date().toISOString(),
+    lines: [{ orderLineId: 1, name: 'Bia Hà Nội (két)', quantity: 1, unitPrice: 380000, amount: 285000 }],
+    taxLines: [], payments: [],
+  }] }
+  await requestPayment()
+  await click('Thanh toán ')
+  await click('In hóa đơn')
+  expect(document.querySelector('.receipt')!.textContent).toContain('1 × 380.000380.000Trừ chai trả lại-95.000')
+  vi.unstubAllGlobals()
+})
+
+it('BR-E09: dán số có phần lẻ hoặc chấm sai chỗ thì chặn, không nhân số tiền lên', async () => {
+  await requestPayment()
+  await click('Thanh toán ')
+  const money = host.querySelector<HTMLInputElement>('.money')!
+  const blocked = (text: string) => {
+    const e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } })
+    act(() => { money.dispatchEvent(e) })
+    return e.defaultPrevented
+  }
+  expect(['150000.00', '150000,00', '150000.000đ', '1500.000'].map(blocked)).toEqual([true, true, true, true])
+  expect(['150000', '150.000', ' 1.500.000 đ '].map(blocked)).toEqual([false, false, false])
+})

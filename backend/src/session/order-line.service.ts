@@ -126,6 +126,7 @@ export class OrderLineService {
         qtyPrepared: l.qtyPrepared,
         qtyServed: l.qtyServed,
         qtyReadyToServe: l.qtyPrepared - l.qtyServed,
+        version: l.version, // UC-C01 A5: máy phục vụ gửi lại đúng bản đang xem
         status: l.status,
         readyAt: l.readyAt,
         note: l.note,

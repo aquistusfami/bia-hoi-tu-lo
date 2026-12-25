@@ -54,7 +54,7 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
         <>
           <div className="chips who" role="group" aria-label="Nhân viên">
             {people.map((p) => (
-              <button key={p.username} type="button" className="chip" aria-pressed={p.username === who} onClick={() => { setWho(p.username); setPin('') }}>
+              <button key={p.username} type="button" className="chip" aria-pressed={p.username === who} disabled={busy} onClick={() => { setWho(p.username); setPin('') }}>
                 {p.fullName}
               </button>
             ))}
@@ -80,11 +80,11 @@ function LoginForm({ onLogin, current, onLogout }: { onLogin: (r: LoginResponse)
       {error && <p className="error" role="alert">{error}</p>}
       <button disabled={busy}>{busy ? 'Đang đăng nhập…' : current && who === current.username && mode === 'pin' ? 'Mở khóa' : 'Đăng nhập'}</button>
       {people.length > 0 && (
-        <button type="button" className="secondary" onClick={() => { setMode(mode === 'pin' ? 'password' : 'pin'); setPin(''); setError('') }}>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setMode(mode === 'pin' ? 'password' : 'pin'); setPin(''); setError('') }}>
           {mode === 'pin' ? 'Dùng mật khẩu' : 'Dùng PIN'}
         </button>
       )}
-      {onLogout && <button type="button" className="secondary" onClick={onLogout}>Đăng xuất</button>}
+      {onLogout && <button type="button" className="secondary" disabled={busy} onClick={onLogout}>Đăng xuất</button>}
     </form>
   )
 }
