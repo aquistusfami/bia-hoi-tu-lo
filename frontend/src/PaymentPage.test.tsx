@@ -375,3 +375,15 @@ it('BR-E12: khoản đã ghi mà mất phản hồi thì tải lại hóa đơn,
   expect(sent.map((s) => s.invoiceVersion)).toEqual([1, 2])
   expect(sent[1].requestKey).not.toBe(sent[0].requestKey)
 })
+
+it('BR-E09: hóa đơn đổi khi chưa gửi khoản nào thì giữ số tiền khách đưa đang nhập', async () => {
+  const open = { ...invoice, splitMode: 'NONE', version: 1, payments: [{ id: 8, method: 'BANK_TRANSFER', status: 'PENDING', amount: 10000 }] }
+  responses['/sessions/1/invoice'] = { invoices: [open] }
+  responses['/payments/8/confirm'] = { invoice: { ...open, version: 2, payments: [] }, change: null }
+  await requestPayment()
+  await click('Thanh toán')
+  for (const key of ['5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+  await click('Đã nhận')
+  expect(api.mock.calls.some(([path]) => path === '/payments/8/confirm')).toBe(true)
+  expect(host.querySelector<HTMLInputElement>('input.money')!.value).toBe('50.000')
+})

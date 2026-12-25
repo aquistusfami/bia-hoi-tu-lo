@@ -516,14 +516,15 @@ function InvoicePanel({ invoice, session, seller, isSupervisor, limit, onChange,
   const [busy, setBusy] = useState(false)
   // BR-E12: mã chống trùng gắn với nội dung khoản thu; đổi phương thức hoặc số tiền là một lần ghi khác.
   const request = useRef<{ key: string; content: string } | null>(null)
-  // BR-E12: hóa đơn đã đổi thì số đang nhập và mã cũ hết giá trị, thu ngân xem khoản đã thu rồi nhập lại.
+  // BR-E12: đã gửi mà chưa rõ kết quả, nay hóa đơn đổi thì số và mã cũ hết giá trị: xem khoản đã thu rồi nhập lại.
+  // Chưa gửi (đang nhập thì giảm giá hoặc xác nhận chuyển khoản) thì giữ số tiền khách đưa.
   const shownVersion = useRef(invoice.version)
   useEffect(() => {
     if (shownVersion.current === invoice.version) return
     shownVersion.current = invoice.version
-    setAmount('')
     if (!request.current) return
     request.current = null
+    setAmount('')
     setError('Hóa đơn vừa thay đổi, có thể khoản vừa gửi đã được ghi. Xem các khoản đã thu rồi nhập lại số tiền.')
   }, [invoice.version])
   // UC-E04: giảm giá hóa đơn Mở (BR-E13).
