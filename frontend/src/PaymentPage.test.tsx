@@ -16,7 +16,7 @@ const ApiError = vi.hoisted(() => class ApiError extends Error {
   }
 })
 vi.mock('./api', () => ({ api, ApiError }))
-vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: () => 'k1' }))
+vi.mock('./realtime', () => ({ useRealtimeRooms: vi.fn(), useRealtimeEvent: vi.fn(), createIdempotencyKey: () => crypto.randomUUID() }))
 
 let host: HTMLDivElement
 let root: Root
@@ -314,6 +314,30 @@ it('BR-E04: tờ in ghi riêng tiền chai trả lại từ két', async () => {
   vi.unstubAllGlobals()
 })
 
+it('BR-E12: mất phản hồi rồi đổi sang tiền mặt là lần ghi khác, bấm lại y hệt thì giữ mã chống trùng', async () => {
+  responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, splitMode: 'NONE' }] }
+  const sent: { method: string; requestKey: string; invoiceVersion: number }[] = []
+  await requestPayment()
+  await click('Thanh toán')
+  api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/invoices/1') throw new TypeError('Failed to fetch') // vẫn mất mạng
+    if (path !== '/invoices/1/payments') return responses[path]
+    sent.push(JSON.parse(String(init!.body)))
+    throw new TypeError('Failed to fetch')
+  })
+  await click('Chuyển khoản')
+  const submit = () => act(async () => host.querySelector<HTMLInputElement>('input.money')!.form!.requestSubmit())
+  await submit()
+  await submit()
+  await click('Tiền mặt')
+  await click('Khách đưa đủ')
+  await submit()
+  expect(sent.map((s) => s.method)).toEqual(['BANK_TRANSFER', 'BANK_TRANSFER', 'CASH'])
+  expect(sent[1].requestKey).toBe(sent[0].requestKey)
+  expect(sent[2].requestKey).not.toBe(sent[0].requestKey)
+  expect(sent[2].invoiceVersion).toBe(sent[0].invoiceVersion) // khoản cũ đã ghi thì máy chủ trả 409, không thu trùng
+})
+
 it('BR-E09: dán số có phần lẻ hoặc chấm sai chỗ thì chặn, không nhân số tiền lên', async () => {
   await requestPayment()
   await click('Thanh toán ')
@@ -325,4 +349,41 @@ it('BR-E09: dán số có phần lẻ hoặc chấm sai chỗ thì chặn, khôn
   }
   expect(['150000.00', '150000,00', '150000.000đ', '1500.000'].map(blocked)).toEqual([true, true, true, true])
   expect(['150000', '150.000', ' 1.500.000 đ '].map(blocked)).toEqual([false, false, false])
+})
+
+it('BR-E12: khoản đã ghi mà mất phản hồi thì tải lại hóa đơn, bắt nhập lại, khoản bằng tiền sau đó là khoản mới', async () => {
+  const open = { ...invoice, splitMode: 'NONE', version: 1 }
+  responses['/sessions/1/invoice'] = { invoices: [open] }
+  responses['/invoices/1'] = { ...open, version: 2, status: 'PARTIALLY_PAID', paid: 50000, remaining: open.remaining - 50000 }
+  const sent: { requestKey: string; invoiceVersion: number }[] = []
+  await requestPayment()
+  await click('Thanh toán')
+  api.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path !== '/invoices/1/payments') return responses[path]
+    sent.push(JSON.parse(String(init!.body)))
+    throw new TypeError('Failed to fetch')
+  })
+  const money = () => host.querySelector<HTMLInputElement>('input.money')!
+  const pay = async () => {
+    for (const key of ['5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+    await act(async () => money().form!.requestSubmit())
+  }
+  await pay()
+  expect(money().value).toBe('')
+  expect(host.textContent).toContain('có thể khoản vừa gửi đã được ghi')
+  await pay()
+  expect(sent.map((s) => s.invoiceVersion)).toEqual([1, 2])
+  expect(sent[1].requestKey).not.toBe(sent[0].requestKey)
+})
+
+it('BR-E09: hóa đơn đổi khi chưa gửi khoản nào thì giữ số tiền khách đưa đang nhập', async () => {
+  const open = { ...invoice, splitMode: 'NONE', version: 1, payments: [{ id: 8, method: 'BANK_TRANSFER', status: 'PENDING', amount: 10000 }] }
+  responses['/sessions/1/invoice'] = { invoices: [open] }
+  responses['/payments/8/confirm'] = { invoice: { ...open, version: 2, payments: [] }, change: null }
+  await requestPayment()
+  await click('Thanh toán')
+  for (const key of ['5', '0', '000']) await act(async () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === key)!.click())
+  await click('Đã nhận')
+  expect(api.mock.calls.some(([path]) => path === '/payments/8/confirm')).toBe(true)
+  expect(host.querySelector<HTMLInputElement>('input.money')!.value).toBe('50.000')
 })

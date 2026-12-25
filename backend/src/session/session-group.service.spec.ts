@@ -24,7 +24,8 @@ function setup(sessionStatus: string | null = 'SERVING') {
     openTables: vi.fn(),
     moveOrders: vi.fn().mockResolvedValue(2),
     moveTableLinks: vi.fn().mockResolvedValue(undefined),
-    closeMerged: vi.fn().mockResolvedValue(undefined),
+    closeMerged: vi.fn().mockResolvedValue(3),
+    addGuests: vi.fn().mockResolvedValue(7),
     bumpLineVersion: vi.fn().mockResolvedValue(undefined),
   };
   const tables = { occupy: vi.fn().mockResolvedValue(['A03', 'A04']) };
@@ -152,6 +153,7 @@ describe('SessionGroupService.mergeInto (UC-D02 A1, BR-D05)', () => {
     expect(groups.moveOrders).toHaveBeenCalledWith(9, 5, tx);
     expect(groups.moveTableLinks).toHaveBeenCalledWith(9, 5, [11], now, tx);
     expect(groups.closeMerged).toHaveBeenCalledWith(9, now, tx);
+    expect(groups.addGuests).toHaveBeenCalledWith(5, 3, tx); // số khách là tổng hai phiên
     expect(groups.bumpLineVersion).toHaveBeenCalledWith(5, tx);
     expect(result).toEqual({
       movedTableIds: [11],
@@ -160,6 +162,8 @@ describe('SessionGroupService.mergeInto (UC-D02 A1, BR-D05)', () => {
       intoTableIds: [10, 11],
       intoTableCodes: ['A10', 'A11'],
       orderCount: 2,
+      movedGuestCount: 3,
+      guestCount: 7,
     });
   });
 });

@@ -76,12 +76,24 @@ export class SessionGroupRepository {
     }
   }
 
-  /** Đóng phiên bị gộp với lý do "đã gộp"; bàn đã chuyển sang phiên còn lại trước đó (BR-D05). */
-  async closeMerged(sessionId: number, at: Date, tx: DbTx): Promise<void> {
-    await tx.serviceSession.update({
+  /** Đóng phiên bị gộp với lý do "đã gộp", trả về số khách của phiên đó; bàn đã chuyển trước đó (BR-D05). */
+  async closeMerged(sessionId: number, at: Date, tx: DbTx): Promise<number> {
+    const { guestCount } = await tx.serviceSession.update({
       where: { id: sessionId },
       data: { status: 'CLOSED', closeReason: 'MERGED', closedAt: at },
+      select: { guestCount: true },
     });
+    return guestCount;
+  }
+
+  /** Cộng khách của phiên bị gộp vào phiên còn lại, trả về số khách mới (BR-D05). */
+  async addGuests(sessionId: number, guests: number, tx: DbTx): Promise<number> {
+    const { guestCount } = await tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { guestCount: { increment: guests } },
+      select: { guestCount: true },
+    });
+    return guestCount;
   }
 
   /** Dòng món đã đổi: tạm tính cũ của phiên còn lại hết hiệu lực (BR-E05). */

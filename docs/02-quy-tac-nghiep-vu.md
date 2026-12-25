@@ -86,7 +86,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-D02 | Chuyển bàn không tạo lại order; các dòng món chưa phục vụ được cập nhật vị trí mới và bếp/quầy nhận thông báo. | NV23 | Kích hoạt |
 | BR-D03 | Thêm bàn vào phiên (đoàn mở rộng): bàn thêm phải Trống; mọi bàn của phiên chuyển Có khách và dùng chung order, hóa đơn. | NV24 | Ràng buộc |
 | BR-D04 | Gộp hai phiên đang phục vụ cần xác nhận của nhân viên và đại diện hai nhóm; không bao giờ gộp tự động khi chuyển vào bàn đang có khách. | NV24 | Phê duyệt |
-| BR-D05 | Khi gộp, phiên bị gộp chuyển toàn bộ order và khoản đã thanh toán sang phiên còn lại rồi đóng với lý do "đã gộp"; các bàn của phiên bị gộp chuyển sang phiên còn lại (BR-D09); lịch sử giữ nguyên. | NV24 | Kích hoạt |
+| BR-D05 | Khi gộp, phiên bị gộp chuyển toàn bộ order và khoản đã thanh toán sang phiên còn lại rồi đóng với lý do "đã gộp"; các bàn của phiên bị gộp chuyển sang phiên còn lại (BR-D09); số khách của phiên còn lại là tổng số khách hai phiên; lịch sử giữ nguyên. | NV24 | Kích hoạt |
 | BR-D06 | Không gộp phiên có hóa đơn đang được thanh toán dở. | NV24 | Ràng buộc |
 | BR-D07 | Tách phiên: chọn bàn và dòng món (hoặc một phần số lượng) chuyển sang phiên mới; tổng số lượng của hai phiên bằng số lượng trước khi tách; mỗi phiên sau khi tách còn ít nhất một bàn. | NV25 | Ràng buộc |
 | BR-D08 | Khoản đã thanh toán trước khi tách ở lại phiên gốc trừ khi thu ngân chỉ định chuyển. | NV25 | Ràng buộc |
