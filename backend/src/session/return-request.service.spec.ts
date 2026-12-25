@@ -22,18 +22,21 @@ const NOW = new Date('2026-12-11T10:00:00Z');
 
 const unitChai = {
   name: 'chai',
+  returnable: true,
   bottlesPerUnit: null,
   refundPerBottle: null,
   menuItem: { name: 'Bia Hà Nội chai' },
 };
 const unitKet = {
   name: 'két',
+  returnable: true,
   bottlesPerUnit: 20,
   refundPerBottle: 19000,
   menuItem: { name: 'Bia Hà Nội chai' },
 };
 const unitCoc = {
   name: 'cốc',
+  returnable: false,
   bottlesPerUnit: null,
   refundPerBottle: null,
   menuItem: { name: 'Bia hơi' },
@@ -51,7 +54,7 @@ const lockedLine = (
   bottlesReturned: 0,
   version: 4,
   saleUnit: unitChai,
-  order: { sessionId: 1, session: { id: 1, status, qrToken: 'qr-abc' } },
+  order: { sessionId: 1, sentAt: NOW, session: { id: 1, status, qrToken: 'qr-abc' } },
   ...p,
 });
 

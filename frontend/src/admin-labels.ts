@@ -35,7 +35,7 @@ const actions: Record<string, string> = {
   ITEMS_CHECKED: 'Kiểm đồ xong', RETURN_CONFIRMED: 'Xác nhận trả đồ', RETURN_REQUESTED: 'Yêu cầu trả đồ', RETURN_WITHDRAWN: 'Rút yêu cầu trả đồ',
   INVOICE_DISCOUNTED: 'Giảm giá hóa đơn', INVOICE_DISCOUNT_REMOVED: 'Bỏ giảm giá',
   INVOICE_MERGED: 'Gộp hóa đơn', INVOICE_OPENED: 'Mở hóa đơn', INVOICE_RECALCULATED: 'Tính lại hóa đơn',
-  INVOICE_SPLIT: 'Tách hóa đơn', PAYMENT_REQUESTED: 'Yêu cầu thanh toán', PAYMENT_RECORDED: 'Ghi nhận thanh toán',
+  INVOICE_SPLIT: 'Tách hóa đơn', PAYMENT_REQUESTED: 'Yêu cầu thanh toán', PREBILL_PRINTED: 'In tạm tính', PAYMENT_RECORDED: 'Ghi nhận thanh toán',
   TRANSFER_CREATED: 'Tạo yêu cầu chuyển khoản', TRANSFER_CONFIRMED: 'Xác nhận chuyển khoản',
   TRANSFER_FAILED: 'Chuyển khoản thất bại', SESSION_WRITTEN_OFF: 'Ghi thất thu',
   CASH_CLOSING_SUBMITTED: 'Gửi chốt ca thu ngân', HANDOVER_ADDENDUM: 'Bổ sung bàn giao',

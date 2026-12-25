@@ -23,7 +23,7 @@ npx prisma db seed                           # dữ liệu mẫu, chạy lại n
 
 CSDL đã có migration `init` thì `migrate dev` chỉ áp thêm migration mới. Môi trường chạy thật dùng `npx prisma migrate deploy`.
 
-Tài khoản mẫu (mật khẩu `Bia@2026` hoặc biến `SEED_PASSWORD`): `phucvu01`, `phucvu02`, `bep01`, `quaybia01`, `thungan01`, `quanca01`. Quản ca có PIN `2468` (hoặc `SEED_PIN`) để thử UC-G04; các nhân viên khác có PIN `1357` (hoặc `SEED_STAFF_PIN`) để thử đăng nhập nhanh bằng PIN (UC-G01 A6). Seed không sửa tài khoản đã có, nên CSDL tạo trước ngày 05/12 cần xóa `quanca01` rồi seed lại nếu muốn có PIN.
+Tài khoản mẫu (mật khẩu `Bia@2026` hoặc biến `SEED_PASSWORD`): `phucvu01`, `phucvu02`, `bep01`, `quaybia01`, `thungan01`, `quanca01`. Quản ca có PIN `2468` (hoặc `SEED_PIN`) để thử UC-G04; các nhân viên khác có PIN `1357` (hoặc `SEED_STAFF_PIN`) để thử đăng nhập nhanh bằng PIN (UC-G01 A6). CSDL đã có phiên thì seed giữ nguyên bàn, thực đơn và dữ liệu nghiệp vụ; muốn có bộ mẫu mới phải tạo lại CSDL. Seed không sửa tài khoản đã có, nên CSDL tạo trước ngày 05/12 cần xóa `quanca01` rồi seed lại nếu muốn có PIN.
 
 Đã chạy thử trên PostgreSQL 16: áp các migration lên CSDL trống, seed hai lần (lần hai không tạo trùng), kiểm tra các ràng buộc ở mục 4 bằng câu lệnh vi phạm (đều bị chặn).
 
@@ -119,10 +119,10 @@ Ký hiệu: <u>gạch chân</u> là khóa chính, `→ bảng` là khóa ngoại
 - **dining_table**(<u>id</u>, code (UQ), capacity, status, area_id → area)
 - **tax_group**(<u>id</u>, name (UQ))
 - **menu_item**(<u>id</u>, name (UQ), station, is_alcohol, sold_out, quick_serve, active, tax_group_id → tax_group)
-- **sale_unit**(<u>id</u>, menu_item_id → menu_item, name, price, bottles_per_unit?, refund_per_bottle?); UQ(menu_item_id, name)
+- **sale_unit**(<u>id</u>, menu_item_id → menu_item, name, price, bottles_per_unit?, refund_per_bottle?, returnable); UQ(menu_item_id, name)
 - **reservation**(<u>id</u>, customer_name, phone, guest_count, arrival_time, note?, status, extended_until?, created_at)
 - **reservation_table**(<u>reservation_id</u> → reservation, <u>table_id</u> → dining_table)
-- **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, written_off_amount?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?, line_version, items_checked_at?, items_checked_by_id → account?)
+- **service_session**(<u>id</u>, guest_count, opened_at, closed_at?, status, close_reason?, written_off_amount?, qr_token (UQ), assigned_staff_id → account, reservation_id → reservation (UQ)?, line_version, items_checked_at?, items_checked_by_id → account?, prebill_print_count)
 - **session_table**(<u>id</u>, session_id → service_session, table_id → dining_table, attached_at, detached_at?)
 - **customer_order**(<u>id</u>, session_id → service_session, created_at, created_by_id → account, request_key (UQ)?, sent_at?, sent_by_id → account?)
 - **order_line**(<u>id</u>, order_id → customer_order, sale_unit_id → sale_unit, prep_ticket_id → prep_ticket?, unit_price, note?, status, qty_ordered, qty_sent, qty_prepared, qty_served, qty_cancelled, qty_returned, qty_waived, bottles_returned, replaces_id → order_line?, ready_at?, created_at, version)
@@ -173,11 +173,12 @@ CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn đư�
 | Nhóm | Nội dung |
 | --- | --- |
 | Tham số | P01–P20 theo giá trị mặc định ở `02-quy-tac-nghiep-vu.md` |
-| Tài khoản | 6 tài khoản ở mục 1 |
-| Khu vực, bàn | Tầng 1 (A01–A06, 4 chỗ), Sân vườn (S01–S04, 6 chỗ), Tầng 2 (B01–B03; B04 ngừng sử dụng) |
-| Thuế | Đồ ăn, đồ uống không cồn 8% tới 31/12/2026, 10% từ 01/01/2027; bia, rượu 10% (P13) |
-| Thực đơn | 14 món, 16 đơn vị bán: bia hơi (cốc, ca), bia chai (chai, két 20 chai có giá hoàn), đồ nhắm; một món hết (Cá trắm nướng), một món ngừng bán (Ốc luộc) |
-| Nghiệp vụ (chỉ tạo khi chưa có phiên) | Ca đang mở của 5 nhân viên, phục vụ 01 phụ trách Tầng 1; phiên ở bàn A01 có order đã gửi với dòng món ở Đã gửi, Đang làm, Sẵn sàng (phục vụ 4/8), Đã phục vụ và một order nháp; lượt đặt tối nay giữ S01, S02 |
+| Tài khoản | 13 tài khoản: 5 phục vụ, 2 bếp, 2 quầy bia, 2 thu ngân, 2 quản ca |
+| Khu vực, bàn | 36 bàn đánh số chạy, mỗi khu một dải số, vì phiếu thật ghi khu vực kèm số ("sân - 60"): Tầng 1 bàn 1–12 (4 chỗ), Sân vườn 21–28 (6 chỗ), Tầng 2 bàn 31–36 (8–12 chỗ, bàn 34 ngừng sử dụng), Vỉa hè 41–50 (4 chỗ) |
+| Thuế | Đồ ăn, đồ uống không cồn 8% tới 31/12/2026, 10% từ 01/01/2027; nước ngọt trên 5g đường/100ml 10%; bia, rượu 10% (P13) |
+| Thực đơn | 66 món. Tên món và phần lớn giá theo một [thực đơn in](https://www.scribd.com/document/949239319) và hai hóa đơn quán bia hơi ở Hà Nội; giá bia Hà Nội chai và két, ca, tháp, lạc rang, khăn lạnh, trà đá do nhóm đặt. Một món hết (Tôm đồng nướng), một món ngừng bán (Hàu nướng mỡ hành) |
+| Buổi tối đang chạy (chỉ tạo khi chưa có phiên) | 13 phiên trên 15 bàn, 10 nhân viên trong ca. Bia gọi nhiều lượt nhỏ như phiếu thật. Bàn 1 có món ở Đã gửi, Đang làm, Sẵn sàng, Đã phục vụ và một order nháp; bàn 9 đã kiểm đồ, chờ tạm tính; bàn 42 vừa gọi tính tiền, còn đồ chưa bóc; hai đoàn ngồi ghép (23, 24 và 32, 33); hai bàn chờ dọn; năm lượt đặt, có lượt không đến và lượt hủy |
+| Lịch sử 7 ngày | Do chương trình sinh từ một hạt giống cố định: ngày cuối tuần đông hơn, một ngày vắng, khoảng 5 cốc mỗi khách, có món hết, đồ trả, bớt tiền lẻ và một lần chốt ca thiếu tiền. **Đây là số liệu mẫu, không phải doanh thu của quán nào**; số điện thoại là số bịa |
 
 ## 6. Điểm cần nhóm biết
 
@@ -187,3 +188,4 @@ CHECK viết tay ở cuối file migration vì Prisma chưa biểu diễn đư�
 4. **Phiên bản dòng món (BR-E05, #52)**: `service_session.line_version` tăng mỗi lần dòng món đổi; hóa đơn lưu `invoice.based_on_line_version` lúc lập (chốt với TV4). Tạm tính không lưu nên so trực tiếp lúc xem.
 5. **Thất thu (BR-E16, migration `20261210120000_session_write_off`)**: `ServiceSession.closeReason` đổi từ chuỗi sang enum `SessionCloseReason` (`MERGED`, `WRITTEN_OFF`), thêm `writtenOffAmount`; `InvoiceStatus` thêm `WRITTEN_OFF`. Code thanh toán đang lọc hóa đơn chưa trả bằng `status: { not: 'PAID' }` (`invoice.repository.ts`, `invoice.service.ts`, `payment.service.ts`): sau migration điều kiện này coi cả hóa đơn Thất thu là chưa trả, cần đổi thành `status: { in: ['OPEN', 'PARTIALLY_PAID'] }` (TV4). Đóng phiên thất thu (UC-F04 A3, TV2) ghi `closeReason`, `writtenOffAmount` và chuyển hóa đơn trong cùng giao dịch.
 6. **Yêu cầu trả đồ (UC-E01, BR-C08, migration `20261211011836_return_request`)**: bảng `return_request` thuộc module `session`, enum `ReturnRequestStatus` (`PENDING`, `CONFIRMED`, `WITHDRAWN`). Quầy bia xác nhận thì cộng `confirmed_qty` vào `order_line.qty_returned` (đơn vị thường) hoặc `bottles_returned` (két), tăng `line_version`. Thanh toán (TV4) gọi `ReturnRequestService.hasPending(sessionId, tx?)` để chưa lập tạm tính khi còn yêu cầu chờ (A5). Thiết kế: `dac-ta/nhom-c-phan-tich-thiet-ke.md` mục 6.
+7. **Cờ được trả và số lần in (P07, BR-E05, migration `20261225180000_returnable_unit_prebill_print`)**: thêm `sale_unit.returnable`, `service_session.prebill_print_count`. Migration cũng tăng P02 từ 150 lên 240 phút nếu quán chưa sửa, tạo nhóm thuế nước ngọt có đường và chuyển Coca-Cola sang nhóm đó. Bàn và thực đơn cũ giữ nguyên.

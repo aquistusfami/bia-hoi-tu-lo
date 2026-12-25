@@ -1,6 +1,6 @@
 // Kịch bản 23 (#37, #102) chạy qua HTTP trên backend thật: chuyển khoản chưa thành công; khách bỏ về.
-// Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb23.mjs` (Node 24+). TABLE_ID chọn bàn trống khác A02 nếu cần.
-const API = 'http://localhost:3000/api';
+// Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb23.mjs` (Node 24+). TABLE_ID chọn id bàn trống khác bàn 2 nếu cần.
+const API = process.env.API || 'http://localhost:3000/api';
 const PASS = process.env.SEED_PASSWORD || 'Bia@2026';
 const PIN = process.env.SEED_PIN || '2468';
 let step = 0;
@@ -33,6 +33,13 @@ const pv = await login('phucvu01');
 const qb = await login('quaybia01');
 const tn = await login('thungan01');
 const qc = await login('quanca01');
+// Đơn vị bán tra theo tên trong thực đơn của seed.
+const menu = await must(pv, 'GET', '/menu');
+const unit = (item, name) => {
+  const u = menu.find((x) => x.name === item)?.saleUnits.find((x) => x.name === name);
+  if (!u) throw new Error(`Không thấy ${item} (${name}) trong thực đơn`);
+  return u.id;
+};
 const me = await must(qc, 'GET', '/auth/me');
 const supervisorId = me.id ?? me.user?.id;
 
@@ -48,12 +55,12 @@ const sessionId = sess.id ?? sess.sessionId ?? sess.session?.id;
 check('Mở phiên cho bàn, 2 khách (UC-A04)', !!sessionId, `phiên ${sessionId}`);
 
 await must(pv, 'POST', `/sessions/${sessionId}/orders/submit`, {
-  lines: [{ saleUnitId: 3, qtyOrdered: 5 }, { saleUnitId: 7, qtyOrdered: 2 }],
+  lines: [{ saleUnitId: unit('Bia Hà Nội chai', 'chai'), qtyOrdered: 5 }, { saleUnitId: unit('Bò húc', 'lon'), qtyOrdered: 1 }],
   confirmedReadBack: true, requestKey: key(),
 });
 const orders = await must(pv, 'GET', `/sessions/${sessionId}/orders`);
 const lines = (Array.isArray(orders) ? orders : orders.orders).flatMap((o) => o.lines);
-check('Gọi 5 bia chai + 2 Coca, gửi quầy (UC-B01)', lines.length === 2);
+check('Gọi 5 bia chai + 1 bò húc, gửi quầy (UC-B01)', lines.length === 2);
 
 for (const l of lines) {
   await must(qb, 'PATCH', `/order-lines/${l.id}/status`, { action: 'START' });

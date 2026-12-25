@@ -257,7 +257,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
         {counts.map((c) => <span key={c.cls}><i className={`swatch ${c.cls}`} />{c.text} <strong>{c.n}</strong></span>)}
         {readyTotal > 0 && <span><span className="flag"><BeerGlass />{readyTotal}</span>phần chờ mang ra</span>}
       </div>
-      <input className="find-table" type="search" aria-label="Tìm mã bàn" placeholder="Tìm mã bàn" value={filter.code} onChange={(e) => setFilter({ ...filter, code: e.target.value })} />
+      <input className="find-table" type="search" aria-label="Tìm số bàn" placeholder="Tìm số bàn" value={filter.code} onChange={(e) => setFilter({ ...filter, code: e.target.value })} />
       <div className="chips" role="group" aria-label="Khu vực">
         {['', ...areas.map((a) => a.name)].map((name) => (
           <button key={name} type="button" className="chip" aria-pressed={!onlyMine && filter.area === name} onClick={() => { setOnlyMine(false); setFilter({ ...filter, area: name }) }}>{name || 'Tất cả'}</button>
@@ -306,7 +306,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
                       : info ? `${info.guestCount} khách · ${minutesSince(info.openedAt)} phút`
                       : `${t.capacity} chỗ`}
                   </span>
-                  {joined.length > 1 && <span className="joined">Ghép {joined.join(' + ')}</span>}
+                  {joined.length > 1 && <span className="joined">Ghép {joined.join(', ')}</span>}
                   {t.status === 'OCCUPIED' && late.includes(t.code) && <span className="slow">Món chậm</span>}
                   {waiting > 0 && <span className="flag" role="img" aria-label={`${waiting} phần chờ mang ra`}><BeerGlass />{waiting}</span>}
                   {booked && (

@@ -8,6 +8,7 @@ export interface SaleUnitInput {
   price: number;
   bottlesPerUnit?: number | null;
   refundPerBottle?: number | null;
+  returnable?: boolean;
 }
 
 export interface CreateMenuItemData {
@@ -89,6 +90,7 @@ export class CatalogRepository {
             price: u.price,
             bottlesPerUnit: u.bottlesPerUnit ?? null,
             refundPerBottle: u.refundPerBottle ?? null,
+            returnable: u.returnable,
           })),
         },
       },
@@ -105,6 +107,7 @@ export class CatalogRepository {
   }
 
   async replaceOrUpdateSaleUnits(menuItemId: number, units: SaleUnitInput[], tx: DbTx) {
+    // Trường bỏ trống khi sửa thì giữ nguyên giá trị đang có, không ghi đè số người khác vừa sửa.
     for (const u of units) {
       if (u.id) {
         await tx.saleUnit.updateMany({
@@ -112,8 +115,9 @@ export class CatalogRepository {
           data: {
             name: u.name,
             price: u.price,
-            bottlesPerUnit: u.bottlesPerUnit ?? null,
-            refundPerBottle: u.refundPerBottle ?? null,
+            bottlesPerUnit: u.bottlesPerUnit,
+            refundPerBottle: u.refundPerBottle,
+            returnable: u.returnable,
           },
         });
       } else {
@@ -121,8 +125,9 @@ export class CatalogRepository {
           where: { menuItemId_name: { menuItemId, name: u.name } },
           update: {
             price: u.price,
-            bottlesPerUnit: u.bottlesPerUnit ?? null,
-            refundPerBottle: u.refundPerBottle ?? null,
+            bottlesPerUnit: u.bottlesPerUnit,
+            refundPerBottle: u.refundPerBottle,
+            returnable: u.returnable,
           },
           create: {
             menuItemId,
@@ -130,6 +135,7 @@ export class CatalogRepository {
             price: u.price,
             bottlesPerUnit: u.bottlesPerUnit ?? null,
             refundPerBottle: u.refundPerBottle ?? null,
+            returnable: u.returnable,
           },
         });
       }

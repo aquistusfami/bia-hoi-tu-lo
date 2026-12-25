@@ -66,6 +66,19 @@ group tx (chỉ đọc)
   IS -> BC : 27: taxByGroup(lines, giảm giá, rates)
 end
 IS --> F : 28: PreBill(lineVersion, at, lines, amountDue, paid, remaining, taxLines)
-F --> NV : 29: hiện tạm tính (kèm thuế tham khảo) /\nin "PHIẾU TẠM TÍNH – CHƯA THANH TOÁN"
-note right of F : không ghi gì; hết hiệu lực khi lineVersion đổi (BR-E05)
+F --> NV : 29: hiện tạm tính (kèm thuế tham khảo)
+note right of F : lập tạm tính không ghi gì; hết hiệu lực khi lineVersion đổi (BR-E05)
+
+== In tạm tính (BR-E05, BR-G05) ==
+NV -> F : 30: "In tạm tính"
+F -> C : 31: POST /api/sessions/{id}/prebill/prints {lineVersion, amountDue, paid}
+C -> CK : 32: recordPrebillPrint(user, sessionId, lineVersion)
+group tx
+  CK -> SS : 33: getForBilling(sessionId, tx)
+  note right of SS : không còn Chờ thanh toán hoặc lineVersion khác\n→ 409 PREBILL_STALE
+  CK -> SS : 34: countPrebillPrint(sessionId, tx)
+  CK -> AU : 35: record(PREBILL_PRINTED, printNo)
+end
+CK --> F : 36: {printNo}
+F --> NV : 37: in "PHIẾU TẠM TÍNH – CHƯA THANH TOÁN",\ntừ lần hai ghi "In lần N"
 @enduml

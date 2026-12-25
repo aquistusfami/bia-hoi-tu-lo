@@ -2,7 +2,7 @@
 
 Ứng dụng web quản lý phục vụ bàn trong mạng nội bộ của nhà hàng. Nhân viên gọi món trên điện thoại, bếp và quầy bia nhận phiếu riêng cho từng bàn. Thu ngân theo dõi từng bàn, tách hóa đơn và thu tiền.
 
-![Bàn A02 trên ba màn hình. Phục vụ gọi hai cốc bia và một đĩa lạc rang, bếp nhận phiếu lạc rang, thu ngân tạm tính 50.000 đồng.](docs/anh-readme/preview.png)
+![Bàn 2 trên ba màn hình. Phục vụ gọi hai cốc bia và một đĩa lạc rang, bếp nhận phiếu lạc rang, thu ngân tạm tính 50.000 đồng.](docs/anh-readme/preview.png)
 
 ## Chạy thử
 
@@ -36,14 +36,14 @@ PIN mẫu của quản ca là `2468`. Chỉ dùng các thông tin đăng nhập 
 
 ## Thử phục vụ một bàn
 
-Ví dụ dưới đây dùng bàn **A02** ở tầng 1. Nếu bàn đã có khách, chọn một bàn trống khác trong cùng khu vực.
+Ví dụ dưới đây dùng bàn **2** ở tầng 1. Nếu bàn đã có khách, chọn một bàn trống khác trong cùng khu vực.
 
-1. **Đón khách.** Với tài khoản phục vụ, vào **Sơ đồ bàn**, chọn A02, nhập 2 khách rồi bấm **Mở phiên**.
-2. **Gọi món.** Vào **Gọi món**, chọn A02, chạm hai lần vào **Bia hơi** loại cốc và một lần vào **Lạc rang**. Xác nhận đã đọc lại món cho khách rồi bấm **Gửi bếp/quầy**.
-3. **Chuẩn bị.** Mở **Phiếu** ở hai tab bếp và quầy bia. Bếp nhận một đĩa lạc rang, quầy bia nhận hai cốc bia. Trên từng phiếu A02, bấm **Bắt đầu** rồi **Xong**.
-4. **Mang món.** Quay lại tab phục vụ, vào **Mang món**, chọn A02 và bấm **Phục vụ** cho từng dòng đã mang ra.
-5. **Thu tiền.** Ở tab thu ngân, vào **Thanh toán**, chọn A02 rồi bấm **Yêu cầu thanh toán**. Phiếu tạm tính phải ghi **50.000đ**. Chọn **Thanh toán 50.000đ** → **Khách đưa đủ** → **Xác nhận thu tiền**.
-6. **Dọn bàn.** Khi khách rời quán, thu ngân chọn **Khách đã rời, đóng phiên**. Bàn chuyển sang **Chờ dọn**. Sau khi dọn xong, phục vụ chọn A02 trên sơ đồ và bấm **Đã dọn** để bàn trở về **Trống**.
+1. **Đón khách.** Với tài khoản phục vụ, vào **Sơ đồ bàn**, chọn bàn 2, nhập 2 khách rồi bấm **Mở phiên**.
+2. **Gọi món.** Vào **Gọi món**, chọn bàn 2, chạm hai lần vào **Bia hơi** loại cốc và một lần vào **Lạc rang**. Xác nhận đã đọc lại món cho khách rồi bấm **Gửi bếp/quầy**.
+3. **Chuẩn bị.** Mở **Phiếu** ở hai tab bếp và quầy bia. Bếp nhận một đĩa lạc rang, quầy bia nhận hai cốc bia. Trên từng phiếu bàn 2, bấm **Bắt đầu** rồi **Xong**.
+4. **Mang món.** Quay lại tab phục vụ, vào **Mang món**, chọn bàn 2 và bấm **Phục vụ** cho từng dòng đã mang ra.
+5. **Thu tiền.** Ở tab thu ngân, vào **Thanh toán**, chọn bàn 2 rồi bấm **Yêu cầu thanh toán**. Phiếu tạm tính phải ghi **50.000đ**. Chọn **Thanh toán 50.000đ** → **Khách đưa đủ** → **Xác nhận thu tiền**.
+6. **Dọn bàn.** Khi khách rời quán, thu ngân chọn **Khách đã rời, đóng phiên**. Bàn chuyển sang **Chờ dọn**. Sau khi dọn xong, phục vụ chọn bàn 2 trên sơ đồ và bấm **Đã dọn** để bàn trở về **Trống**.
 
 Nếu bàn đang **Chờ thanh toán** nhưng chưa có phiếu tạm tính, kiểm tra các món chưa phục vụ và đồ trả đang chờ quầy bia xác nhận.
 

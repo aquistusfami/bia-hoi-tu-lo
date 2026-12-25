@@ -64,6 +64,7 @@ function setup() {
     invoices: [] as InvoiceWithLines[],
     payments: [] as Payment[],
     audit: [] as AuditEntry[],
+    printed: 0,
     markPaid: 0,
     unserved: [] as UnservedLine[],
     pendingReturns: false,
@@ -226,6 +227,7 @@ function setup() {
     },
     getUnservedLines: async () => clone(db.unserved),
     isItemsChecked: async () => false,
+    countPrebillPrint: async () => ++db.printed,
     listForCheckout: async () => [],
   };
   const catalog = { getSaleUnits: async (ids: number[]) => clone(db.units.filter((u) => ids.includes(u.id))) };
@@ -258,7 +260,7 @@ function setup() {
       params as never, session, notifier, shift,
     );
   const reports = new RevenueReportService(prisma as never, invoiceRepo as never, invoices, taxRates, session);
-  const checkout = new CheckoutService(prisma as never, audit as never, params as never, currentShift, session, notifier);
+  const checkout = new CheckoutService(prisma as never, audit as never, params as never, currentShift, session, notifier, invoices);
   // UC-F04 A3 (BR-E16): PIN quản ca và phần đóng phiên của module session giả lập; closeWrittenOff ghi vào db.
   const credentials = {
     async verifySupervisorPin(supervisorId: number, pin: string) {
@@ -309,6 +311,31 @@ async function rejects(p: Promise<unknown>, type: new (...a: never[]) => Error, 
   expect(e).toBeInstanceOf(type);
   if (code) expect((e as ConflictException).getResponse()).toMatchObject({ code });
 }
+
+describe('CheckoutService.recordPrebillPrint (UC-E01 bước 9, BR-E05)', () => {
+  it('đếm từng lần in và ghi nhật ký; phiếu cũ thì không đếm', async () => {
+    const { db, checkout, invoices } = setup();
+    db.session.status = 'AWAITING_PAYMENT';
+    const { lineVersion, amountDue, paid } = await invoices.prebill(SESSION);
+    const seen = { lineVersion, amountDue, paid };
+    expect(await checkout.recordPrebillPrint(cashier, SESSION, seen)).toEqual({ printNo: 1 });
+    expect(await checkout.recordPrebillPrint(cashier, SESSION, seen)).toEqual({ printNo: 2 });
+    expect(db.audit.map((a) => [a.action, a.actorId, a.after])).toEqual([
+      ['PREBILL_PRINTED', cashier.id, { printNo: 1 }],
+      ['PREBILL_PRINTED', cashier.id, { printNo: 2 }],
+    ]);
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, { ...seen, lineVersion: lineVersion + 1 }), ConflictException, 'PREBILL_STALE');
+    // Máy khác vừa giảm giá: món không đổi nhưng số tiền trên phiếu đã sai.
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, { ...seen, amountDue: amountDue + 50_000 }), ConflictException, 'PREBILL_AMOUNT_CHANGED');
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, { ...seen, amountDue: amountDue - 50_000, paid: paid - 50_000 }), ConflictException, 'PREBILL_AMOUNT_CHANGED');
+    db.pendingReturns = true;
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, seen), ConflictException, 'RETURN_PENDING');
+    db.pendingReturns = false;
+    db.session.status = 'SERVING';
+    await rejects(checkout.recordPrebillPrint(cashier, SESSION, seen), ConflictException, 'PREBILL_STALE');
+    expect(db.printed).toBe(2);
+  });
+});
 
 describe('CheckoutService.requestPayment (UC-E01 bước 1–3)', () => {
   const pending: UnservedLine = { orderLineId: 9, item: 'Nem chua rán (đĩa)', qty: 2, status: 'IN_PROGRESS' };
@@ -894,6 +921,10 @@ describe('RevenueReportService (UC-H01 A4, BR-H14)', () => {
 
     expect(await invoices.view(1)).toEqual(before.view);
     expect(await reports.revenueByTaxGroup(day, day)).toEqual(before.report);
+    // hóa đơn trả trước khi có cột chốt thành tiền: tính lại tiền nhưng vẫn giữ nhóm thuế đã ghi (BR-H13)
+    for (const l of db.invoices[0].lines) l.amount = null;
+    const old = await reports.revenueByTaxGroup(day, day);
+    expect(old.rows.map((r) => r.taxGroupId)).toEqual(before.report.rows.map((r) => r.taxGroupId));
     // hóa đơn chưa trả thì tính theo danh mục mới
     expect((await invoices.view(2)).lines).toMatchObject([{ orderLineId: 3, amount: 192_000, name: 'Két bia mới' }]);
   });

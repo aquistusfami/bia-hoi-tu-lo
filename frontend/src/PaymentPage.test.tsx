@@ -277,7 +277,10 @@ it('UC-E02: tờ in hóa đơn có số hóa đơn, bàn, thuế và tiền th�
   vi.stubGlobal('print', vi.fn())
   responses['/sessions/1/invoice'] = { invoices: [{
     ...invoice, status: 'PAID', paid: 100000, remaining: 0, issuedAt: new Date().toISOString(),
-    lines: [{ orderLineId: 1, name: 'Nem (Đĩa)', quantity: 2, unitPrice: 50000, amount: 100000 }],
+    lines: [ // hai lượt gọi cùng món in thành một dòng
+      { orderLineId: 1, name: 'Nem (Đĩa)', quantity: 1, unitPrice: 50000, amount: 50000 },
+      { orderLineId: 2, name: 'Nem (Đĩa)', quantity: 1, unitPrice: 50000, amount: 50000 },
+    ],
     taxLines: [{ taxGroupId: 1, rate: 8, taxAmount: 7407, netAmount: 92593 }],
     payments: [{ id: 3, method: 'CASH', status: 'SUCCEEDED', amount: 100000, tenderedAmount: 150000, changeAmount: 50000, excessAmount: 0 }],
   }] }
@@ -484,6 +487,84 @@ it('BR-E02: bàn chỉ có đồ ăn vẫn phải đọc món cho khách xác nh
   expect(host.querySelector('[aria-label="Thêm 1"]')).toBeNull()
   expect(host.textContent).not.toContain('Gửi quầy xác nhận')
   expect(called('/sessions/1/prebill')).toBe(0)
+})
+
+it('BR-E02: gọi nhiều lần thì gộp một món, phiếu kiểm đồ ghi từng lượt và không có giá; đồ trả trừ từ lượt sau', async () => {
+  responses['/sessions/1/returnable-lines'] = [
+    { ...lon, sentAt: '2026-12-25T11:43:00.000Z' },
+    { ...lon, lineId: 4, version: 7, qtyServed: 3, maxReturn: 3, sentAt: '2026-12-25T12:10:00.000Z' },
+  ]
+  await requestPayment(false)
+  expect(host.querySelectorAll('.return-line')).toHaveLength(1)
+  expect(host.textContent).toContain('Đã phục vụ 7')
+  expect(host.textContent).toContain('2 lượt gọi')
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+  await click('In phiếu kiểm đồ')
+  const slip = document.querySelector('.receipt')!.textContent!
+  expect(print).toHaveBeenCalledOnce()
+  expect(slip).toContain('PHIẾU KIỂM ĐỒ')
+  expect(slip).toContain('Bia lon (lon)7')
+  expect(slip.match(/Gọi lúc/g)).toHaveLength(2)
+  expect(slip).not.toMatch(/đ\b|₫|000/)
+  await act(async () => window.dispatchEvent(new Event('afterprint')))
+  for (let i = 0; i < 4; i++) await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Thêm 1"]')!.click())
+  await click('Gửi quầy xác nhận')
+  const [, init] = api.mock.calls.find(([p]) => p === '/sessions/1/return-requests')!
+  expect(JSON.parse(init.body).lines).toEqual([{ orderLineId: 4, quantity: 3, version: 7 }, { orderLineId: 3, quantity: 1, version: 6 }])
+  print.mockRestore()
+})
+
+it('UC-E01: gửi trả đồ mà mất phản hồi thì bỏ số đang chọn, bấm lại không trừ sang lượt gọi trước', async () => {
+  const line = { menuItemName: 'Bia Tiger', saleUnitName: 'chai', returnable: true, byBottle: false, bottlesPerUnit: null, qtyServed: 2, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 2, lineVersion: 1 }
+  const [first, second] = [{ ...line, lineId: 3, version: 6, sentAt: '2026-12-24T11:00:00Z', pending: null }, { ...line, lineId: 4, version: 7, sentAt: '2026-12-24T12:00:00Z', pending: null }]
+  responses['/sessions/1/request-payment'] = { unserved: [], itemsChecked: false }
+  responses['/sessions/1/returnable-lines'] = [first, second]
+  await requestPayment()
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Thêm 1"]')!.click())
+  responses['/sessions/1/returnable-lines'] = [first, { ...second, pending: { id: 9, quantity: 1, requestedBy: 'Lan', createdAt: '2026-12-24T13:00:00Z' } }]
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/return-requests') throw new TypeError('Failed to fetch')
+    return responses[path]
+  })
+  await click('Gửi quầy xác nhận')
+  await act(async () => { await new Promise((r) => setTimeout(r)) })
+  expect(host.textContent).toContain('Chờ quầy bia xác nhận 1 chai')
+  expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Gửi quầy xác nhận')!.disabled).toBe(true)
+})
+
+it('BR-E05: máy khác vừa giảm giá thì không in số cũ, hiện số mới', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+  await requestPayment()
+  responses['/sessions/1/prebill'] = { ...prebill, discountAmount: 10000, amountDue: 90000, remaining: 90000 }
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/prebill/prints') throw new ApiError('Máy khác vừa đổi giảm giá', 409, 'PREBILL_AMOUNT_CHANGED')
+    return responses[path]
+  })
+  await click('In tạm tính')
+  expect(print).not.toHaveBeenCalled()
+  expect(host.textContent).toContain('90.000đ')
+  print.mockRestore()
+})
+
+it('BR-E05: in tạm tính lần hai ghi In lần 2; máy chủ không đếm được thì không in', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+  await requestPayment()
+  responses['/sessions/1/prebill/prints'] = { printNo: 1 }
+  await click('In tạm tính')
+  expect(document.querySelector('.receipt')!.textContent).not.toContain('In lần')
+  await act(async () => window.dispatchEvent(new Event('afterprint')))
+  responses['/sessions/1/prebill/prints'] = { printNo: 2 }
+  await click('In tạm tính')
+  expect(document.querySelector('.receipt')!.textContent).toContain('In lần 2')
+  await act(async () => window.dispatchEvent(new Event('afterprint')))
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/prebill/prints') throw new Error('Mất kết nối')
+    return responses[path]
+  })
+  await click('In tạm tính')
+  expect(print).toHaveBeenCalledTimes(2)
+  expect(host.textContent).toContain('Mất kết nối')
+  print.mockRestore()
 })
 
 it('BR-E02: thu ngân đợi phục vụ kiểm đồ; kiểm hộ thì gửi PIN quản ca', async () => {

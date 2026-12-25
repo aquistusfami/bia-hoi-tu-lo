@@ -40,6 +40,7 @@ class ServiceSession {
   lineVersion
   itemsCheckedAt [0..1]
   itemsCheckedBy : Account [0..1]
+  prebillPrintCount
 }
 class SessionTable {
   attachedAt
@@ -102,6 +103,7 @@ class SaleUnit {
   price
   bottlesPerUnit [0..1]
   refundPerBottle [0..1]
+  returnable
 }
 class TaxGroup {
   name

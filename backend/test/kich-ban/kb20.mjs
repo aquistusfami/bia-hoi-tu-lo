@@ -1,7 +1,7 @@
 // Kịch bản 20 (#37, #34, #141) chạy qua HTTP trên backend thật: chia đều hoặc tách bill theo món (BR-E07, BR-H06).
 // Chạy: backend đang chạy ở cổng 3000 trên CSDL vừa seed, rồi `node test/kich-ban/kb20.mjs` (Node 24+). TABLE_ID chọn bàn trống, API_URL đổi địa chỉ backend nếu cần.
-// Phiên 1.000.000đ: đồ ăn 600.000 (2 gà rang muối, 1 lẩu riêu cua, 10 trà đá), bia rượu 400.000 (20 chai bia Hà Nội) → tỷ lệ 6:4.
-const API = process.env.API_URL || 'http://localhost:3000/api';
+// Phiên 1.000.000đ: đồ ăn 600.000 (2 mỳ xào bò nấm, 1 móng giò chiên, 10 trà đá), bia rượu 400.000 (20 chai bia Hà Nội) → tỷ lệ 6:4.
+const API = process.env.API || 'http://localhost:3000/api';
 const PASS = process.env.SEED_PASSWORD || 'Bia@2026';
 let step = 0;
 const results = [];
@@ -52,11 +52,11 @@ const unit = (item, name) => {
   if (!u) throw new Error(`Không thấy ${item} (${name}) trong thực đơn`);
   return { id: u.id, taxGroupId: m.taxGroupId };
 };
-const GA = unit('Gà rang muối', 'đĩa');
-const LAU = unit('Lẩu riêu cua', 'nồi');
+const MY = unit('Mỳ xào bò nấm', 'đĩa');
+const MONG = unit('Móng giò chiên', 'đĩa');
 const TRA = unit('Trà đá', 'cốc');
 const BIA = unit('Bia Hà Nội chai', 'chai');
-const FOOD = GA.taxGroupId;
+const FOOD = MY.taxGroupId;
 const ALCOHOL = BIA.taxGroupId;
 
 const tableId = Number(process.env.TABLE_ID || 5);
@@ -66,8 +66,8 @@ check('Mở phiên cho bàn, 3 khách', !!sessionId, `phiên ${sessionId}, bàn 
 
 await must(pv, 'POST', `/sessions/${sessionId}/orders/submit`, {
   lines: [
-    { saleUnitId: GA.id, qtyOrdered: 2 },
-    { saleUnitId: LAU.id, qtyOrdered: 1 },
+    { saleUnitId: MY.id, qtyOrdered: 2 },
+    { saleUnitId: MONG.id, qtyOrdered: 1 },
     { saleUnitId: TRA.id, qtyOrdered: 10 },
     { saleUnitId: BIA.id, qtyOrdered: 20 },
   ],
@@ -77,33 +77,33 @@ const orders = await must(pv, 'GET', `/sessions/${sessionId}/orders`);
 const lines = (Array.isArray(orders) ? orders : orders.orders).flatMap((o) => o.lines);
 const unitOf = (l) => l.saleUnitId ?? l.saleUnit?.id;
 const lineOf = (u) => lines.find((l) => unitOf(l) === u.id);
-for (const [t, u] of [[bep, GA], [bep, LAU], [qb, TRA], [qb, BIA]]) {
+for (const [t, u] of [[bep, MY], [bep, MONG], [qb, TRA], [qb, BIA]]) {
   await must(t, 'PATCH', `/order-lines/${lineOf(u).id}/status`, { action: 'START' });
   await must(t, 'PATCH', `/order-lines/${lineOf(u).id}/status`, { action: 'READY' });
 }
 for (const s of await must(pv, 'GET', `/sessions/${sessionId}/serve-lines`))
   if (s.qtyServable > 0) await must(pv, 'POST', `/order-lines/${s.lineId}/serve`, { quantity: s.qtyServable, version: s.version });
-check('Gọi 2 gà, 1 lẩu, 10 trà đá, 20 bia chai; bếp, quầy làm xong, phục vụ mang ra đủ', lines.length === 4);
+check('Gọi 2 mỳ, 1 móng giò, 10 trà đá, 20 bia chai; bếp, quầy làm xong, phục vụ mang ra đủ', lines.length === 4);
 
 await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
 await must(pv, 'POST', `/sessions/${sessionId}/items-checked`); // BR-E02
 let invs = (await must(tn, 'POST', `/sessions/${sessionId}/invoice`)).invoices;
 check('Yêu cầu thanh toán, lập 1 hóa đơn 1.000.000đ', invs.length === 1 && invs[0].amountDue === 1_000_000, `${invs[0].code} ${invs[0].amountDue}`);
 
-// --- Tách theo món: hóa đơn 2 nhận lẩu và 10 chai bia; phần chưa gán (gà, trà đá, 10 bia) ở hóa đơn đầu.
+// --- Tách theo món: hóa đơn 2 nhận móng giò và 10 chai bia; phần chưa gán (mỳ, trà đá, 10 bia) ở hóa đơn đầu.
 invs = (await must(tn, 'POST', `/sessions/${sessionId}/invoices/split`, {
   invoices: refs(invs),
   mode: 'BY_ITEM',
-  parts: [[], [{ orderLineId: lineOf(LAU).id, quantity: 1 }, { orderLineId: lineOf(BIA).id, quantity: 10 }]], // hóa đơn đầu để trống: nhận phần chưa gán
+  parts: [[], [{ orderLineId: lineOf(MONG).id, quantity: 1 }, { orderLineId: lineOf(BIA).id, quantity: 10 }]], // hóa đơn đầu để trống: nhận phần chưa gán
 })).invoices;
-check('Tách theo món: hóa đơn 2 có lẩu + 10 bia; tổng vẫn 1.000.000đ (BR-E07)',
+check('Tách theo món: hóa đơn 2 có móng giò + 10 bia; tổng vẫn 1.000.000đ (BR-E07)',
   invs.length === 2 && invs[0].amountDue === 550_000 && invs[1].amountDue === 450_000 && sum(amounts(invs)) === 1_000_000,
   amounts(invs).join(' + '));
 const qtyOf = (inv, u) => inv.lines.find((l) => l.orderLineId === lineOf(u).id)?.quantity ?? 0;
-check('Mỗi đơn vị thuộc đúng một hóa đơn: bia 10 + 10, lẩu 0 + 1',
+check('Mỗi đơn vị thuộc đúng một hóa đơn: bia 10 + 10, móng giò 0 + 1',
   qtyOf(invs[0], BIA) === 10 && qtyOf(invs[1], BIA) === 10 &&
-  qtyOf(invs[0], LAU) === 0 && qtyOf(invs[1], LAU) === 1 &&
-  qtyOf(invs[0], GA) === 2 && qtyOf(invs[1], GA) === 0 &&
+  qtyOf(invs[0], MONG) === 0 && qtyOf(invs[1], MONG) === 1 &&
+  qtyOf(invs[0], MY) === 2 && qtyOf(invs[1], MY) === 0 &&
   qtyOf(invs[0], TRA) === 10 && qtyOf(invs[1], TRA) === 0);
 
 let r = await call(tn, 'POST', `/sessions/${sessionId}/invoices/split`, {

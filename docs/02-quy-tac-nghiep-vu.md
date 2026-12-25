@@ -16,7 +16,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | Mã | Tham số | Mặc định |
 | --- | --- | --- |
 | P01 | Thời gian giữ bàn khi khách đặt đến muộn | 20 phút |
-| P02 | Thời lượng mặc định một lượt đặt bàn (dùng để kiểm tra trùng giờ) | 150 phút |
+| P02 | Thời lượng mặc định một lượt đặt bàn (dùng để kiểm tra trùng giờ) | 240 phút |
 | P03 | Khoảng đệm giữa hai lượt đặt trên cùng bàn | 30 phút |
 | P04 | Thời điểm bàn đã đặt không nhận khách vãng lai | 60 phút trước giờ đặt |
 | P05 | Giảm giá thu ngân được tự áp | ≤ 5% hóa đơn và ≤ 50.000đ |

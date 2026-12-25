@@ -110,7 +110,7 @@ describe.runIf(process.env.TV2_ISOLATED === '1')(
 
         // 14 – BR-D01, BR-D02, BR-G05. A01 có món đang chế biến trong seed.
         const old = await db.table.findUniqueOrThrow({
-          where: { code: 'A01' },
+          where: { code: '1' },
         });
         const { sessionId } = await db.sessionTable.findFirstOrThrow({
           where: { tableId: old.id, detachedAt: null },

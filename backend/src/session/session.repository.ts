@@ -61,6 +61,16 @@ export class SessionRepository {
     return tx.serviceSession.update({ where: { id: sessionId }, data: NOT_CHECKED });
   }
 
+  // BR-E05: gọi khi đã khóa hàng phiên; trả số lần in tính cả lần này.
+  async countPrebillPrint(sessionId: number, tx: DbTx): Promise<number> {
+    const { prebillPrintCount } = await tx.serviceSession.update({
+      where: { id: sessionId },
+      data: { prebillPrintCount: { increment: 1 } },
+      select: { prebillPrintCount: true },
+    });
+    return prebillPrintCount;
+  }
+
   markPaid(sessionId: number, tx: DbTx) {
     return tx.serviceSession.update({
       where: { id: sessionId },

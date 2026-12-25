@@ -14,10 +14,13 @@ class PreBillController <<control>> {
 // gửi đồ trả()
 // xác nhận trả()
 // lập tạm tính()
+// ghi lần in tạm tính()
 }
 class ServiceSession <<entity>> {
 status
 lineVersion
+prebillPrintCount
+// ghi một lần in tạm tính()
 // chuyển Chờ thanh toán()
 // tăng phiên bản dòng món()
 }
@@ -39,6 +42,7 @@ name
 price
 bottlesPerUnit [0..1]
 refundPerBottle [0..1]
+returnable
 // cho biết loại được trả()
 }
 class ReturnRequest <<entity>> {

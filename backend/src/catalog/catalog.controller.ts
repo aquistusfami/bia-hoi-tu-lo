@@ -13,6 +13,7 @@ const saleUnitSchema = z.object({
   price: z.number().int('Giá bán phải là số nguyên đồng').min(0, 'Giá bán phải >= 0'),
   bottlesPerUnit: z.number().int().positive().nullable().optional(),
   refundPerBottle: z.number().int().min(0).nullable().optional(),
+  returnable: z.boolean().optional(), // P07; bỏ trống khi sửa thì giữ nguyên
 });
 
 const createMenuItemSchema = z.object({

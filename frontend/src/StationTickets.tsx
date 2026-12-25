@@ -242,7 +242,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
           return (
             <article className={`ticket${late ? ' late' : ''}`} key={lines[0].orderId}>
               <header>
-                <span className="code">{lines[0].tableCodes.join(', ')}</span>
+                <span className="code">Bàn {lines[0].tableCodes.join(', ')}</span>
                 <span className="age">
                   {Math.max(...lines.map((l) => l.waitingMinutes))} phút{late ? ' · chậm' : ''}
                   {lines[0].sentAt && <small>gửi {new Date(lines[0].sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</small>}

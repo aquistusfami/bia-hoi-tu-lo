@@ -69,7 +69,7 @@ export function TableAdmin() {
       </form>
 
       <form onSubmit={saveTable} className="row">
-        <input ref={codeInput} required maxLength={10} aria-label="Mã bàn" placeholder="Mã bàn" value={table.code} onChange={(e) => setTable({ ...table, code: e.target.value })} />
+        <input ref={codeInput} required maxLength={10} aria-label="Số bàn" placeholder="Số bàn" value={table.code} onChange={(e) => setTable({ ...table, code: e.target.value })} />
         <input required type="number" min={1} max={100} aria-label="Sức chứa" placeholder="Sức chứa" value={table.capacity} onChange={(e) => setTable({ ...table, capacity: e.target.value })} />
         <select required aria-label="Khu vực" value={table.areaId} onChange={(e) => setTable({ ...table, areaId: e.target.value })}>
           <option value="">Khu vực</option>

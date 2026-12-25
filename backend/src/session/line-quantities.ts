@@ -53,18 +53,11 @@ export function applyServe(line: LineQty, quantity: number): LineChange {
   };
 }
 
-// ---- Trả đồ chai/lon/két (UC-E01 bước 5–7, BR-C08, BR-E03, BR-E04) ----
-
-/**
- * P07 "chỉ chai/lon nguyên nắp; bia hơi đã rót không trả": tham số chỉ là chữ, không có cờ trên món,
- * nên nhận biết đồ được trả bằng tên đơn vị bán, hoặc đơn vị có số chai (két). Chỉ sửa ở đây
- * (docs/dac-ta/nhom-c-phan-tich-thiet-ke.md mục 6).
- */
-export const RETURNABLE_UNIT_NAMES = ['chai', 'lon'] as const;
+// ---- Trả đồ chưa dùng (UC-E01 bước 5–7, BR-C08, BR-E03, BR-E04) ----
 
 /** Phần đơn vị bán cần cho trả đồ. */
 export interface ReturnUnit {
-  name: string;
+  returnable: boolean; // P07: quản ca khai báo trên đơn vị bán
   bottlesPerUnit: number | null;
   refundPerBottle: number | null;
 }
@@ -85,15 +78,6 @@ export interface ReturnChange {
   status: OrderLineStatus;
 }
 
-/** P07: đơn vị bán được trả. */
-export function isReturnable(unit: ReturnUnit): boolean {
-  const name = unit.name.trim().toLowerCase();
-  return (
-    (RETURNABLE_UNIT_NAMES as readonly string[]).includes(name) ||
-    unit.bottlesPerUnit != null
-  );
-}
-
 /**
  * Dòng két bán giá riêng trả theo chai, trừ theo giá hoàn mỗi chai (BR-E04).
  * Cùng điều kiện với BillingCalculator (refundPerBottle) để tính tiền khớp.
@@ -107,7 +91,7 @@ export function returnsByBottle(unit: ReturnUnit): boolean {
  * dòng két theo chai `(đã phục vụ − được miễn) × số chai/két − số chai đã trả`.
  */
 export function maxReturn(line: ReturnLineQty, unit: ReturnUnit): number {
-  if (!isReturnable(unit)) return 0;
+  if (!unit.returnable) return 0;
   if (returnsByBottle(unit))
     return Math.max(
       0,
@@ -126,9 +110,9 @@ export function applyReturn(
   unit: ReturnUnit,
   quantity: number,
 ): ReturnChange {
-  if (!isReturnable(unit))
+  if (!unit.returnable)
     throw new LineQuantityError(
-      'Món này không nhận trả (chỉ chai/lon nguyên nắp, P07)',
+      'Món này không nhận trả (chỉ chai/lon nguyên nắp, hàng đóng gói chưa bóc, P07)',
     );
   if (!Number.isInteger(quantity) || quantity < 0)
     throw new LineQuantityError('Số trả phải là số nguyên không âm');

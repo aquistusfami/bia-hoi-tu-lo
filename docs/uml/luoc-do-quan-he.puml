@@ -87,6 +87,7 @@ package "Danh mục (catalog)" as pkg_catalog {
     * price : INT
       bottles_per_unit : INT
       refund_per_bottle : INT
+    * returnable : BOOLEAN
   }
 }
 package "Đặt bàn (reservation)" as pkg_reservation {
@@ -124,6 +125,7 @@ package "Phiên & order (session)" as pkg_session {
     * line_version : INT
       items_checked_at : TIMESTAMPTZ
       items_checked_by_id : INT <<FK → account>>
+    * prebill_print_count : INT
   }
   entity "session_table" as session_table {
     * id : SERIAL <<PK>>

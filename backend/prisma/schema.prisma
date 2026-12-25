@@ -249,12 +249,13 @@ model MenuItem {
 }
 
 model SaleUnit {
-  id              Int    @id @default(autoincrement())
-  menuItemId      Int    @map("menu_item_id")
+  id              Int     @id @default(autoincrement())
+  menuItemId      Int     @map("menu_item_id")
   name            String // cốc, ca, chai, két, đĩa…
   price           Int // giá niêm yết đã gồm thuế (P14), đồng
-  bottlesPerUnit  Int?   @map("bottles_per_unit") // két: số chai (BR-E04)
-  refundPerBottle Int?   @map("refund_per_bottle") // két: giá hoàn mỗi chai (BR-E04)
+  bottlesPerUnit  Int?    @map("bottles_per_unit") // két: số chai (BR-E04)
+  refundPerBottle Int?    @map("refund_per_bottle") // két: giá hoàn mỗi chai (BR-E04)
+  returnable      Boolean @default(false) // khách trả lại được khi chưa mở, chưa bóc (P07, BR-C08)
 
   menuItem   MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
   orderLines OrderLine[]
@@ -299,19 +300,20 @@ model ReservationTable {
 // ---- session: Phiên & order ----
 
 model ServiceSession {
-  id               Int                 @id @default(autoincrement())
-  guestCount       Int                 @map("guest_count") // ≥ 1 (BR-A10)
-  openedAt         DateTime            @default(now()) @map("opened_at") @db.Timestamptz
-  closedAt         DateTime?           @map("closed_at") @db.Timestamptz
-  status           SessionStatus       @default(SERVING)
-  closeReason      SessionCloseReason? @map("close_reason") // chỉ khi status = CLOSED; null là đóng bình thường
-  writtenOffAmount Int?                @map("written_off_amount") // số còn phải trả lúc đóng thất thu, > 0; chỉ khi closeReason = WRITTEN_OFF (BR-E16)
-  qrToken          String              @unique @map("qr_token") // mã ngẫu nhiên (BR-B12)
-  assignedStaffId  Int                 @map("assigned_staff_id") // BR-A10, BR-F02
-  reservationId    Int?                @unique @map("reservation_id") // khách đã đặt (BR-A09)
-  lineVersion      Int                 @default(0) @map("line_version") // tăng mỗi lần dòng món của phiên đổi (gửi, hủy/đổi, trả); tạm tính so với số này (BR-E05, #52)
-  itemsCheckedAt   DateTime?           @map("items_checked_at") @db.Timestamptz // kiểm đồ xong lúc nào; có thêm món thì về null (BR-E02)
-  itemsCheckedById Int?                @map("items_checked_by_id")
+  id                Int                 @id @default(autoincrement())
+  guestCount        Int                 @map("guest_count") // ≥ 1 (BR-A10)
+  openedAt          DateTime            @default(now()) @map("opened_at") @db.Timestamptz
+  closedAt          DateTime?           @map("closed_at") @db.Timestamptz
+  status            SessionStatus       @default(SERVING)
+  closeReason       SessionCloseReason? @map("close_reason") // chỉ khi status = CLOSED; null là đóng bình thường
+  writtenOffAmount  Int?                @map("written_off_amount") // số còn phải trả lúc đóng thất thu, > 0; chỉ khi closeReason = WRITTEN_OFF (BR-E16)
+  qrToken           String              @unique @map("qr_token") // mã ngẫu nhiên (BR-B12)
+  assignedStaffId   Int                 @map("assigned_staff_id") // BR-A10, BR-F02
+  reservationId     Int?                @unique @map("reservation_id") // khách đã đặt (BR-A09)
+  lineVersion       Int                 @default(0) @map("line_version") // tăng mỗi lần dòng món của phiên đổi (gửi, hủy/đổi, trả); tạm tính so với số này (BR-E05, #52)
+  itemsCheckedAt    DateTime?           @map("items_checked_at") @db.Timestamptz // kiểm đồ xong lúc nào; có thêm món thì về null (BR-E02)
+  itemsCheckedById  Int?                @map("items_checked_by_id")
+  prebillPrintCount Int                 @default(0) @map("prebill_print_count") // số lần in tạm tính, từ lần 2 phiếu ghi "In lần N" (BR-E05)
 
   assignedStaff  Account        @relation("SessionAssignedStaff", fields: [assignedStaffId], references: [id])
   itemsCheckedBy Account?       @relation("SessionItemsCheckedBy", fields: [itemsCheckedById], references: [id])

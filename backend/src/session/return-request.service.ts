@@ -21,7 +21,6 @@ import type { SessionStatus } from '../generated/prisma/client.js';
 import { isChargeable } from './cancel-quantities.js';
 import {
   applyReturn,
-  isReturnable,
   LineQuantityError,
   maxReturn,
   returnsByBottle,
@@ -36,12 +35,13 @@ import type {
 import { ReturnRequestRepository } from './return-request.repository.js';
 import { SessionRepository } from './session.repository.js';
 
-/** Dòng kiểm đồ (UC-E01 bước 4): mọi món đã phục vụ còn tính tiền; đồ chai/lon/két kèm yêu cầu trả đang chờ. */
+/** Dòng kiểm đồ (UC-E01 bước 4): mọi món đã phục vụ còn tính tiền; mỗi lượt gọi một dòng, đồ được trả kèm yêu cầu đang chờ. */
 export interface ReturnableLineView {
   lineId: number;
+  sentAt: Date | null; // giờ gửi của lượt gọi, in trên phiếu kiểm đồ
   menuItemName: string;
   saleUnitName: string;
-  returnable: boolean; // chai/lon/két (P07): nhập được số trả
+  returnable: boolean; // P07: nhập được số trả
   byBottle: boolean; // dòng két: nhập số chai (BR-E04)
   bottlesPerUnit: number | null;
   qtyServed: number;
@@ -77,7 +77,7 @@ export interface PendingReturnView {
 const OPEN_SESSION: SessionStatus[] = ['SERVING', 'AWAITING_PAYMENT'];
 
 /** BR-G05: lý do ghi vào nhật ký. Trả đồ chỉ có một lý do theo BR-C08 (P07). */
-const RETURN_REASON = 'Khách trả chai/lon nguyên nắp chưa dùng (BR-C08, P07)';
+const RETURN_REASON = 'Khách trả đồ chưa mở, chưa bóc (BR-C08, P07)';
 const WITHDRAW_REASON = 'Khách giữ lại đồ, rút yêu cầu trả (UC-E01 A5)';
 
 const conflict = (code: string, message: string) =>
@@ -143,9 +143,10 @@ export class ReturnRequestService {
       )
       .map((l) => {
         const pending = l.returnRequests[0] ?? null;
-        const returnable = isReturnable(l.saleUnit);
+        const { returnable } = l.saleUnit;
         return {
           lineId: l.id,
+          sentAt: l.order.sentAt,
           menuItemName: l.saleUnit.menuItem.name,
           saleUnitName: l.saleUnit.name,
           returnable,
@@ -228,7 +229,7 @@ export class ReturnRequestService {
             'LINE_CHANGED',
             'Dòng món vừa thay đổi, tải lại danh sách',
           );
-        if (!isReturnable(unitOf(line)))
+        if (!unitOf(line).returnable)
           throw badRequest(
             'RETURN_NOT_ALLOWED',
             `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, P07)`,
