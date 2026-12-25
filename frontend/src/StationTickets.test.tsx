@@ -318,6 +318,7 @@ describe('StationTickets NV21 BR-B08 Chưa xong (vừa báo xong)', () => {
     saleUnitName: 'đĩa',
     note: 'không hành',
     undoableQty: 2,
+    qtyPrepared: 2,
     readyAt: '2026-12-25T11:00:00Z',
   }
 
@@ -352,7 +353,7 @@ describe('StationTickets NV21 BR-B08 Chưa xong (vừa báo xong)', () => {
     const undoBtn = () => host.querySelector<HTMLButtonElement>('details:not(.stock) .acts > button.secondary')!
     expect(undoBtn().textContent).toBe('Chưa xong')
     await act(async () => undoBtn().click())
-    expect(sent).toEqual([['/order-lines/10/status', { action: 'UNDO_READY', qty: 1 }]])
+    expect(sent).toEqual([['/order-lines/10/status', { action: 'UNDO_READY', qty: 1, qtyPrepared: 2 }]])
     expect(host.textContent).not.toContain('Vừa báo xong')
 
     // Lỗi khi gửi UNDO_READY vẫn hiện actionError và tải lại danh sách

@@ -43,7 +43,7 @@ const lockedLine = (
     qtyServed: 0,
     qtyCancelled: 0,
     version: 2,
-    saleUnit: { name: 'cốc', menuItem: { name: 'Bia hơi' } },
+    saleUnit: { name: 'cốc', menuItem: { name: 'Bia hơi', station: 'BAR' } },
     order: {
       id: 3,
       sessionId: 1,
@@ -78,6 +78,7 @@ function setup(opts: { line?: LockedLine | null } = {}) {
   };
   const gateway = {
     emitToRoom: vi.fn(() => void events.push('emit')),
+    notifyStation: vi.fn(() => void events.push('station')),
     notifyQr: vi.fn(() => void events.push('qr')),
   };
   const shift = {
@@ -187,15 +188,16 @@ describe('ServeService.serve (UC-C01)', () => {
     ).resolves.toMatchObject({ qtyServed: 1 });
   });
 
-  it('phát realtime sau commit: phòng phiên và trang QR (BR-B12)', async () => {
+  it('phát realtime sau commit: phòng phiên, bếp/quầy (BR-B08) và trang QR (BR-B12)', async () => {
     const { service, gateway, events } = setup();
     await service.serve(user(), 11, { quantity: 2, version: 2 });
-    expect(events).toEqual(['commit', 'emit', 'qr']);
+    expect(events).toEqual(['commit', 'emit', 'station', 'qr']);
     expect(gateway.emitToRoom).toHaveBeenCalledWith(
       'session:1',
       'line.served',
       expect.objectContaining({ lineId: 11, qtyServed: 2 }),
     );
+    expect(gateway.notifyStation).toHaveBeenCalledWith('BAR', 'line.served', { lineId: 11 });
     expect(gateway.notifyQr).toHaveBeenCalledWith(
       'qr-abc',
       'line.status_changed',

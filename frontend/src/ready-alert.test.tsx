@@ -102,6 +102,11 @@ it('NV21 BR-B08: line.ready_undone tải lại số chờ mang, hiện thông b�
     expect(host.querySelector('[data-undone]')!.textContent).toBe('')
     expect(beeps).toBe(1)
 
+    // Món khác vừa xong thì tin cũ không được che
+    await act(async () => handlers.get('line.ready_undone')!({ lineId: 8, menuItemName: 'Cơm rang thập cẩm', saleUnitName: 'đĩa', tableCodes: ['3'], qtyLeft: 0 }))
+    await act(async () => handlers.get('line.ready')!({ lineId: 9, menuItemName: 'Nem', saleUnitName: 'đĩa', tableCodes: ['5'] }))
+    expect(host.querySelector('[data-undone]')!.textContent).toBe('')
+
     // Đóng thủ công bằng dismissUndone
     api.mockResolvedValue([])
     await act(async () => handlers.get('line.ready_undone')!({ lineId: 8, menuItemName: 'Cơm rang thập cẩm', saleUnitName: 'đĩa', tableCodes: ['3'] }))

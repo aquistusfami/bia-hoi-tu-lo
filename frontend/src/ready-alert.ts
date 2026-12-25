@@ -57,7 +57,7 @@ export function useSoundBlocked() {
 export function useReadyAlert(on: boolean, areaIds: number[]) {
   const [waiting, setWaiting] = useState(0)
   const [fresh, setFresh] = useState<ReadyEvent[]>([])
-  const [undone, setUndone] = useState<ReadyEvent[]>([])
+  const [undone, setUndone] = useState<(ReadyEvent & { qtyLeft: number })[]>([])
   const latest = useRef(0) // phản hồi cũ về muộn không được xóa thông báo vừa hiện
   const load = useCallback(() => {
     if (!on) return
@@ -78,12 +78,12 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
   useRealtimeRooms(on ? areaIds.map((id) => `area:${id}`) : [])
   useRealtimeEvent<ReadyEvent>('line.ready', useCallback((e) => {
     if (!on) return
-    setUndone((list) => list.filter((l) => l.lineId !== e.lineId))
+    setUndone([]) // tin mới nhất được hiện, tin cũ không che món vừa xong
     setFresh((list) => [...list.filter((l) => l.lineId !== e.lineId), e])
     signal()
     load()
   }, [on, load]))
-  useRealtimeEvent<ReadyEvent>('line.ready_undone', useCallback((e) => {
+  useRealtimeEvent<ReadyEvent & { qtyLeft: number }>('line.ready_undone', useCallback((e) => {
     if (!on) return
     setUndone((list) => [...list.filter((l) => l.lineId !== e.lineId), e])
     load()

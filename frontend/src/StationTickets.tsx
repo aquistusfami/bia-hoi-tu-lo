@@ -42,6 +42,7 @@ interface StationReadyLine {
   saleUnitName: string
   note: string | null
   undoableQty: number
+  qtyPrepared: number
   readyAt: string | null
 }
 
@@ -128,7 +129,7 @@ function BatchActions({ batch, name, station, disabled, update }: {
 function ReadyUndoRow({ line, disabled, onUndo }: {
   line: StationReadyLine
   disabled: boolean
-  onUndo: (lineId: number, qty: number) => Promise<void>
+  onUndo: (line: StationReadyLine, qty: number) => Promise<void>
 }) {
   const [picked, setPicked] = useState<number | null>(null)
   const qty = Math.min(picked ?? line.undoableQty, line.undoableQty)
@@ -140,7 +141,7 @@ function ReadyUndoRow({ line, disabled, onUndo }: {
       </div>
       <form className="acts" onSubmit={(e) => {
         e.preventDefault()
-        void onUndo(line.lineId, qty).then(() => setPicked(null))
+        void onUndo(line, qty).then(() => setPicked(null))
       }}>
         {line.undoableQty > 1 && (
           <Stepper label={`Số chưa xong ${line.menuItemName}`} value={qty} min={1} max={line.undoableQty} disabled={disabled} onChange={setPicked} />
@@ -226,6 +227,7 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
   useRealtimeEvent('line.status_changed', loadQueue)
   useRealtimeEvent('ticket.table_changed', loadQueue)
   useRealtimeEvent('cancel.updated', loadQueue) // BR-C04: hủy xong thì số cần làm phải giảm
+  useRealtimeEvent('line.served', loadReady)
   useRealtimeEvent('menu.availability_changed', loadAll)
   useRealtimeEvent<{ menuItemName: string; lineId: number; tableCodes: string[]; qtyEffective: number; saleUnitName: string }>(
     'menu.sold_out_impacted',
@@ -270,13 +272,13 @@ export function StationTickets({ station }: { station: 'KITCHEN' | 'BAR' }) {
     }
   }
 
-  async function undoReady(lineId: number, qty: number) {
+  async function undoReady(line: StationReadyLine, qty: number) {
     setBusy(true)
     setActionError('')
     try {
-      await api(`/order-lines/${lineId}/status`, {
+      await api(`/order-lines/${line.lineId}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ action: 'UNDO_READY', qty }),
+        body: JSON.stringify({ action: 'UNDO_READY', qty, qtyPrepared: line.qtyPrepared }),
       })
     } catch (err) {
       setActionError((err as Error).message)

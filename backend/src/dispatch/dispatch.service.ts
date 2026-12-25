@@ -239,12 +239,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       saleUnitName: line.saleUnit.name,
       note: line.note,
       undoableQty: undoableQty(line),
+      qtyPrepared: line.qtyPrepared,
       readyAt: line.readyAt,
     }));
   }
 
   // UC-B02 bước 3–7, A1, A3, A7: cập nhật trạng thái món và thông báo sau khi lưu.
-  async updateLineStatus(lineId: number, action: StationLineAction, qty: number | undefined, user: AuthUser, device?: string) {
+  async updateLineStatus(lineId: number, action: StationLineAction, qty: number | undefined, user: AuthUser, device?: string, seenPrepared?: number) {
     const [existing] = await this.orderLines.findByIds([lineId]);
     if (!existing) throw new NotFoundException('Dòng món không tồn tại');
 
@@ -252,7 +253,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     this.assertStationAccess(station, user);
     const apply = async (tx?: DbTx) => {
       await this.currentShift.require(user.id, tx);
-      const line = await this.orderLines.applyStationStatus(lineId, action, qty, tx);
+      const line = await this.orderLines.applyStationStatus(lineId, action, qty, tx, seenPrepared);
       if ('before' in line) {
         // BR-G05: số lượng trước khi sửa lấy từ dòng đã khóa.
         await this.audit.record({
@@ -308,7 +309,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         `user:${updated.order.session.assignedStaffId}`,
         ...areaIds.map((a) => `area:${a}`),
       ];
-      this.realtime.emitToRooms(waiterRooms, action === 'READY' ? 'line.ready' : 'line.ready_undone', statusPayload);
+      if (action === 'READY') this.realtime.emitToRooms(waiterRooms, 'line.ready', statusPayload);
+      // Màn chi tiết bàn của người ngoài khu chỉ nghe phòng phiên; số còn lấy được để phục vụ khỏi bỏ sót phần đã xong.
+      else this.realtime.emitToRooms([...waiterRooms, `session:${updated.order.sessionId}`], 'line.ready_undone', { ...statusPayload, qtyLeft: undoableQty(updated) });
     }
 
     return statusPayload;

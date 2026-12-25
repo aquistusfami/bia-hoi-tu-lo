@@ -102,7 +102,7 @@ Biểu đồ hoạt động: [`activity-che-bien.puml`](../uml/nhom-b/activity-c
 - **A4 – Chuyển bàn trong lúc món đang chế biến** (bước 2–5): khi phục vụ thực hiện chuyển bàn (UC-D01), hệ thống tự động cập nhật tên bàn mới trên phiếu của bếp/quầy và phát thông báo đổi bàn mà không tạo lại order (BR-D02).
 - **A5 – Mất kết nối WebSocket và kết nối lại** (bước 2): khi mạng Wi-Fi chập chờn rồi có lại, màn hình bếp/quầy tự động gọi API tải lại toàn bộ danh sách phiếu đang mở từ CSDL để đảm bảo không sót phiếu (NFR04).
 - **A6 – Lỗi giữa mẻ có nhiều bàn** (bước 4 hoặc 6; ví dụ một bàn vừa hủy món): hệ thống ghi lần lượt từng dòng món, dừng ở dòng bị lỗi và báo lý do. Các bàn đã ghi trước đó giữ nguyên, danh sách tải lại để bếp/quầy thấy đúng phần còn phải báo.
-- **A7 – Báo xong nhầm** (sau bước 7 hoặc A1, A3): bếp/quầy chọn dòng món và số phần chưa mang ra cần đưa về **Đang làm** (mặc định là tất cả). Hệ thống từ chối nếu có yêu cầu hủy chờ xử lý hoặc số đã chuẩn bị vượt số còn hiệu lực. Hệ thống trừ số báo nhầm khỏi `qtyPrepared`, giữ `readyAt` nếu vẫn còn phần chờ mang ra, ghi nhật ký và báo phục vụ (BR-B08, BR-G05).
+- **A7 – Báo xong nhầm** (sau bước 7 hoặc A1, A3): bếp/quầy chọn dòng món và số phần chưa mang ra cần đưa về **Đang làm** (mặc định là tất cả). Hệ thống từ chối nếu số đã báo xong vừa bị máy khác thay đổi, có yêu cầu hủy chờ xử lý hoặc số đã chuẩn bị vượt số còn hiệu lực. Hệ thống trừ số báo nhầm khỏi `qtyPrepared`, giữ `readyAt` nếu vẫn còn phần chờ mang ra, ghi nhật ký và báo phục vụ (BR-B08, BR-G05).
 
 **Yêu cầu đặc biệt**
 

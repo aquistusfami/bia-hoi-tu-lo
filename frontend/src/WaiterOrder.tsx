@@ -45,21 +45,26 @@ const NOTE_CONFLICT: Record<string, string> = {
   'không đá': 'ít đá',
 }
 
+// Nhãn đã chọn đứng đầu ghi chú; phần sau là chữ gõ tay, giữ nguyên từng ký tự ("1,5 lít").
 function parseNote(note: string, presets: readonly string[]) {
-  const parts = note.split(',').map((s) => s.trim()).filter(Boolean)
-  const picked = new Set(parts.filter((p) => presets.includes(p)))
-  const free = parts.filter((p) => !presets.includes(p))
-  return { picked, free }
+  const picked = new Set<string>()
+  let free = note.trim()
+  for (;;) {
+    const chip = presets.find((p) => free === p || free.startsWith(`${p}, `))
+    if (!chip) return { picked, free }
+    picked.add(chip)
+    free = free.slice(chip.length + 2)
+  }
 }
 
 function nextNote(note: string, chip: string, presets: readonly string[]) {
   const { picked, free } = parseNote(note, presets)
   if (picked.has(chip)) picked.delete(chip)
   else {
-    if (NOTE_CONFLICT[chip]) picked.delete(NOTE_CONFLICT[chip])
+    picked.delete(NOTE_CONFLICT[chip])
     picked.add(chip)
   }
-  return [...presets.filter((p) => picked.has(p)), ...free].join(', ')
+  return [...presets.filter((p) => picked.has(p)), free].filter(Boolean).join(', ')
 }
 
 // initialSessionId: mở từ sơ đồ bàn khi chạm bàn đang có khách.

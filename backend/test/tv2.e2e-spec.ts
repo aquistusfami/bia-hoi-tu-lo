@@ -160,16 +160,18 @@ describe.runIf(process.env.TV2_ISOLATED === '1')(
           .send({ username: 'bep01', password: process.env.SEED_PASSWORD })
           .expect(200);
         const kitchen = 'Bearer ' + login.body.accessToken;
-        const changeStatus = (action: string) =>
+        const changeStatus = (action: string, status = 200, qtyPrepared?: number) =>
           api.patch('/api/order-lines/' + line.id + '/status')
-            .set('Authorization', kitchen).send({ action }).expect(200);
+            .set('Authorization', kitchen).send({ action, qtyPrepared }).expect(status);
         await changeStatus('READY');
         const ready = await api.get('/api/stations/KITCHEN/ready-lines')
           .set('Authorization', kitchen).expect(200);
         expect(ready.body).toContainEqual(expect.objectContaining({
           lineId: line.id, tableCodes: [dest.code], undoableQty: line.qtyOrdered,
         }));
-        expect((await changeStatus('UNDO_READY')).body).toMatchObject({
+        await changeStatus('UNDO_READY', 400);
+        await changeStatus('UNDO_READY', 409, line.qtyOrdered + 1);
+        expect((await changeStatus('UNDO_READY', 200, line.qtyOrdered)).body).toMatchObject({
           status: 'IN_PROGRESS', qtyPrepared: 0, readyAt: null,
         });
         expect(await db.auditLog.count({

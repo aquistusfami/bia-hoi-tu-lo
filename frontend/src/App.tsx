@@ -291,7 +291,7 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
             {readyUndone.length > 0 ? (
               <>
                 <div>
-                  <b>Bàn {readyUndone.at(-1)!.tableCodes.join(', ')}</b>: {readyUndone.at(-1)!.menuItemName} chưa xong, đừng ra lấy vội
+                  <b>Bàn {readyUndone.at(-1)!.tableCodes.join(', ')}</b>: {readyUndone.at(-1)!.menuItemName} {readyUndone.at(-1)!.qtyLeft > 0 ? `mới xong ${readyUndone.at(-1)!.qtyLeft} ${readyUndone.at(-1)!.saleUnitName}, phần còn lại chưa xong` : 'chưa xong, đừng ra lấy vội'}
                   {readyUndone.length > 1 && ` và ${readyUndone.length - 1} món khác`}
                 </div>
                 <button type="button" className="secondary" aria-label="Đã biết" onClick={dismissUndone}>✕</button>
@@ -337,10 +337,11 @@ function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
         {current === 'order' && <WaiterOrder key={`${floorRev}-${orderSession}`} userId={user.id} initialSessionId={orderSession} notes={[typedNotes, setTypedNotes]} />}
         {current === 'serve' && <ServeScreen key={serveRev} areaIds={areaIds} onDetail={setServingDetail} />}
         {current === 'station' && (
-          <>
-            <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
-            <StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
-          </>
+          <StationCancelPanel station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} />
+        )}
+        {/* Giữ chạy cả khi sang màn khác để có món mới vẫn kêu chuông. */}
+        {views.includes('station') && (
+          <div hidden={current !== 'station'}><StationTickets station={user.role === 'QUAY_BIA' ? 'BAR' : 'KITCHEN'} /></div>
         )}
         {current === 'returns' && <ReturnConfirmPanel />}
         {current === 'payment' && <PaymentPage key={orderSession} canCollect={user.role !== 'PHUC_VU'} isSupervisor={user.role === 'QUAN_CA'} initialSessionId={views.includes('order') ? undefined : orderSession} />}

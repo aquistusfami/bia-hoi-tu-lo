@@ -110,14 +110,14 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
       orderLines.findStationReadyLines.mockResolvedValue([line]);
       expect(await service.getStationReadyLines('KITCHEN', kitchenUser)).toEqual([{
         lineId: 11, tableCodes: ['A01'], menuItemName: 'Lạc rang', saleUnitName: 'đĩa',
-        note: null, undoableQty: 2, readyAt: now,
+        note: null, undoableQty: 2, qtyPrepared: 3, readyAt: now,
       }]);
     });
 
     it('kiểm ca, sửa và ghi nhật ký cùng giao dịch, chỉ báo phục vụ một lần', async () => {
-      const payload = await service.updateLineStatus(11, 'UNDO_READY', 2, kitchenUser, 'Máy bếp');
+      const payload = await service.updateLineStatus(11, 'UNDO_READY', 2, kitchenUser, 'Máy bếp', 5);
       expect(currentShift.require).toHaveBeenCalledWith(2, tx);
-      expect(orderLines.applyStationStatus).toHaveBeenCalledWith(11, 'UNDO_READY', 2, tx);
+      expect(orderLines.applyStationStatus).toHaveBeenCalledWith(11, 'UNDO_READY', 2, tx, 5);
       expect(audit.record).toHaveBeenCalledWith({
         action: 'READY_UNDONE', actorId: 2, device: 'Máy bếp', target: 'order_line:11', reason: 'Báo xong nhầm',
         before: { status: 'READY', qtyPrepared: 5 },
@@ -128,7 +128,7 @@ describe('DispatchService (UC-B02, UC-B03, BR-B05, BR-B06, BR-B09, BR-B10)', () 
       expect(audit.record.mock.calls[0][1]).toBe(tx);
       expect(realtime.notifyStation).toHaveBeenCalledWith('KITCHEN', 'line.status_changed', payload);
       expect(realtime.notifyQr).toHaveBeenCalledWith('qr', 'line.status_changed', expect.objectContaining({ qtyPrepared: 3 }));
-      expect(realtime.emitToRooms.mock.calls).toEqual([[['user:7', 'area:4'], 'line.ready_undone', payload]]);
+      expect(realtime.emitToRooms.mock.calls).toEqual([[['user:7', 'area:4', 'session:9'], 'line.ready_undone', { ...payload, qtyLeft: 2 }]]);
     });
 
     it('không phát sự kiện khi ghi nhật ký thất bại', async () => {

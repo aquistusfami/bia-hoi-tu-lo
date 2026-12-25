@@ -38,11 +38,11 @@ export class OrderLineService {
 
   async findStationReadyLines(station: PrepStation) {
     const lines = await this.orders.findStationReadyLines(station);
-    return lines.filter((line) => undoableQty(line) > 0).slice(0, 20);
+    return lines.filter((line) => undoableQty(line) > 0);
   }
 
   // UC-B02 / BR-B08, BR-C01: báo xong hoặc sửa số lượng báo nhầm.
-  async applyStationStatus(lineId: number, action: StationLineAction, qtyPreparedDelta?: number, tx?: DbTx) {
+  async applyStationStatus(lineId: number, action: StationLineAction, qtyPreparedDelta?: number, tx?: DbTx, seenPrepared?: number) {
     const run = async (db: DbTx) => {
       const line = await this.orders.findLineWithOrderForUpdate(lineId, db);
       if (!line) throw new NotFoundException('Dòng món không tồn tại');
@@ -64,6 +64,10 @@ export class OrderLineService {
         }
         if (await this.cancelRequests.countOpenForLine(lineId, db)) {
           throw new ConflictException('Dòng món đang có yêu cầu hủy chờ xử lý');
+        }
+        // Hai máy cùng sửa một lần báo nhầm: máy sau phải xem số mới rồi mới bấm tiếp.
+        if (seenPrepared !== undefined && seenPrepared !== line.qtyPrepared) {
+          throw new ConflictException('Số đã báo xong vừa thay đổi, xem lại rồi bấm tiếp');
         }
         const quantity = qtyPreparedDelta ?? available;
         if (!Number.isInteger(quantity) || quantity < 1 || quantity > available) {

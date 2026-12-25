@@ -518,6 +518,12 @@ describe('WaiterOrder NV05 ghi chú một chạm', () => {
     expect(input().value).toBe('ít cay, không hành, thêm chanh')
     expect(chipButton('ít cay').getAttribute('aria-pressed')).toBe('true')
 
+    // Chữ gõ tay giữ nguyên từng ký tự, kể cả khi có chữ trùng nhãn ở giữa câu
+    await typeNote('chia 1,5 phần, ít cay, còn lại thường')
+    await act(async () => chipButton('không hành').click())
+    expect(input().value).toBe('không hành, chia 1,5 phần, ít cay, còn lại thường')
+    await typeNote('ít cay, không hành, thêm chanh')
+
     // Cặp loại trừ: chạm "không cay" thay "ít cay"
     await act(async () => chipButton('không cay').click())
     expect(input().value).toBe('không cay, không hành, thêm chanh')

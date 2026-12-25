@@ -135,15 +135,22 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
       expect(orders.updateStationStatus).not.toHaveBeenCalled();
     });
 
+    it('hai máy cùng sửa một lần báo nhầm: máy sau thấy số cũ thì bị từ chối', async () => {
+      orders.findLineWithOrderForUpdate.mockResolvedValue({ ...ready, qtyPrepared: 4 });
+      await expect(service.applyStationStatus(1, 'UNDO_READY', 1, undefined, 5)).rejects.toThrow(ConflictException);
+      expect(orders.updateStationStatus).not.toHaveBeenCalled();
+      expect(await service.applyStationStatus(1, 'UNDO_READY', 1, undefined, 4)).toMatchObject({ qtyPrepared: 3 });
+    });
+
     it('chặn phiên đã đóng', async () => {
       orders.findLineWithOrderForUpdate.mockResolvedValue({ ...ready, order: { session: { status: 'CLOSED' } } });
       await expect(service.applyStationStatus(1, 'UNDO_READY')).rejects.toThrow(BadRequestException);
     });
 
-    it('lọc trước khi lấy 20 dòng, kể cả dòng mới xong một phần', async () => {
+    it('liệt kê đủ dòng còn sửa được, kể cả dòng mới xong một phần', async () => {
       const lines = Array.from({ length: 21 }, (_, id) => ({ ...ready, id, status: 'IN_PROGRESS', qtyPrepared: 2 }));
       orders.findStationReadyLines.mockResolvedValue([{ ...ready, qtyCancelled: 1 }, ...lines]);
-      expect(await service.findStationReadyLines('BAR')).toEqual(lines.slice(0, 20));
+      expect(await service.findStationReadyLines('BAR')).toEqual(lines);
     });
   });
 
