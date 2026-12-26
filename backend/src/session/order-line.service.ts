@@ -153,7 +153,8 @@ export class OrderLineService {
       }
     }
 
-    const lines = await this.orders.findReadyLines(areaIds);
+    // BR-B09: đã chuyển bàn sang khu khác thì người phụ trách phiên vẫn phải thấy món chờ mang.
+    const lines = await this.orders.findReadyLines(areaIds, areaId === undefined ? user.id : undefined);
     return lines
       .filter((l) => {
         const effectiveQty = l.qtyOrdered - l.qtyCancelled;

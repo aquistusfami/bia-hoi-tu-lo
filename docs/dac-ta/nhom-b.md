@@ -160,7 +160,7 @@ Biểu đồ hoạt động: [`activity-bao-het-mon.puml`](../uml/nhom-b/activit
 **Luồng sự kiện chính**
 
 1. Phục vụ mở màn hình tổng quan khu vực phụ trách (hoặc tab "Món chờ mang ra").
-2. Hệ thống truy vấn và hiển thị danh sách các dòng món ở trạng thái **Sẵn sàng** (hoặc có phần `qtyPrepared > qtyServed`) thuộc các phiên trong khu vực của nhân viên, sắp xếp theo thời gian báo sẵn sàng lâu nhất lên đầu.
+2. Hệ thống truy vấn và hiển thị danh sách các dòng món ở trạng thái **Sẵn sàng** (hoặc có phần `qtyPrepared > qtyServed`) thuộc các phiên trong khu vực của nhân viên và các phiên do chính nhân viên đó phụ trách nhưng đã chuyển bàn sang khu khác (BR-B09), sắp xếp theo thời gian báo sẵn sàng lâu nhất lên đầu.
 3. Khi bếp/quầy báo sẵn sàng một món mới (UC-B02), hệ thống đẩy thông báo real-time qua WebSocket, phát âm báo/rung nhẹ và tự động cập nhật danh sách mà không cần tải lại trang (BR-B09).
 4. Phục vụ đối chiếu bàn, nhận món tại quầy/bếp và bấm vào dòng món để chuyển sang ghi nhận đã phục vụ (UC-C01). Use case kết thúc.
 

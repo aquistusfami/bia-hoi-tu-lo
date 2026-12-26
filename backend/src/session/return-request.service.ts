@@ -232,7 +232,7 @@ export class ReturnRequestService {
         if (!unitOf(line).returnable)
           throw badRequest(
             'RETURN_NOT_ALLOWED',
-            `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, P07)`,
+            `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, hàng đóng gói chưa bóc, P07)`,
           );
         await this.assertNotBilled(line, tx); // BR-E15
         if (await this.returns.findPendingForLine(line.id, tx))
