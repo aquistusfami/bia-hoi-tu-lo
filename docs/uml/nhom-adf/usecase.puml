@@ -41,6 +41,10 @@ TN --> F05
 
 QC --> A03
 QC --> G04
+note bottom of QC
+  Quản ca có tất cả quyền của
+  nhân viên phục vụ và thu ngân.
+end note
 
 G04 .> F04 : <<extend>>\n(khách bỏ về, ghi thất thu)
 
