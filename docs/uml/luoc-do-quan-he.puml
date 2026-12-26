@@ -122,6 +122,8 @@ package "Phiên & order (session)" as pkg_session {
     * assigned_staff_id : INT <<FK → account>>
       reservation_id : INT <<FK, UQ>>
     * line_version : INT
+      items_checked_at : TIMESTAMPTZ
+      items_checked_by_id : INT <<FK → account>>
   }
   entity "session_table" as session_table {
     * id : SERIAL <<PK>>

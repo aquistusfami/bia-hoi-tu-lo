@@ -38,6 +38,8 @@ class ServiceSession {
   qrToken
   assignedStaff : Account
   lineVersion
+  itemsCheckedAt [0..1]
+  itemsCheckedBy : Account [0..1]
 }
 class SessionTable {
   attachedAt

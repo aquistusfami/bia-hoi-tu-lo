@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PaymentPage } from './PaymentPage'
+import { useRealtimeEvent } from './realtime'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 const api = vi.hoisted(() => vi.fn())
@@ -439,4 +440,62 @@ it('BR-E12: máy khác vừa tách hóa đơn thì tải lại mọi hóa đơn,
   await pay()
   expect(host.querySelector('.checkout-summary')?.textContent).toContain('Còn lại50.000đ')
   expect(host.textContent).not.toContain('Đã thanh toán đủ')
+})
+
+const lon = { lineId: 3, menuItemName: 'Bia lon', saleUnitName: 'lon', byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
+const called = (path: string) => api.mock.calls.filter(([p]) => p === path).length
+
+it('BR-E02: phục vụ đã kiểm đồ thì thu ngân mở bàn vào thẳng tạm tính', async () => {
+  responses['/checkout/sessions'] = [{ id: 1, tables: ['A01'], status: 'AWAITING_PAYMENT', guestCount: 2, openedAt: new Date().toISOString(), itemsCheckedBy: 'Lan' }]
+  responses['/sessions/1/returnable-lines'] = [lon]
+  responses['/sessions/1/request-payment'] = { unserved: [], itemsChecked: true }
+  await act(async () => root.render(<PaymentPage canCollect isSupervisor={false} initialSessionId={1} />))
+  expect(host.textContent).not.toContain('Kiểm đồ trả lại')
+  expect(host.textContent).toContain('Tạm tính lúc')
+  await click('Danh sách bàn')
+  expect(host.textContent).toContain('Đã kiểm đồ: Lan')
+})
+
+it('BR-E02: chưa kiểm đồ thì phải bấm Đã kiểm đồ, ghi lại rồi mới lập tạm tính', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  expect(called('/sessions/1/prebill')).toBe(0)
+  await click('Đã kiểm đồ')
+  expect(called('/sessions/1/items-checked')).toBe(1)
+  expect(host.textContent).toContain('Tạm tính lúc')
+})
+
+it('BR-E02: máy chủ từ chối ghi kiểm đồ thì chưa lập tạm tính', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/items-checked') throw new ApiError('Còn đồ trả chờ quầy bia xác nhận', 409, 'RETURN_PENDING')
+    return responses[path]
+  })
+  await click('Đã kiểm đồ')
+  expect(host.textContent).toContain('Còn đồ trả chờ quầy bia xác nhận')
+  expect(called('/sessions/1/prebill')).toBe(0)
+})
+
+it('BR-E02: đang mở bàn thì tự sang tạm tính khi phục vụ kiểm đồ xong ở máy khác', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  const handler = vi.mocked(useRealtimeEvent).mock.calls.filter(([e, h]) => e === 'session.items_checked' && h.length === 1).at(-1)![1]
+  await act(async () => handler({ sessionId: 2 }))
+  expect(called('/sessions/1/prebill')).toBe(0)
+  await act(async () => handler({ sessionId: 1 }))
+  expect(host.textContent).toContain('Tạm tính lúc')
+  expect(called('/sessions/1/items-checked')).toBe(0)
+})
+
+it('BR-E02: đang nhập dở đồ trả mà máy khác kiểm xong thì giữ số đang nhập', async () => {
+  responses['/sessions/1/returnable-lines'] = [lon]
+  await requestPayment()
+  await act(async () => host.querySelector<HTMLButtonElement>('.return-line [aria-label="Thêm 1"]')!.click())
+  const handler = vi.mocked(useRealtimeEvent).mock.calls.filter(([e, h]) => e === 'session.items_checked' && h.length === 1).at(-1)![1]
+  await act(async () => handler({ sessionId: 1 }))
+  expect(called('/sessions/1/prebill')).toBe(0)
+  expect(host.textContent).toContain('Máy khác vừa xác nhận đã kiểm đồ')
+  await click('Sang tạm tính')
+  expect(host.textContent).toContain('Tạm tính lúc')
 })

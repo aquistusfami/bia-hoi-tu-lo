@@ -109,6 +109,7 @@ function setup(
         opts.target === undefined ? targetSession() : opts.target,
       ),
     bumpLineVersion: vi.fn().mockResolvedValue(undefined),
+    clearItemsChecked: vi.fn().mockResolvedValue(undefined),
   };
   const guard = { lockedLineIds: vi.fn().mockResolvedValue(opts.billed ?? []) };
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
@@ -181,6 +182,7 @@ describe('LineReplacementService.transferMisserved (UC-C02 A8, BR-C09)', () => {
     // BR-E05: tạm tính cũ của cả hai phiên hết hiệu lực.
     expect(s.sessions.bumpLineVersion).toHaveBeenCalledWith(1, tx);
     expect(s.sessions.bumpLineVersion).toHaveBeenCalledWith(2, tx);
+    expect(s.sessions.clearItemsChecked.mock.calls).toEqual([[2, tx]]); // BR-E02: chỉ bàn có thêm món
     expect(r).toEqual({
       sourceLineId: 11,
       sourceSessionId: 1,

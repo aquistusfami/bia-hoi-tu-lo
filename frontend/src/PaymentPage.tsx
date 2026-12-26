@@ -10,7 +10,7 @@ import { SplitEditor } from './SplitBill'
 import { mergeInvoices, type SessionInvoices, splittable } from './split-bill'
 
 // UC-E01 Kiểm đồ, tạm tính (NV13), UC-E02 Thanh toán (NV14). API: backend/src/payment/payment.controller.ts.
-interface Session { id: number; lineVersion: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[] }
+interface Session { id: number; lineVersion: number; status: 'SERVING' | 'AWAITING_PAYMENT'; guestCount: number; openedAt: string; tables: string[]; itemsCheckedBy: string | null }
 interface Unserved { orderLineId: number; item: string; qty: number; status: string }
 interface Line { orderLineId: number; name: string | null; quantity: number; unitPrice: number; amount: number }
 interface TaxLine { taxGroupId: number; rate: number; taxAmount: number; netAmount: number }
@@ -107,6 +107,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
     if (!selected || sessionId === selected.id) load()
   }, [selected, invalidate, load]))
   useRealtimeEvent('session.awaiting_payment', load)
+  useRealtimeEvent('session.items_checked', load)
   useRealtimeEvent('reconnected', load)
 
   // BR-E14, BR-E16: đóng phiên hoặc ghi thất thu thì bỏ bàn khỏi cả hai danh sách ngay.
@@ -139,7 +140,7 @@ export function PaymentPage({ canCollect, isSupervisor, initialSessionId }: { ca
               {list.map((s) => (
                 <tr key={s.id} className={s.status === 'AWAITING_PAYMENT' ? 'due-row' : ''}>
                   <td><button className={s.status === 'AWAITING_PAYMENT' ? '' : 'secondary'} onClick={() => { setRevision(0); setWriteOff(null); setSelected(s) }}>{tableNames(s)}</button></td>
-                  <td>{s.status === 'AWAITING_PAYMENT' ? <strong>Chờ thanh toán</strong> : 'Đang phục vụ'}</td>
+                  <td>{s.status === 'AWAITING_PAYMENT' ? <strong>Chờ thanh toán</strong> : 'Đang phục vụ'}{s.itemsCheckedBy && <div className="muted">Đã kiểm đồ: {s.itemsCheckedBy}</div>}</td>
                   <td className="num">{s.guestCount}</td>
                   <td className="num">{time(s.openedAt)}</td>
                 </tr>
@@ -167,6 +168,9 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   const [unserved, setUnserved] = useState<Unserved[]>([])
   // BR-E02: kiểm đồ (UC-E01 bước 4–7) xong mới lập tạm tính; ReturnEntryPanel báo qua onChecked.
   const [checked, setChecked] = useState(false)
+  const [checkedElsewhere, setCheckedElsewhere] = useState(false) // máy khác kiểm xong khi máy này đang nhập dở đồ trả
+  const entering = useRef(false)
+  const noteEntering = useCallback((on: boolean) => { entering.current = on }, [])
   // BR-E05: chưa xác minh được phiếu tạm tính; 'login' khi máy chủ báo hết phiên đăng nhập (401).
   const [verifyWarning, setVerifyWarning] = useState<'unverified' | 'login' | null>(null)
   const [bill, setBill] = useState<PreBill | null>(null)
@@ -273,17 +277,18 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
 
   // UC-E01 bước 1–3: sang Chờ thanh toán; hết món chưa phục vụ và đã kiểm đồ thì tính tạm tính.
   const requestPayment = useCallback(() =>
-    api<{ unserved: Unserved[] }>(`/sessions/${session.id}/request-payment`, { method: 'POST' })
-      .then(({ unserved }) => {
+    api<{ unserved: Unserved[]; itemsChecked: boolean }>(`/sessions/${session.id}/request-payment`, { method: 'POST' })
+      .then((r) => {
         setRequested(true)
-        setUnserved(unserved)
-        return unserved
+        setUnserved(r.unserved)
+        return r
       }), [session.id])
 
   function request() {
     return run(async () => {
-      const pending = await requestPayment()
-      if (pending.length || !checked) setBill(null)
+      const { unserved, itemsChecked } = await requestPayment()
+      if (itemsChecked) setChecked(true) // BR-E02: phục vụ đã kiểm đồ ở máy khác
+      if (unserved.length || !(checked || itemsChecked)) setBill(null)
       else await prebill()
     })
   }
@@ -292,14 +297,28 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
   useEffect(() => {
     if (session.status !== 'AWAITING_PAYMENT') return
     void requestPayment()
+      .then(({ unserved, itemsChecked }) => {
+        if (unserved.length || !itemsChecked) return
+        setChecked(true)
+        return run(prebill)
+      })
       .catch((err: Error) => { setRequested(false); setError(err.message) })
       .finally(() => setBusy(false))
-  }, [session.status, requestPayment])
+  }, [session.status, requestPayment, run, prebill])
 
   const onChecked = useCallback(() => {
+    setCheckedElsewhere(false)
     setChecked(true)
     void run(prebill)
   }, [run, prebill])
+
+  // BR-E02: thu ngân đang mở bàn thì phục vụ vừa kiểm đồ xong ở máy khác.
+  useRealtimeEvent<{ sessionId: number }>('session.items_checked', useCallback(({ sessionId }) => {
+    if (sessionId !== session.id || !requested || checked) return
+    setUnserved([]) // máy chủ chỉ ghi khi không còn món chưa phục vụ
+    if (entering.current) return setCheckedElsewhere(true) // giữ số đồ trả đang nhập, kẻo khách bị tính cả đồ đã trả
+    onChecked()
+  }, [session.id, requested, checked, onChecked]))
 
   // Khách mang thêm đồ ra trả sau khi đã có tạm tính: kiểm đồ lại, tạm tính cũ bỏ.
   const recheck = () => {
@@ -376,7 +395,15 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
       )}
 
       {requested && !busy && unserved.length === 0 && !checked && !invoices && (
-        <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} />
+        <>
+          {checkedElsewhere && (
+            <div className="notice" role="status">
+              <p>Máy khác vừa xác nhận đã kiểm đồ. Khách có trả đồ thì gửi quầy xác nhận trước khi sang tạm tính.</p>
+              <button type="button" className="secondary" onClick={onChecked}>Sang tạm tính</button>
+            </div>
+          )}
+          <ReturnEntryPanel sessionId={session.id} onChecked={onChecked} onEntering={noteEntering} />
+        </>
       )}
 
       {bill && !invoices && (

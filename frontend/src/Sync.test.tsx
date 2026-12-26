@@ -196,11 +196,11 @@ it('UC-C02 A2: bếp chỉ dừng được tối đa phần chưa làm', async (
   expect(bodyOf('/cancel-requests/9/station-response')).toEqual({ stoppableQty: 1, finished: false })
 })
 
-it('UC-E01 BR-C08: gửi đúng số đồ trả đã chọn, đã chọn thì không bấm được "Không có đồ trả"', async () => {
+it('UC-E01 BR-C08: gửi đúng số đồ trả đã chọn, đã chọn thì không bấm được "Đã kiểm đồ"', async () => {
   const line = { lineId: 3, menuItemName: 'Bia chai', saleUnitName: 'chai', byBottle: false, bottlesPerUnit: null, qtyServed: 4, qtyWaived: 0, qtyReturned: 0, bottlesReturned: 0, maxReturn: 4, version: 6, pending: null }
   api.mockResolvedValue([line])
   await act(async () => root.render(<ReturnEntryPanel sessionId={7} onChecked={vi.fn()} />))
-  const none = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Không có đồ trả')!
+  const none = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Đã kiểm đồ')!
   expect(none.disabled).toBe(false)
   await clickLabel('Thêm 1')
   await clickLabel('Thêm 1')

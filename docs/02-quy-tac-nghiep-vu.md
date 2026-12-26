@@ -106,7 +106,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
 | BR-E01 | Yêu cầu thanh toán thì phiên sang Chờ thanh toán; dòng món đã gửi nhưng chưa phục vụ phải được phục vụ hoặc hủy (BR-C04) trước khi lập tạm tính. | NV13 | Ràng buộc |
-| BR-E02 | Kiểm đồ diễn ra trước tạm tính; bắt buộc với đồ uống chai/lon/két, nhân viên nhập số trả lại theo BR-C08. | NV26 | Ràng buộc |
+| BR-E02 | Kiểm đồ diễn ra trước tạm tính; bắt buộc với đồ uống chai/lon/két, nhân viên nhập số trả lại theo BR-C08. Thường phục vụ kiểm đồ cùng khách tại bàn rồi xác nhận đã kiểm đồ, thu ngân lập tạm tính tại quầy; thu ngân, quản ca kiểm được khi hỗ trợ. Hệ thống ghi người và giờ xác nhận. Phiên có thêm món (gọi thêm, nhận món mang nhầm, gộp phiên) thì phải kiểm lại. | NV26 | Ràng buộc |
 | BR-E03 | Số lượng tính tiền theo công thức trên, không âm; thành tiền dòng = số lượng tính tiền × đơn giá đã chốt lúc gọi (BR-B02). | NV26, NV13 | Tính toán |
 | BR-E04 | Chai trả lại từ két bán giá riêng được giảm theo giá hoàn mỗi chai khai báo trên đơn vị bán "két", không theo giá lẻ. | NV26 | Tính toán |
 | BR-E05 | Phiếu tạm tính chỉ để xem, không thu tiền; có thay đổi dòng món sau đó thì tạm tính cũ hết hiệu lực. | NV13 | Ràng buộc |

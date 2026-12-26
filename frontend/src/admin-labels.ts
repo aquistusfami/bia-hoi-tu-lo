@@ -32,7 +32,7 @@ const actions: Record<string, string> = {
   CANCEL_APPROVED: 'Duyệt hủy món', CANCEL_CONFIRMED: 'Xác nhận hủy món', CANCEL_DENIED: 'Từ chối hủy món',
   CANCEL_ESCALATED: 'Chuyển quản ca duyệt hủy', CANCEL_KEPT: 'Giữ lại món', CANCEL_REQUESTED: 'Yêu cầu hủy món',
   ITEM_MISSERVED_TRANSFERRED: 'Chuyển món giao nhầm', ITEM_WAIVED: 'Miễn tiền món', LINE_LINKED: 'Liên kết món thay',
-  RETURN_CONFIRMED: 'Xác nhận trả đồ', RETURN_REQUESTED: 'Yêu cầu trả đồ', RETURN_WITHDRAWN: 'Rút yêu cầu trả đồ',
+  ITEMS_CHECKED: 'Kiểm đồ xong', RETURN_CONFIRMED: 'Xác nhận trả đồ', RETURN_REQUESTED: 'Yêu cầu trả đồ', RETURN_WITHDRAWN: 'Rút yêu cầu trả đồ',
   INVOICE_DISCOUNTED: 'Giảm giá hóa đơn', INVOICE_DISCOUNT_REMOVED: 'Bỏ giảm giá',
   INVOICE_MERGED: 'Gộp hóa đơn', INVOICE_OPENED: 'Mở hóa đơn', INVOICE_RECALCULATED: 'Tính lại hóa đơn',
   INVOICE_SPLIT: 'Tách hóa đơn', PAYMENT_REQUESTED: 'Yêu cầu thanh toán', PAYMENT_RECORDED: 'Ghi nhận thanh toán',

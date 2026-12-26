@@ -125,6 +125,9 @@ await must(pv, 'POST', `/sessions/${sessionId}/return-requests`, {
 r = await call(pv, 'POST', `/sessions/${sessionId}/prebill`);
 check('Ghi trả 5 chai trong két, 2 lon Tiger; quầy bia chưa xác nhận: 409 RETURN_PENDING (UC-E01 A5)', r.status === 409 && r.data.code === 'RETURN_PENDING', r.data.message);
 
+r = await call(pv, 'POST', `/sessions/${sessionId}/items-checked`);
+check('Quầy bia chưa xác nhận: chưa ghi được đã kiểm đồ, 409 RETURN_PENDING (BR-E02)', r.status === 409 && r.data.code === 'RETURN_PENDING', r.data.message);
+
 r = await call(pv, 'GET', '/return-requests/pending');
 check('Phục vụ không xác nhận đồ trả thay quầy bia: 403 (BR-G01)', r.status === 403, `${r.status}`);
 
@@ -132,6 +135,14 @@ const pending = (await must(qb, 'GET', '/return-requests/pending')).filter((p) =
 for (const p of pending)
   await must(qb, 'POST', `/return-requests/${p.id}/confirm`, { confirmedQty: p.byBottle ? 5 : 1 });
 check('Quầy bia nhận đủ 5 chai, nhưng chỉ thấy 1 lon (UC-E01 A4)', pending.length === 2);
+
+r = await call(qb, 'POST', `/sessions/${sessionId}/items-checked`);
+check('Quầy bia không ghi đã kiểm đồ thay phục vụ: 403 (BR-G01)', r.status === 403, `${r.status}`);
+await must(pv, 'POST', `/sessions/${sessionId}/items-checked`);
+r = await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
+list = await must(tn, 'GET', '/checkout/sessions');
+row = list.find((s) => s.id === sessionId);
+check('Phục vụ kiểm đồ xong: thu ngân thấy đã kiểm, ai kiểm (BR-E02)', r.itemsChecked === true && !!row?.itemsCheckedBy, row?.itemsCheckedBy);
 
 // Thành tiền: két 380.000 − 5 × 19.000 = 285.000; Tiger (4 − 1) × 25.000 = 75.000; lạc 20.000; nem đã hủy.
 const pre1 = await must(pv, 'POST', `/sessions/${sessionId}/prebill`);
@@ -155,7 +166,8 @@ const tra = lineOf(TRA_DA);
 await must(qb, 'PATCH', `/order-lines/${tra.id}/status`, { action: 'START' });
 await must(qb, 'PATCH', `/order-lines/${tra.id}/status`, { action: 'READY' });
 await serveAll();
-await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
+r = await must(tn, 'POST', `/sessions/${sessionId}/request-payment`);
+check('Gọi thêm sau khi kiểm: phải kiểm đồ lại (BR-E02)', r.itemsChecked === false);
 const pre2 = await must(tn, 'POST', `/sessions/${sessionId}/prebill`);
 check(
   'Phiếu tạm tính cũ hết hiệu lực: phiên bản dòng món đã tăng, tạm tính mới 390.000đ (BR-E05)',

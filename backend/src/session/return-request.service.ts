@@ -268,6 +268,44 @@ export class ReturnRequestService {
     return created;
   }
 
+  /** POST /sessions/{id}/items-checked: kiểm đồ xong, báo thu ngân lập tạm tính (BR-E02). */
+  async markChecked(user: AuthUser, sessionId: number, device?: string) {
+    const checkedAt = this.clock.now(); // BR-G10
+    await this.prisma.$transaction(async (tx) => {
+      await this.currentShift.require(user.id, tx); // BR-F01
+      const session = await this.sessions.findByIdForUpdate(sessionId, tx);
+      if (!session) throw new NotFoundException('Phiên phục vụ không tồn tại');
+      if (session.status !== 'AWAITING_PAYMENT')
+        throw conflict(
+          'SESSION_NOT_AWAITING_PAYMENT',
+          'Bàn chưa yêu cầu thanh toán hoặc khách vừa gọi thêm',
+        );
+      if ((await this.sessions.findUnservedLines(sessionId, tx)).length > 0)
+        throw conflict(
+          'UNSERVED_LINES',
+          'Còn món chưa phục vụ, phục vụ hoặc hủy trước khi kiểm đồ',
+        ); // BR-E01
+      if (await this.hasPending(sessionId, tx))
+        throw conflict('RETURN_PENDING', 'Còn đồ trả chờ quầy bia xác nhận'); // A5
+      await this.sessions.markItemsChecked(sessionId, user.id, checkedAt, tx);
+      await this.audit.record(
+        {
+          action: 'ITEMS_CHECKED',
+          actorId: user.id,
+          device,
+          target: `session:${sessionId}`,
+        },
+        tx,
+      );
+    });
+    this.gateway.emitToRooms(
+      ['role:THU_NGAN', 'role:QUAN_CA'],
+      'session.items_checked',
+      { sessionId },
+    );
+    return { sessionId, checkedAt, checkedBy: user.fullName };
+  }
+
   /** POST /return-requests/{id}/withdraw (A5): khách giữ lại đồ. */
   async withdraw(user: AuthUser, id: number, device?: string) {
     const result = await this.prisma.$transaction(async (tx) => {

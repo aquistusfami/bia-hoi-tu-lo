@@ -44,6 +44,18 @@ export class ReturnRequestController {
     return this.returns.request(user, sessionId, body, device);
   }
 
+  // Kiểm đồ xong, thu ngân lập được tạm tính (BR-E02).
+  @Post('sessions/:sessionId/items-checked')
+  @HttpCode(200)
+  @Can(ReturnPolicy, 'check')
+  markChecked(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Headers('user-agent') device?: string,
+  ) {
+    return this.returns.markChecked(user, sessionId, device);
+  }
+
   // A5: khách giữ lại đồ.
   @Post('return-requests/:id/withdraw')
   @HttpCode(200)

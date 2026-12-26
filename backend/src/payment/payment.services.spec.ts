@@ -224,6 +224,7 @@ function setup() {
       db.session.status = 'AWAITING_PAYMENT';
     },
     getUnservedLines: async () => clone(db.unserved),
+    isItemsChecked: async () => false,
     listForCheckout: async () => [],
   };
   const catalog = { getSaleUnits: async (ids: number[]) => clone(db.units.filter((u) => ids.includes(u.id))) };
@@ -314,7 +315,7 @@ describe('CheckoutService.requestPayment (UC-E01 bước 1–3)', () => {
   it('BR-E01: phiên sang Chờ thanh toán, ghi nhật ký và báo thu ngân; gọi lại không ghi thêm', async () => {
     const { db, checkout } = setup();
     db.session.status = 'SERVING';
-    expect(await checkout.requestPayment(cashier, SESSION)).toEqual({ sessionId: SESSION, unserved: [] });
+    expect(await checkout.requestPayment(cashier, SESSION)).toEqual({ sessionId: SESSION, unserved: [], itemsChecked: false });
     await checkout.requestPayment(cashier, SESSION);
     expect(db.session.status).toBe('AWAITING_PAYMENT');
     expect(db.audit.map((a) => a.action)).toEqual(['PAYMENT_REQUESTED']);

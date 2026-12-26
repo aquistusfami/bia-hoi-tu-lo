@@ -214,6 +214,7 @@ export class LineReplacementService {
         );
         await this.sessions.bumpLineVersion(sourceSessionId, tx); // BR-E05
         await this.sessions.bumpLineVersion(target.id, tx);
+        await this.sessions.clearItemsChecked(target.id, tx); // BR-E02: bàn nhận nhầm có thêm món
         await this.audit.record(
           {
             action: 'ITEM_MISSERVED_TRANSFERRED',

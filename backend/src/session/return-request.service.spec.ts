@@ -98,14 +98,19 @@ function setup(
     findLineWithOrderForUpdate: vi.fn().mockResolvedValue(line),
   };
   const sessions = {
-    findByIdForUpdate: vi.fn(),
+    findByIdForUpdate: vi
+      .fn()
+      .mockResolvedValue({ id: 1, status: 'AWAITING_PAYMENT' }),
     findById: vi.fn().mockResolvedValue({ id: 1 }),
+    findUnservedLines: vi.fn().mockResolvedValue([]),
+    markItemsChecked: vi.fn().mockResolvedValue(undefined),
     bumpLineVersion: vi.fn().mockResolvedValue(undefined),
   };
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const gateway = {
     notifyStation: vi.fn(() => void events.push('station')),
     emitToRoom: vi.fn(() => void events.push('room')),
+    emitToRooms: vi.fn(() => void events.push('rooms')),
     notifyUser: vi.fn(() => void events.push('user')),
     notifyQr: vi.fn(() => void events.push('qr')),
   };
@@ -584,5 +589,64 @@ describe('ReturnRequestService.hasPending (UC-E01 A5, cho payment)', () => {
     returns.countPendingForSession.mockResolvedValue(2);
     expect(await service.hasPending(1, tx as never)).toBe(true);
     expect(returns.countPendingForSession).toHaveBeenLastCalledWith(1, tx);
+  });
+});
+
+describe('ReturnRequestService.markChecked (BR-E02)', () => {
+  it('ghi người, giờ máy chủ và nhật ký, báo thu ngân sau commit', async () => {
+    const { service, sessions, audit, gateway, events } = setup();
+    await service.markChecked(user(), 1, 'may-1');
+    expect(sessions.markItemsChecked).toHaveBeenCalledWith(1, 7, NOW, tx);
+    expect(audit.record).toHaveBeenCalledWith(
+      {
+        action: 'ITEMS_CHECKED',
+        actorId: 7,
+        device: 'may-1',
+        target: 'session:1',
+      },
+      tx,
+    );
+    expect(gateway.emitToRooms).toHaveBeenCalledWith(
+      ['role:THU_NGAN', 'role:QUAN_CA'],
+      'session.items_checked',
+      { sessionId: 1 },
+    );
+    expect(events).toEqual(['commit', 'rooms']);
+  });
+
+  it.each(['SERVING', 'PAID', 'CLOSED'] as const)(
+    'phiên %s: không ghi',
+    async (status) => {
+      const { service, sessions, gateway } = setup();
+      sessions.findByIdForUpdate.mockResolvedValue({ id: 1, status });
+      const e = await service.markChecked(user(), 1).catch((x: unknown) => x);
+      expect(codeOf(e)).toBe('SESSION_NOT_AWAITING_PAYMENT');
+      expect(sessions.markItemsChecked).not.toHaveBeenCalled();
+      expect(gateway.emitToRooms).not.toHaveBeenCalled();
+    },
+  );
+
+  it('còn món chưa phục vụ (BR-E01) hoặc đồ trả chờ quầy bia (A5): không ghi', async () => {
+    const a = setup();
+    a.sessions.findUnservedLines.mockResolvedValue([{ id: 3 }]);
+    expect(
+      codeOf(await a.service.markChecked(user(), 1).catch((x: unknown) => x)),
+    ).toBe('UNSERVED_LINES');
+    const b = setup();
+    b.returns.countPendingForSession.mockResolvedValue(1);
+    expect(
+      codeOf(await b.service.markChecked(user(), 1).catch((x: unknown) => x)),
+    ).toBe('RETURN_PENDING');
+    expect(a.sessions.markItemsChecked).not.toHaveBeenCalled();
+    expect(b.sessions.markItemsChecked).not.toHaveBeenCalled();
+  });
+
+  it('chưa nhận ca thì không ghi (BR-F01)', async () => {
+    const { service, shift, sessions } = setup();
+    shift.require.mockRejectedValue(new ForbiddenException());
+    await expect(service.markChecked(user(), 1)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(sessions.markItemsChecked).not.toHaveBeenCalled();
   });
 });
