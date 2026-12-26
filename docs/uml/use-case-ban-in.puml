@@ -63,6 +63,10 @@ D01 -- TN
 D02 -- TN
 D03 -- TN
 A03 -- QL
+note bottom of QL
+  Quản ca có tất cả quyền của
+  nhân viên phục vụ và thu ngân.
+end note
 @enduml
 
 @startuml bia-bc
