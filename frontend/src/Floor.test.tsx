@@ -209,6 +209,18 @@ it('BR-A10: chạm bàn, chọn số khách một chạm rồi mở bàn; quá s
   expect(bodies).toEqual([{ guestCount: 2, tableIds: [3] }])
 })
 
+it.each(['1.5', '0', '-1'])('BR-A10: không mở bàn với %s khách', async (value) => {
+  mockFloor(() => undefined)
+  await act(async () => root.render(<FloorPlan onChange={() => {}} />))
+  clickTable('A3')
+  const other = host.querySelector<HTMLInputElement>('[aria-label="Số khách khác"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(other, value)
+    other.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(button('Chọn số khách').disabled).toBe(true)
+})
+
 it('BR-A10: ô Khác gõ được số khách có hai chữ số', async () => {
   const bodies: unknown[] = []
   mockFloor(async (path, init) => { if (path === '/sessions') { bodies.push(JSON.parse(String(init?.body))); return {} } })

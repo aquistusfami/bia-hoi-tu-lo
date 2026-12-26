@@ -199,6 +199,7 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
     { cls: 'OUT_OF_SERVICE', text: 'Ngừng sử dụng', n: tables.filter((t) => t.status === 'OUT_OF_SERVICE').length },
   ].filter((c, i) => i < 4 || c.n > 0)
   const readyTotal = ready.reduce((n, l) => n + readyQty(l), 0)
+  const validGuests = Number.isSafeInteger(Number(guests)) && Number(guests) >= 1
   const pickedTables = tables.filter((t) => picked.includes(t.id))
   const seats = pickedTables.reduce((n, t) => n + t.capacity, 0)
   const visible = areas.map((area) => ({
@@ -318,8 +319,8 @@ export function FloorPlan({ onChange, onOpenSession }: { onChange: () => void; o
             <input type="number" min={1} inputMode="numeric" aria-label="Số khách khác" placeholder="Khác" value={guests} onFocus={(e) => e.target.select()} onChange={(e) => setGuests(e.target.value)} />
           </div>
           {/* BR-A11: chỉ nhắc, nhân viên vẫn quyết định. */}
-          {Number(guests) > seats && <span className="opener-title" role="status">Quá số chỗ, có thể chạm thêm bàn trống bên cạnh.</span>}
-          <button disabled={busy || !(Number(guests) >= 1)} onClick={() => void open()}>{Number(guests) >= 1 ? `Mở bàn, ${guests} khách` : 'Chọn số khách'}</button>
+          {validGuests && Number(guests) > seats && <span className="opener-title" role="status">Quá số chỗ, có thể chạm thêm bàn trống bên cạnh.</span>}
+          <button disabled={busy || !validGuests} onClick={() => void open()}>{validGuests ? `Mở bàn, ${guests} khách` : 'Chọn số khách'}</button>
           <button className="secondary" onClick={() => setPicked([])}>Bỏ chọn</button>
         </div>
       )}
