@@ -6,6 +6,7 @@ import { ClockService } from '../common/clock.service.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { TableService } from '../catalog/table.service.js';
 import { SessionService } from '../session/session.service.js';
+import { handedOverSessions } from './handover.service.js';
 import { type AreaState, ShiftRepository } from './shift.repository.js';
 
 // UC-F01 A1: chỉ phục vụ và quản ca nhận khu vực.
@@ -77,7 +78,9 @@ export class ShiftService {
         if ((await this.shifts.confirmHandovers(uniqueHandovers, shift.id, now, tx)) !== uniqueHandovers.length)
           throw new ConflictException('Biên bản bàn giao vừa được người khác nhận');
         // Bước 9, BR-F02.
-        const sessions = await this.sessions.transferAssignedStaff(ids, user.id, tx);
+        const handovers = await Promise.all(uniqueHandovers.map((id) => this.shifts.findHandover(id, tx)));
+        const handedOver = handovers.flatMap((h) => (h ? [handedOverSessions(h)] : []));
+        const sessions = await this.sessions.transferAssignedStaff(ids, user.id, handedOver, tx);
         await this.audit.record(
           { action: 'SHIFT_RECEIVED', actorId: user.id, device, target: `shift:${shift.id}`, after: { areaIds: ids, handoverIds: uniqueHandovers, sessions } },
           tx,

@@ -82,7 +82,7 @@ Biểu đồ hoạt động: [`activity-nhan-ca.puml`](../uml/nhom-fg/activity-n
 6. Nhân viên kiểm tra và chọn "Xác nhận nhận ca".
 7. Hệ thống tạo ca trạng thái **Mở**, ghi thời điểm bắt đầu, quản ca phụ trách và khu vực.
 8. Nếu có biên bản bàn giao chờ nhận, hệ thống ghi ca nhận và thời điểm xác nhận vào biên bản (BR-F05).
-9. Hệ thống chuyển phụ trách các phiên đang mở trong khu vực sang nhân viên (BR-F02), ghi nhật ký.
+9. Hệ thống chuyển phụ trách các phiên đang mở trong khu vực, và phiên ở khu vực khác ghi trong biên bản, sang nhân viên (BR-F02), ghi nhật ký.
 10. Hệ thống mở màn hình sơ đồ bàn của khu vực. Use case kết thúc.
 
 **Luồng thay thế**
@@ -120,7 +120,7 @@ Biểu đồ hoạt động: [`activity-ban-giao.puml`](../uml/nhom-fg/activity-
 
 1. Nhân viên chọn "Kết thúc ca".
 2. Hệ thống tự lập biên bản bàn giao (BR-F05) gồm:
-   - bàn đang phục vụ;
+   - bàn đang phục vụ, gồm cả bàn khách đã chuyển sang khu vực khác mà nhân viên còn phụ trách (BR-D01);
    - order chờ làm;
    - món sẵn sàng chưa mang ra (dòng món mới xong một phần thì ghi riêng số đang làm và số chờ mang ra);
    - hóa đơn chưa trả;

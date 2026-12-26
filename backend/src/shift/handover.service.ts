@@ -23,6 +23,11 @@ export interface SubmitHandoverInput {
 }
 
 const isEmpty = (s: HandoverSnapshot) => !s.sessions.length && !s.unpaidInvoices.length && !s.pendingExcess.length;
+// BR-F02: phiên người giao đã ghi vào biên bản, để chuyển cả phiên nằm ngoài khu vực của ca.
+export const handedOverSessions = (h: { snapshot: unknown; fromShift: { staffId: number } }) => ({
+  staffId: h.fromShift.staffId,
+  sessionIds: (h.snapshot as HandoverSnapshot).sessions.map((s) => s.id),
+});
 const hashOf = (s: HandoverSnapshot) => createHash('sha256').update(JSON.stringify(s)).digest('base64url');
 
 // UC-F02 ★ Bàn giao, kết thúc ca (NV17). Thiết kế: docs/dac-ta/nhom-fg-phan-tich-thiet-ke.md mục 4.
@@ -107,7 +112,7 @@ export class HandoverService {
         throw new ConflictException('Biên bản vừa được người khác nhận');
       const areaIds = h.fromShift.areas.map((a) => a.areaId);
       await this.shifts.attachAreas(own.id, areaIds, now, tx);
-      const sessions = await this.sessions.transferAssignedStaff(areaIds, user.id, tx); // BR-F02
+      const sessions = await this.sessions.transferAssignedStaff(areaIds, user.id, [handedOverSessions(h)], tx); // BR-F02
       await this.audit.record(
         { action: 'HANDOVER_CONFIRMED', actorId: user.id, device, target: `handover:${handoverId}`, after: { toShiftId: own.id, takeOver, areaIds, sessions } },
         tx,

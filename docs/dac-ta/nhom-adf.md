@@ -184,7 +184,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 | Tác nhân chính | Nhân viên phục vụ, thu ngân (quản ca có quyền tương tự) |
 | Mục đích | Chuyển khách của một phiên sang bàn khác mà giữ nguyên toàn bộ order, không để bếp/quầy làm trùng |
 | Tiền điều kiện | Điều kiện chung; có phiên đang mở (chưa Đã đóng) gắn với bàn nguồn |
-| Hậu điều kiện (thành công) | Phiên gắn sang **bàn đích** (Có khách); **bàn nguồn** sang Chờ dọn; order và dòng món giữ nguyên; bếp/quầy nhận vị trí mới của các dòng món chưa phục vụ; mã QR của phiên giữ nguyên (BR-B12); nhật ký (`AuditLog`) ghi người chuyển, thời điểm, thiết bị, bàn cũ và mới, lý do (BR-G05) |
+| Hậu điều kiện (thành công) | Phiên gắn sang **bàn đích** (Có khách); **bàn nguồn** sang Chờ dọn; order và dòng món giữ nguyên; bếp/quầy nhận vị trí mới của các dòng món chưa phục vụ; mã QR và người phụ trách phiên giữ nguyên, kể cả khi bàn đích ở khu vực khác (BR-B12, BR-D01); nhật ký (`AuditLog`) ghi người chuyển, thời điểm, thiết bị, bàn cũ và mới, lý do (BR-G05) |
 | Hậu điều kiện (thất bại) | Phiên vẫn ở bàn nguồn, không có thay đổi nào |
 
 ### Luồng sự kiện chính

@@ -10,7 +10,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
     findById: ReturnType<typeof vi.fn>;
     findByIdForUpdate: ReturnType<typeof vi.fn>;
     applyOrderSentUpdate: ReturnType<typeof vi.fn>;
-    findOpenByStaffAndAreas: ReturnType<typeof vi.fn>;
+    findOpenByStaff: ReturnType<typeof vi.fn>;
   };
   let orders: {
     findByRequestKey: ReturnType<typeof vi.fn>;
@@ -42,7 +42,7 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
       findById: vi.fn().mockResolvedValue(openSession),
       findByIdForUpdate: vi.fn().mockResolvedValue(openSession),
       applyOrderSentUpdate: vi.fn(async (_id, _ret) => ({ ...openSession, status: 'SERVING', lineVersion: 2 })),
-      findOpenByStaffAndAreas: vi.fn().mockResolvedValue([]),
+      findOpenByStaff: vi.fn().mockResolvedValue([]),
     };
     orders = {
       findByRequestKey: vi.fn().mockResolvedValue(null),
@@ -100,12 +100,12 @@ describe('OrderService (UC-B01, BR-B01..B07, BR-E05, BR-G09)', () => {
     expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('liệt kê phiên đang mở theo nhân viên và khu vực ca', async () => {
-    sessions.findOpenByStaffAndAreas.mockResolvedValue([openSession]);
+  it('liệt kê phiên đang mở theo người phụ trách, không lọc khu vực (BR-D01)', async () => {
+    sessions.findOpenByStaff.mockResolvedValue([openSession]);
 
     const result = await service.getOpenSessionsForStaff(waiter1);
 
-    expect(sessions.findOpenByStaffAndAreas).toHaveBeenCalledWith(1, [1]);
+    expect(sessions.findOpenByStaff).toHaveBeenCalledWith(1);
     expect(result).toEqual([
       {
         id: 10,

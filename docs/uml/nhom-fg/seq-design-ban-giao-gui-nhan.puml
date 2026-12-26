@@ -105,7 +105,7 @@ group Transaction tx (dùng tx được truyền vào từ UC-F01, hoặc tự m
   HR --> HS : claimed : Handover | null
   alt claimed != null (người nhận hợp lệ đầu tiên)
     HS -> SR : 30a: attachAreas(targetShiftId, fromShift.areaIds, tx)
-    HS -> SES : 30b: transferAssignedStaff(fromShift.areaIds, receiver.id, tx)
+    HS -> SES : 30b: transferAssignedStaff(fromShift.areaIds, receiver.id, handedOver, tx)
     note right of SES : BR-F02: chỉ đổi assignedStaff,\nkhông đóng phiên/đổi order (BR-F03)
     HS -> AUD : 30c: record({action: "SHIFT_HANDOVER_CONFIRMED", actorId: receiver.id, target}, tx)
   else claimed == null (đã có người xác nhận trước đó)

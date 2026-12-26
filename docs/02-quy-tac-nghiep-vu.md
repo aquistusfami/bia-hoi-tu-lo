@@ -83,7 +83,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-D01 | Chuyển bàn chỉ đến bàn Trống và không bị giữ cho lượt đặt sắp tới (BR-A04); phiên được gắn sang bàn mới, bàn cũ sang Chờ dọn. Áp dụng cả cho phiên Đã thanh toán khi khách chưa rời; phiên giữ nguyên trạng thái. | NV23 | Ràng buộc |
+| BR-D01 | Chuyển bàn chỉ đến bàn Trống và không bị giữ cho lượt đặt sắp tới (BR-A04); phiên được gắn sang bàn mới, bàn cũ sang Chờ dọn. Áp dụng cả cho phiên Đã thanh toán khi khách chưa rời; phiên giữ nguyên trạng thái. Người phụ trách phiên cũng giữ nguyên, kể cả khi bàn mới ở khu vực khác; phiên chỉ đổi người khi nhận ca hoặc bàn giao (BR-F02). | NV23 | Ràng buộc |
 | BR-D02 | Chuyển bàn không tạo lại order; các dòng món chưa phục vụ được cập nhật vị trí mới và bếp/quầy nhận thông báo. | NV23 | Kích hoạt |
 | BR-D03 | Thêm bàn vào phiên (đoàn mở rộng): bàn thêm phải Trống; mọi bàn của phiên chuyển Có khách và dùng chung order, hóa đơn. | NV24 | Ràng buộc |
 | BR-D04 | Gộp hai phiên đang phục vụ cần xác nhận của nhân viên và đại diện hai nhóm; không bao giờ gộp tự động khi chuyển vào bàn đang có khách. | NV24 | Phê duyệt |
@@ -128,11 +128,11 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-F01 | Nhân viên chỉ thao tác nghiệp vụ khi đang trong một ca đã nhận; mỗi ca có một quản ca chịu trách nhiệm. Thao tác chỉ xem không yêu cầu đang trong ca, chỉ kiểm quyền theo vai trò; riêng danh sách lấy theo khu vực được giao (phiên đang mở, món chờ mang) vẫn cần ca đang mở. | NV01 | Ràng buộc |
-| BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. | NV01, NV17 | Kích hoạt |
+| BR-F01 | Nhân viên chỉ thao tác nghiệp vụ khi đang trong một ca đã nhận; mỗi ca có một quản ca chịu trách nhiệm. Thao tác chỉ xem không yêu cầu đang trong ca, chỉ kiểm quyền theo vai trò; riêng danh sách phiên mình phụ trách và món chờ mang vẫn cần ca đang mở. | NV01 | Ràng buộc |
+| BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. Nhận bàn giao thì nhận thêm các phiên ở khu vực khác ghi trong biên bản mà người giao còn phụ trách (BR-D01). | NV01, NV17 | Kích hoạt |
 | BR-F03 | Ca và phiên độc lập: kết thúc ca không đóng phiên, không đổi order hay hóa đơn. | NV17 | Ràng buộc |
 | BR-F04 | Nhân viên phục vụ còn phiên đang mở chỉ kết thúc ca khi đã bàn giao cho người nhận hoặc quản ca. | NV17 | Ràng buộc |
-| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý, phần chuyển khoản dư còn Chờ hoàn (BR-E09); nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
+| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ trong khu vực của ca và bàn ở khu vực khác mà nhân viên còn phụ trách, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý, phần chuyển khoản dư còn Chờ hoàn (BR-E09); nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
 | BR-F06 | Chốt ca thu ngân: hệ thống tính số thu theo từng phương thức; thu ngân nhập tiền mặt thực đếm; chênh lệch = thực đếm − sổ sách. | NV30 | Tính toán |
 | BR-F07 | Mọi chênh lệch ≠ 0 đều ghi nhận; vượt P09 phải lập biên bản có giải trình và quản ca xác nhận. | NV30 | Phê duyệt |
 | BR-F08 | Báo cáo chốt ca kèm danh sách hủy món, giảm giá, miễn tiền, hoàn tiền trong ca, giao dịch chuyển khoản còn Chờ xác nhận, phần chuyển khoản dư còn Chờ hoàn hoặc đã hoàn ngoài hệ thống trong ca (BR-E09). | NV30 | Kích hoạt |

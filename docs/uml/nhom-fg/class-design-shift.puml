@@ -120,7 +120,7 @@ package "shift (NestJS module)" as SHIFT {
 package "External Services (gọi một chiều; tx? là hợp đồng dự kiến)" as EXT {
   interface SessionService {
     + getOpenWorkForStaff(staffId : number, areaIds : number[], tx? : DbTx) : Promise<OpenWorkSummary>
-    + transferAssignedStaff(areaIds : number[], toStaffId : number, tx? : DbTx) : Promise<number>
+    + transferAssignedStaff(areaIds : number[], toStaffId : number, handedOver : HandedOver[], tx? : DbTx) : Promise<number>
   }
   interface PaymentService {
     + getUnpaidInvoicesForSessions(sessionIds : number[], tx? : DbTx) : Promise<UnpaidInvoiceSummary[]>

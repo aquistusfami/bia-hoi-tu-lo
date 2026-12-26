@@ -110,15 +110,13 @@ export class SessionService implements OnModuleInit {
     return this.sessions.countPrebillPrint(sessionId, tx);
   }
 
-  // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca, ai mở cũng tính, khớp transferAssignedStaff lúc xác nhận (BR-F02).
-  // Ca không có khu vực thì lấy mọi phiên do người đó phụ trách.
+  // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca (ai mở cũng tính) và phiên người đó phụ trách ở khu khác,
+  // ví dụ khách đã chuyển bàn (BR-D01). Khớp transferAssignedStaff lúc xác nhận (BR-F02).
   async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {
     const sessions = await tx.serviceSession.findMany({
       where: {
         status: { not: 'CLOSED' },
-        ...(areaIds.length
-          ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
-          : { assignedStaffId: staffId }),
+        OR: [{ assignedStaffId: staffId }, { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }],
       },
       orderBy: { id: 'asc' },
       select: {
@@ -168,13 +166,21 @@ export class SessionService implements OnModuleInit {
   }
 
   // BR-F02: phiên chưa đóng có bàn (đang gắn) trong các khu vực chuyển phụ trách sang người nhận ca.
+  // handedOver: phiên ghi trong biên bản mà người giao vẫn phụ trách, kể cả ở khu khác (BR-D01); phiên đã sang người khác thì giữ nguyên.
   // BR-F03: chỉ đổi người phụ trách, không đổi trạng thái phiên, order hay hóa đơn.
-  async transferAssignedStaff(areaIds: number[], toStaffId: number, tx: DbTx = this.prisma): Promise<number> {
-    if (!areaIds.length) return 0;
+  async transferAssignedStaff(
+    areaIds: number[],
+    toStaffId: number,
+    handedOver: { staffId: number; sessionIds: number[] }[],
+    tx: DbTx = this.prisma,
+  ): Promise<number> {
     const { count } = await tx.serviceSession.updateMany({
       where: {
         status: { not: 'CLOSED' },
-        tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } },
+        OR: [
+          { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } },
+          ...handedOver.map((h) => ({ assignedStaffId: h.staffId, id: { in: h.sessionIds } })),
+        ],
       },
       data: { assignedStaffId: toStaffId },
     });

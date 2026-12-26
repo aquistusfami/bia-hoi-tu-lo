@@ -25,6 +25,7 @@ describe('ShiftService.receive (UC-F01)', () => {
       findOpenSupervisorShift: vi.fn(async () => ({ id: 10, staffId: manager.id })),
       holdersByArea: vi.fn(async () => new Map(areas.filter((a) => a.holder).map((a) => [a.id, a.holder!]))),
       create: vi.fn(async (d: { staffId: number; supervisorId: number }) => ({ id: 11, ...d })),
+      findHandover: vi.fn(async () => ({ snapshot: { sessions: [{ id: 21 }, { id: 22 }] }, fromShift: { staffId: 5 } })),
       confirmHandovers: vi.fn(async (ids: number[]) => ids.length),
     };
     tables = {
@@ -42,7 +43,7 @@ describe('ShiftService.receive (UC-F01)', () => {
     expect(r.created).toBe(true);
     expect(repo.create).toHaveBeenCalledWith({ staffId: 2, supervisorId: 1, startedAt: now, areaIds: [1, 2] }, {});
     expect(repo.confirmHandovers).toHaveBeenCalledWith([7], 11, now, {});
-    expect(sessions.transferAssignedStaff).toHaveBeenCalledWith([1, 2], 2, {});
+    expect(sessions.transferAssignedStaff).toHaveBeenCalledWith([1, 2], 2, [{ staffId: 5, sessionIds: [21, 22] }], {});
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'SHIFT_RECEIVED', actorId: 2 }), {});
   });
 
