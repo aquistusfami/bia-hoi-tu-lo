@@ -236,7 +236,11 @@ function Checkout({ session, invalidated, onStale, canCollect, isSupervisor, onB
     setError('')
     try {
       // BR-E14: đã trả đủ rồi gọi thêm mà phần thêm hủy, miễn hết thì bước lập hóa đơn đưa phiên về Đã thanh toán.
-      if (nothingDue) await api(`/sessions/${session.id}/invoice`, { method: 'POST' })
+      // Hóa đơn đã chia rồi miễn hết thì bước này báo cần tách lại; bỏ qua, bước đóng phiên tự kiểm và xóa hóa đơn thừa (BR-E16).
+      if (nothingDue)
+        await api(`/sessions/${session.id}/invoice`, { method: 'POST' }).catch((e) => {
+          if (!(e instanceof ApiError && e.code === 'SPLIT_TOTAL_DECREASED')) throw e
+        })
       await api(`/sessions/${session.id}/close`, { method: 'POST', body: JSON.stringify({ guestsLeft: true }) })
       onClosed()
     } catch (e) {

@@ -105,6 +105,7 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [recheck, setRecheck] = useState('') // riêng, kẻo thông báo của quầy che mất lời nhắc hỏi lại khách
   // Trang cha thường truyền arrow mới mỗi lần render: giữ trong ref để không tải lại liên tục.
   const onCheckedRef = useRef(onChecked)
   useEffect(() => { onCheckedRef.current = onChecked }, [onChecked])
@@ -125,27 +126,56 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
     }
   }, [sessionId])
 
+  const groups = groupLines(lines ?? [])
+  const typed = useRef({ groups, qty, busy })
+  useEffect(() => { typed.current = { groups, qty, busy } })
+
+  const requests = useRef({ sent: 0, displayed: 0 }) // phản hồi cũ về muộn không được ghi đè danh sách mới
   const load = useCallback(
-    () =>
-      api<ReturnableLine[]>(`/sessions/${sessionId}/returnable-lines`)
+    () => {
+      const request = ++requests.current.sent
+      return api<ReturnableLine[]>(`/sessions/${sessionId}/returnable-lines`)
         .then((r) => {
+          if (request < requests.current.displayed) return
+          requests.current.displayed = request
+          const entered = typed.current.groups.filter((g) => Math.min(typed.current.qty[g.key] ?? 0, g.maxReturn) > 0)
+          // Máy khác vừa ghi trả lượt đang định trừ: có thể là cùng chai đó, giữ số cũ thì trừ tiếp sang lượt khác (BR-E03).
+          const taken = typed.current.busy ? [] : entered.filter((g) => g.open.some((o) => {
+            const now = r.find((l) => l.lineId === o.lineId)
+            return !now || now.pending || now.maxReturn < o.maxReturn
+          })).map((g) => g.key)
+          if (taken.length) {
+            setQty((q) => Object.fromEntries(Object.entries(q).filter(([key]) => !taken.includes(key))))
+            setRecheck(`Đồ trả của ${taken.join(', ')} vừa thay đổi. Hỏi lại khách rồi nhập lại số trả nếu còn.`)
+            setSent(null) // chưa hỏi lại khách thì quầy xác nhận xong cũng không tự ghi đã kiểm đồ (BR-E02)
+          }
           setLines(r)
           const waiting = r.some((l) => l.pending)
           if (r.length === 0) onCheckedRef.current() // A2: không còn món phải trả tiền
           else if (sent && !waiting) {
-            setNotice('Quầy bia đã xác nhận đồ trả.')
+            // Đang nhập số trả món khác thì chưa kiểm xong, để người dùng tự bấm.
+            if (entered.length) return setSent(null)
             // Món mới thêm trong lúc chờ quầy thì chưa đọc cho khách, không tự xác nhận.
             if (!needsApproval && r.every((l) => sent.has(l.lineId))) return finish(r[0].lineVersion)
           }
         })
-        .catch((e: Error) => setError(e.message)),
+        .catch((e: Error) => { if (request >= requests.current.displayed) setError(e.message) })
+    },
     [sessionId, sent, finish, needsApproval],
   )
 
   useEffect(() => { load() }, [load])
   useRealtimeRooms([`session:${sessionId}`])
   const reload = useCallback(() => { load() }, [load])
-  useRealtimeEvent('return.changed', reload)
+  useRealtimeEvent<{ status?: string; lineId: number; quantity: number; confirmedQty: number }>('return.changed', useCallback((e) => {
+    if (e.status === 'CONFIRMED') {
+      const line = typed.current.groups.flatMap((g) => g.rounds).find((l) => l.lineId === e.lineId)
+      setNotice(e.confirmedQty < e.quantity // A4
+        ? `Quầy bia chỉ nhận ${e.confirmedQty}/${e.quantity}${line ? ` ${unitLabel(line.byBottle, line.saleUnitName)} ${line.menuItemName}` : ''}.`
+        : 'Quầy bia đã xác nhận đồ trả.')
+    }
+    load()
+  }, [load]))
   useRealtimeEvent('line.served', reload) // nhận món mang nhầm từ bàn khác
   useRealtimeEvent('cancel.updated', reload)
   useRealtimeEvent('return.resolved', reload) // A4: quầy nhận ít hơn số ghi thì danh sách hiện số mới
@@ -165,7 +195,6 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
 
   const waiting = lines?.some((l) => l.pending) ?? false
   // A3: không vượt số còn trả được, kể cả khi danh sách vừa tải lại với số nhỏ hơn.
-  const groups = groupLines(lines ?? [])
   const qtyOf = (g: Group) => Math.min(qty[g.key] ?? 0, g.maxReturn)
   const picked = groups.some((g) => qtyOf(g) > 0)
   useEffect(() => { onEntering?.(picked) }, [onEntering, picked])
@@ -176,6 +205,7 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
     if (blank) return void blank.reportValidity() // ô số đang xóa trắng: không gửi số cũ
     setError('')
     setNotice('')
+    setRecheck('')
     // Đồ chưa mở thường thuộc lượt gọi sau cùng nên trừ từ lượt đó trước.
     const items = groups.flatMap((g) => {
       let left = qtyOf(g)
@@ -260,7 +290,7 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
                 {first.returnable && g.maxReturn > 0 && (
                   <div className="row">
                     <span>Trả</span>
-                    <Stepper label={`Số trả ${g.key}`} value={qtyOf(g)} min={0} max={g.maxReturn} disabled={busy} onChange={(n) => setQty({ ...qty, [g.key]: n })} />
+                    <Stepper label={`Số trả ${g.key}`} value={qtyOf(g)} min={0} max={g.maxReturn} disabled={busy} onChange={(n) => { setRecheck(''); setQty({ ...qty, [g.key]: n }) }} />
                     <span>/ {g.maxReturn} {unitLabel(first.byBottle, first.saleUnitName)}</span>
                   </div>
                 )}
@@ -287,6 +317,7 @@ export function ReturnEntryPanel({ sessionId, tables, needsApproval = false, onC
           {waiting && <p role="status">Chờ quầy bia xác nhận đồ trả, chưa lập tạm tính được.</p>}
         </>
       )}
+      {recheck && <p className="notice" role="alert">{recheck}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>

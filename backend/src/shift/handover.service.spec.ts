@@ -23,7 +23,7 @@ describe('HandoverService (UC-F02)', () => {
       lockOpenByStaff: vi.fn(async (id: number) => ({ id: 10 + id, staffId: id, areas: [{ areaId: 1 }] })),
       createHandover: vi.fn(async () => ({ id: 5 })),
       markHandedOver: vi.fn(),
-      findHandover: vi.fn(async () => ({ id: 5, intendedReceiverId: 2, confirmedAt: null, toShiftId: null, fromShift: { areas: [{ areaId: 1 }] } })),
+      findHandover: vi.fn(async () => ({ id: 5, intendedReceiverId: 2, confirmedAt: null, toShiftId: null, snapshot: { sessions: work }, fromShift: { staffId: 1, areas: [{ areaId: 1 }] } })),
       confirmHandovers: vi.fn(async () => 1),
       attachAreas: vi.fn(),
       lockShift: vi.fn(async () => ({ id: 11, staffId: 1, status: 'HANDED_OVER', handoverFrom: { id: 5, confirmedAt: null } })),
@@ -82,7 +82,7 @@ describe('HandoverService (UC-F02)', () => {
     await expect(service.confirm(waiter, 5, false)).rejects.toThrow('không giao cho bạn');
     await service.confirm(receiver, 5, false);
     expect(repo.attachAreas).toHaveBeenCalledWith(12, [1], now, tx);
-    expect(sessions.transferAssignedStaff).toHaveBeenCalledWith([1], 2, tx);
+    expect(sessions.transferAssignedStaff).toHaveBeenCalledWith([1], 2, [{ staffId: 1, sessionIds: [1] }], tx);
     await expect(service.confirm(manager, 5, true)).resolves.toEqual({ handoverId: 5, toShiftId: 16 });
   });
 

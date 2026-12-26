@@ -132,6 +132,17 @@ export class InvoiceRepository {
     await tx.invoice.delete({ where: { id } }); // invoice_line xóa theo (onDelete: Cascade)
   }
 
+  /** BR-E16: xóa hóa đơn Mở chưa có giao dịch nào của phiên. Hóa đơn từng có giao dịch, kể cả thất bại, thì giữ để đối chiếu. */
+  async discardUnpaid(sessionId: number, tx: DbTx) {
+    const rows = await tx.invoice.findMany({
+      where: { sessionId, status: 'OPEN', payments: { none: {} } },
+      select: { id: true, code: true, lines: { select: { orderLineId: true, quantity: true } } },
+      orderBy: { id: 'asc' },
+    });
+    if (rows.length) await tx.invoice.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    return rows;
+  }
+
   /**
    * Khóa lạc quan (BR-E12): tăng version khi đúng phiên bản client đang xem và hóa đơn chưa Đã thanh toán hay Thất thu.
    * false: người khác đã ghi trước (409 INVOICE_CHANGED).

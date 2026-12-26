@@ -89,6 +89,7 @@ export class ReservationService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.currentShift.require(user.id, tx); // BR-F01
       const locked = await this.lockTables(tableIds, tx);
+      this.assertInUse(locked); // BR-A13
       this.assertCapacity(locked, input.guestCount); // BR-A02
       await this.assertNoOverlap(tableIds, locked, start, end, windowMinutes, null, tx); // BR-A03
       const created = await this.reservations.create(
@@ -174,6 +175,15 @@ export class ReservationService {
     throw new ConflictException(`Đã có khách đặt ${list}, bàn đang được giữ`);
   }
 
+  /** BR-A13 (TableBookingGuard): bàn còn lượt đặt thì chưa chia, chưa ngừng sử dụng được. */
+  async assertNoBooking(tableId: number, tx: DbTx): Promise<void> {
+    const at = await this.reservations.firstBookedAt(tableId, tx);
+    if (at)
+      throw new ConflictException(
+        `Bàn còn lượt đặt lúc ${this.hhmm(at)} ngày ${at.getDate()}/${at.getMonth() + 1}, đổi bàn cho lượt đặt đó trước`,
+      );
+  }
+
   /** UC-A02: sửa giờ/số khách/bàn/ghi chú; kiểm lại BR-A02, BR-A03 và bỏ qua chính lượt này. */
   async update(id: number, input: UpdateReservationInput, user: AuthUser, device?: string): Promise<ReservationView> {
     const now = this.clock.now();
@@ -193,6 +203,7 @@ export class ReservationService {
       const arrivalTime = input.arrivalTime ?? current.arrivalTime;
       const guestCount = input.guestCount ?? current.guestCount;
       const locked = await this.lockTables([...new Set([...currentTableIds, ...tableIds])], tx);
+      this.assertInUse(locked.filter((t) => !currentTableIds.includes(t.id))); // BR-A13: chỉ xét bàn mới chọn
       this.assertCapacity(locked.filter((t) => tableIds.includes(t.id)), guestCount); // BR-A02
       const { start, end } = bookingWindow(arrivalTime, windowMinutes);
       await this.assertNoOverlap(tableIds, locked, start, end, windowMinutes, id, tx); // BR-A05, BR-A03
@@ -352,6 +363,12 @@ export class ReservationService {
     const rows = await this.tables.lockForBooking(tableIds, tx);
     if (rows.length !== tableIds.length) throw new NotFoundException('Có bàn không tồn tại');
     return rows;
+  }
+
+  /** BR-A13: màn đặt bàn mở từ trước vẫn có thể gửi bàn vừa ngừng sử dụng; kiểm sau khi khóa hàng. */
+  private assertInUse(tables: { code: string; status: string }[]): void {
+    const off = tables.filter((t) => t.status === 'OUT_OF_SERVICE').map((t) => t.code);
+    if (off.length) throw new ConflictException(`Bàn ${off.join(', ')} đang ngừng sử dụng, chọn bàn khác`);
   }
 
   private assertCapacity(tables: { capacity: number }[], guestCount: number): void {

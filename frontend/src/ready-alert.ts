@@ -5,13 +5,14 @@ import { useRealtimeEvent, useRealtimeRooms } from './realtime'
 /** Dòng của GET /ready-lines, chỉ lấy trường dùng để đếm. */
 export interface ReadyQty { qtyReadyToServe: number; qtyOrdered: number; qtyCancelled: number; qtyServed: number }
 /** Sự kiện line.ready (dispatch.service.ts). */
-interface ReadyEvent { lineId: number; menuItemName: string; saleUnitName: string; tableCodes: string[] }
+interface ReadyEvent { lineId: number; sessionId: number; menuItemName: string; saleUnitName: string; tableCodes: string[] }
 
 // qtyReadyToServe chưa trừ phần hủy sau khi làm xong (BR-C01), tính như màn Mang món.
 export const readyQty = (l: ReadyQty) => Math.max(0, Math.min(l.qtyReadyToServe, l.qtyOrdered - l.qtyCancelled - l.qtyServed))
 
 let audio: AudioContext | undefined
 let resuming = false
+let rungAt = -Infinity
 function context() {
   if (typeof AudioContext === 'undefined') return undefined
   try { return (audio ??= new AudioContext()) } catch { return undefined /* không có loa */ }
@@ -32,7 +33,12 @@ export function signal() {
   navigator.vibrate?.(200)
   const ctx = context()
   if (!ctx) return
-  if (ctx.state === 'running') return beep(ctx)
+  if (ctx.state === 'running') {
+    // Chuyển màn đúng lúc có món mới thì hai màn cùng báo: chỉ kêu một tiếng.
+    if (performance.now() - rungAt < 1000) return
+    rungAt = performance.now()
+    return beep(ctx)
+  }
   const resumed = ctx.resume() // lần nào cũng gọi: chỉ lần do người chạm mới mở được khóa
   if (resuming) return void resumed.catch(() => {}) // chỉ giữ một tiếng, kẻo mở khóa thì kêu dồn
   resuming = true
@@ -65,9 +71,10 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
     api<(ReadyQty & { id: number; tables: { code: string }[] })[]>('/ready-lines').then((lines) => {
       if (request !== latest.current) return
       setWaiting(lines.reduce((sum, l) => sum + readyQty(l), 0))
-      const now = new Map(lines.filter((l) => readyQty(l) > 0).map((l) => [l.id, l.tables.map((t) => t.code)]))
+      const now = new Map(lines.filter((l) => readyQty(l) > 0).map((l) => [l.id, { tableCodes: l.tables.map((t) => t.code), qtyLeft: readyQty(l) }]))
       // Người khác đã mang thì thôi báo; khách chuyển bàn thì báo bàn mới (BR-D02).
-      setFresh((list) => list.filter((l) => now.has(l.lineId)).map((l) => ({ ...l, tableCodes: now.get(l.lineId)! })))
+      setFresh((list) => list.filter((l) => now.has(l.lineId)).map((l) => ({ ...l, tableCodes: now.get(l.lineId)!.tableCodes })))
+      setUndone((list) => list.map((l) => ({ ...l, qtyLeft: 0, ...now.get(l.lineId) })))
     }).catch(() => {})
   }, [on])
   useEffect(() => {
@@ -89,7 +96,11 @@ export function useReadyAlert(on: boolean, areaIds: number[]) {
     load()
   }, [on, load]))
   useRealtimeEvent('line.served', load)
-  useRealtimeEvent('session.table_changed', load)
+  useRealtimeEvent<{ sessionId: number; toTableCodes: string[]; mergedSessionId?: number }>('session.table_changed', useCallback((e) => {
+    // Món lùi hết không còn trong /ready-lines nên lấy bàn mới từ sự kiện (BR-D02).
+    setUndone((list) => list.map((l) => (l.sessionId === e.sessionId || l.sessionId === e.mergedSessionId ? { ...l, sessionId: e.sessionId, tableCodes: e.toTableCodes } : l)))
+    load()
+  }, [load]))
   useRealtimeEvent('cancel.updated', load)
   useRealtimeEvent('reconnected', load)
   return {

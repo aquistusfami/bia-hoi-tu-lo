@@ -190,14 +190,12 @@ export class SessionRepository {
     });
   }
 
-  findOpenByStaffAndAreas(staffId: number, areaIds: number[], tx?: DbTx) {
+  // BR-D01: lấy theo người phụ trách, không lọc khu vực, để phiên đã chuyển sang bàn khu khác không mất khỏi danh sách.
+  findOpenByStaff(staffId: number, tx?: DbTx) {
     return this.prisma.client(tx).serviceSession.findMany({
       where: {
         assignedStaffId: staffId,
         status: { not: 'CLOSED' },
-        ...(areaIds.length > 0
-          ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
-          : {}),
       },
       include: {
         tables: {

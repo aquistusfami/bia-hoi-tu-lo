@@ -58,6 +58,7 @@ export class SessionTransferService {
     const label = TRANSFER_REASON_LABELS[input.reason];
 
     let result: TransferResult;
+    let openCodes: string[] = [];
     try {
       result = await this.prisma.$transaction(async (tx) => {
         await this.currentShift.require(user.id, tx); // BR-F01
@@ -72,6 +73,7 @@ export class SessionTransferService {
         await this.reservations.assertNotHeld([input.toTableId], tx); // BR-A04: kiểm sau khi khóa bàn đích
         const [fromTableCode = ''] = await this.tables.release([input.fromTableId], tx); // BR-D01: bàn cũ sang Chờ dọn
         await this.links.moveTable(sessionId, input.fromTableId, input.toTableId, changedAt, tx); // BR-D02
+        openCodes = await this.links.openCodes(sessionId, tx);
         await this.audit.record(
           {
             action: 'SESSION_TABLE_TRANSFERRED',
@@ -99,7 +101,7 @@ export class SessionTransferService {
       sessionId,
       fromTableIds: [input.fromTableId],
       toTableIds: [input.toTableId],
-      toTableCodes: [result.toTableCode],
+      toTableCodes: openCodes,
       changedAt,
     });
     return result;

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import { type DbTx, PrismaService } from '../common/prisma.service.js';
 import { isChargeable, owesCrate } from './cancel-quantities.js';
+import { qtyServable } from './line-quantities.js';
 import { SessionRepository } from './session.repository.js';
 
 // Việc dở của một phiên cho biên bản bàn giao (BR-F05).
@@ -109,15 +110,13 @@ export class SessionService implements OnModuleInit {
     return this.sessions.countPrebillPrint(sessionId, tx);
   }
 
-  // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca, ai mở cũng tính, khớp transferAssignedStaff lúc xác nhận (BR-F02).
-  // Ca không có khu vực thì lấy mọi phiên do người đó phụ trách.
+  // BR-F04, BR-F05: phiên chưa đóng trong các khu vực của ca (ai mở cũng tính) và phiên người đó phụ trách ở khu khác,
+  // ví dụ khách đã chuyển bàn (BR-D01). Khớp transferAssignedStaff lúc xác nhận (BR-F02).
   async getOpenWorkForStaff(staffId: number, areaIds: number[], tx: DbTx = this.prisma): Promise<OpenWorkSession[]> {
     const sessions = await tx.serviceSession.findMany({
       where: {
         status: { not: 'CLOSED' },
-        ...(areaIds.length
-          ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
-          : { assignedStaffId: staffId }),
+        OR: [{ assignedStaffId: staffId }, { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }],
       },
       orderBy: { id: 'asc' },
       select: {
@@ -134,6 +133,7 @@ export class SessionService implements OnModuleInit {
                 id: true,
                 status: true,
                 qtyOrdered: true,
+                qtyPrepared: true,
                 qtyCancelled: true,
                 qtyServed: true,
                 saleUnit: { select: { name: true, menuItem: { select: { name: true } } } },
@@ -150,25 +150,37 @@ export class SessionService implements OnModuleInit {
         id: s.id,
         status: s.status,
         tables: s.tables.map((t) => t.table.code),
-        lines: lines.map((l) => ({
-          orderLineId: l.id,
-          item: `${l.saleUnit.menuItem.name} (${l.saleUnit.name})`,
-          qty: l.qtyOrdered - l.qtyCancelled - l.qtyServed,
-          status: l.status,
-        })),
+        // Dòng xong một phần (BR-B08) tách hai: phần còn làm và phần chờ mang ra.
+        lines: lines.flatMap((l) => {
+          const line = { orderLineId: l.id, item: `${l.saleUnit.menuItem.name} (${l.saleUnit.name})` };
+          const ready = qtyServable(l);
+          const left = l.qtyOrdered - l.qtyCancelled - l.qtyServed - ready;
+          return [
+            ...(left > 0 ? [{ ...line, qty: left, status: l.status }] : []),
+            ...(ready > 0 ? [{ ...line, qty: ready, status: 'READY' as const }] : []),
+          ];
+        }),
         pendingCancelRequests: lines.reduce((n, l) => n + l._count.cancelRequests, 0),
       };
     });
   }
 
   // BR-F02: phiên chưa đóng có bàn (đang gắn) trong các khu vực chuyển phụ trách sang người nhận ca.
+  // handedOver: phiên ghi trong biên bản mà người giao vẫn phụ trách, kể cả ở khu khác (BR-D01); phiên đã sang người khác thì giữ nguyên.
   // BR-F03: chỉ đổi người phụ trách, không đổi trạng thái phiên, order hay hóa đơn.
-  async transferAssignedStaff(areaIds: number[], toStaffId: number, tx: DbTx = this.prisma): Promise<number> {
-    if (!areaIds.length) return 0;
+  async transferAssignedStaff(
+    areaIds: number[],
+    toStaffId: number,
+    handedOver: { staffId: number; sessionIds: number[] }[],
+    tx: DbTx = this.prisma,
+  ): Promise<number> {
     const { count } = await tx.serviceSession.updateMany({
       where: {
         status: { not: 'CLOSED' },
-        tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } },
+        OR: [
+          { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } },
+          ...handedOver.map((h) => ({ assignedStaffId: h.staffId, id: { in: h.sessionIds } })),
+        ],
       },
       data: { assignedStaffId: toStaffId },
     });

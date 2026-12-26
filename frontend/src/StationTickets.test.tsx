@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { signal } from './ready-alert'
 import { StationTickets } from './StationTickets'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -254,6 +255,7 @@ describe('StationTickets NV21 BR-B08 chuông báo món mới', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('lần tải đầu im lặng; có dòng SENT mới reo 1 lần; tải lại danh sách cũ im lặng; 2 dòng mới cùng lúc reo 1 lần', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(10_000)
     audio.state = 'running'
     let list = [nem]
     apiMock.mockImplementation(async (path: string) => (path.endsWith('/tickets') ? list : []))
@@ -271,8 +273,12 @@ describe('StationTickets NV21 BR-B08 chuông báo món mới', () => {
 
     // Hai dòng SENT mới trong một lần tải: chỉ reo 1 lần
     list = [...list, { ...nem, lineId: 3, orderId: 3 }, { ...nem, lineId: 4, orderId: 4 }]
+    signal() // màn Kết thúc ca báo cùng lúc: không kêu thêm
+    expect(audio.beeps).toBe(1)
+    clock.mockReturnValue(12_000)
     await act(async () => handlers.get('order.sent')?.())
     expect(audio.beeps).toBe(2)
+    clock.mockRestore()
   })
 
   it('trình duyệt chặn tiếng: hiện nút "Bật chuông"; mở khóa thì kêu một tiếng dù đã có nhiều món mới, rồi ẩn nút', async () => {

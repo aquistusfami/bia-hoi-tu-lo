@@ -185,14 +185,14 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
       );
     };
 
-    it('không truyền khu: lọc theo các khu của ca', async () => {
+    it('không truyền khu: lọc theo các khu của ca, kèm phiên mình phụ trách (BR-B09)', async () => {
       await withShift({
         id: 1,
         staffId: 7,
         supervisorId: 9,
         areaIds: [1, 3],
       }).findReadyLines(waiter);
-      expect(orders.findReadyLines).toHaveBeenCalledWith([1, 3]);
+      expect(orders.findReadyLines).toHaveBeenCalledWith([1, 3], 7);
     });
 
     it('khu thuộc ca: chỉ lọc khu đó', async () => {
@@ -202,7 +202,7 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
         supervisorId: 9,
         areaIds: [1, 3],
       }).findReadyLines(waiter, 3);
-      expect(orders.findReadyLines).toHaveBeenCalledWith([3]);
+      expect(orders.findReadyLines).toHaveBeenCalledWith([3], undefined);
     });
 
     it('khu của người khác: 403, không đọc dòng món (BR-F02)', async () => {
@@ -231,12 +231,12 @@ describe('OrderLineService (UC-B02, UC-B04, BR-B08, BR-C01)', () => {
         supervisorId: 9,
         areaIds: [],
       }).findReadyLines(waiter);
-      expect(orders.findReadyLines).toHaveBeenCalledWith(undefined);
+      expect(orders.findReadyLines).toHaveBeenCalledWith(undefined, 7);
     });
 
     it('quản ca: không lọc theo ca', async () => {
       await withShift(null).findReadyLines(manager, 2);
-      expect(orders.findReadyLines).toHaveBeenCalledWith([2]);
+      expect(orders.findReadyLines).toHaveBeenCalledWith([2], undefined);
     });
   });
 });

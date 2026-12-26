@@ -56,6 +56,15 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       const invoice = await db.invoice.create({
         data: { code: 'TV1', sessionId: session.id, basedOnLineVersion: session.lineVersion },
       });
+      // BR-D01, BR-F02: khách chuyển sang khu khác thì người cũ vẫn phụ trách, biên bản và người nhận có cả phiên đó.
+      const tables = await db.table.findMany({ where: { status: 'AVAILABLE' }, include: { area: true }, orderBy: { id: 'asc' } });
+      const held = (await a.get('reservations/held-tables').expect(200)).body.map((h: { tableId: number }) => h.tableId);
+      const free = tables.filter((t) => !held.includes(t.id));
+      const from = free.find((t) => t.area.name === 'Tầng 1')!;
+      const to = free.find((t) => t.area.name !== 'Tầng 1')!;
+      const moved = (await a.post('sessions', { guestCount: 2, tableIds: [from.id] }).expect(201)).body;
+      await a.post(`sessions/${moved.id}/transfer-table`, { fromTableId: from.id, toTableId: to.id, reason: 'CUSTOMER_CHANGED_MIND' }).expect(200);
+      expect((await a.get('sessions/open').expect(200)).body.find((s: { id: number }) => s.id === moved.id)?.tables[0].code).toBe(to.code);
       const orders = () => db.order.findMany({ include: { lines: { orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } });
       const before = await orders();
       const { body: preview } = await a.get('shifts/current/handover-preview').expect(200);
@@ -64,6 +73,7 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
         expect.arrayContaining(['IN_PROGRESS', 'READY']),
       );
       expect(preview.snapshot.unpaidInvoices[0].id).toBe(invoice.id);
+      expect(preview.snapshot.sessions.find((s: { id: number }) => s.id === moved.id)?.tables).toEqual([to.code]);
       const payload = { expectedPreviewHash: preview.previewHash };
       await a.post('shifts/current/handover', payload).expect(400);
       await a.post('shifts/current/handover', { ...payload, intendedReceiverId: receiver.id }).expect(200);
@@ -73,6 +83,7 @@ describe.runIf(process.env.TV1_ISOLATED === '1')('Ca và nhật ký trên dữ l
       await b.post('shifts', { areaIds: [area.id] }).expect(200);
       expect((await manager.post(approve).expect(200)).body.status).toBe('CLOSED');
       expect(await db.serviceSession.findFirst({ orderBy: { id: 'asc' } })).toMatchObject({ assignedStaffId: receiver.id, status: session.status });
+      expect((await db.serviceSession.findUniqueOrThrow({ where: { id: moved.id } })).assignedStaffId).toBe(receiver.id);
       expect(await orders()).toEqual(before);
       expect(await db.invoice.findUnique({ where: { id: invoice.id } })).toEqual(invoice);
       await a.get('audit').expect(403);

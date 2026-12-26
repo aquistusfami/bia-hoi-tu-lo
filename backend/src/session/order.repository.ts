@@ -260,7 +260,8 @@ export class OrderRepository {
     });
   }
 
-  findReadyLines(areaIds: number[] | undefined, tx?: DbTx) {
+  // ownerId: kèm phiên người này phụ trách ở khu khác (BR-B09).
+  findReadyLines(areaIds: number[] | undefined, ownerId?: number, tx?: DbTx) {
     return this.prisma.client(tx).orderLine.findMany({
       where: {
         status: { in: ['IN_PROGRESS', 'READY'] },
@@ -268,7 +269,12 @@ export class OrderRepository {
           session: {
             status: { not: 'CLOSED' },
             ...(areaIds && areaIds.length > 0
-              ? { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } }
+              ? {
+                  OR: [
+                    { tables: { some: { detachedAt: null, table: { areaId: { in: areaIds } } } } },
+                    ...(ownerId ? [{ assignedStaffId: ownerId }] : []),
+                  ],
+                }
               : {}),
           },
         },

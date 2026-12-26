@@ -44,7 +44,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-A10 | Chỉ mở phiên trên bàn đang Trống; mọi phiên phải ghi số khách (≥ 1) và nhân viên phụ trách. | NV02 | Ràng buộc |
 | BR-A11 | Khách đến đông hơn sức chứa thì thêm bàn trống liền kề vào phiên (BR-D03); hết bàn thì báo khách chờ hoặc từ chối. | NV02 | Ràng buộc |
 | BR-A12 | Đặt cọc (tầng mở rộng): tiền cọc gắn với lượt đặt, chuyển sang phiên khi nhận khách và khấu trừ khi thanh toán (BR-E10). Khách không đến thì xử lý cọc theo chính sách quán. | NV18, NV20 | Tính toán |
-| BR-A13 | Bàn dài hay có hai nhóm lạ ngồi chung thì quản ca chia sẵn thành các phần có mã riêng (3A, 3B), cùng khu vực, dán biển tại bàn; tổng sức chứa các phần không vượt sức chứa của bàn. Chỉ chia khi bàn đang Trống; đã chia thì mã bàn nguyên (3) chuyển Ngừng sử dụng. | NV02 | Ràng buộc |
+| BR-A13 | Bàn dài hay có hai nhóm lạ ngồi chung thì quản ca chia sẵn thành các phần có mã riêng (3A, 3B), cùng khu vực, dán biển tại bàn; tổng sức chứa các phần không vượt sức chứa của bàn. Chỉ chia khi bàn đang Trống và không còn lượt đặt nào; đã chia thì mã bàn nguyên (3) chuyển Ngừng sử dụng. | NV02 | Ràng buộc |
 
 ## B – Gọi món và điều phối bếp/quầy
 
@@ -57,7 +57,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 | BR-B05 | Khi gửi, mỗi dòng món tự chuyển tới nơi chuẩn bị khai báo trong thực đơn (bếp hoặc quầy bia); phiếu ghi bàn, giờ gửi, người gửi, ghi chú. | NV05 | Kích hoạt |
 | BR-B06 | Mỗi lần gửi mang một mã chống trùng; gửi lại cùng mã không tạo order mới. In lại phiếu cũng không tạo order mới. | NV05 | Ràng buộc |
 | BR-B07 | Hai nhân viên gọi cùng lúc cho một phiên tạo hai order riêng, cả hai đều được giữ. | NV09 | Ràng buộc |
-| BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng. Nếu báo xong nhầm, bếp/quầy được đưa phần chưa mang ra về Đang làm, trừ khi dòng món có yêu cầu hủy chờ xử lý. Hệ thống báo phục vụ và ghi nhật ký. Phần đã mang ra không lùi. | NV21 | Ràng buộc |
+| BR-B08 | Bếp/quầy nhận phiếu theo thứ tự gửi; chuyển trạng thái dòng món Đã gửi → Đang làm → Sẵn sàng. Nếu báo xong nhầm, bếp/quầy được đưa phần chưa mang ra về Đang làm, trừ khi dòng món có yêu cầu hủy chờ xử lý hoặc đã hủy bớt phần làm xong. Hệ thống báo phục vụ và ghi nhật ký. Phần đã mang ra không lùi. | NV21 | Ràng buộc |
 | BR-B09 | Món Sẵn sàng thì hệ thống báo nhân viên phụ trách phiên; dòng món chờ quá P06 kể từ lúc gửi thì báo chậm cho quản ca, sơ đồ bàn của phục vụ và thu ngân đánh dấu bàn đó có món chậm. | NV21, NV12 | Kích hoạt |
 | BR-B10 | Bếp/quầy đánh dấu hết món hoặc đặt số suất còn lại; các dòng đã gửi chưa làm của món đó được liệt kê để xử lý theo NV06. | NV22, NV06 | Kích hoạt |
 | BR-B11 | Không quản lý kho: hết món chỉ là trạng thái do bếp/quầy cập nhật, không tự trừ tồn. | NV22 | Ràng buộc |
@@ -83,7 +83,7 @@ Bộ quy tắc hệ thống phải tuân theo, chia theo nhóm A–F của danh 
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-D01 | Chuyển bàn chỉ đến bàn Trống và không bị giữ cho lượt đặt sắp tới (BR-A04); phiên được gắn sang bàn mới, bàn cũ sang Chờ dọn. Áp dụng cả cho phiên Đã thanh toán khi khách chưa rời; phiên giữ nguyên trạng thái. | NV23 | Ràng buộc |
+| BR-D01 | Chuyển bàn chỉ đến bàn Trống và không bị giữ cho lượt đặt sắp tới (BR-A04); phiên được gắn sang bàn mới, bàn cũ sang Chờ dọn. Áp dụng cả cho phiên Đã thanh toán khi khách chưa rời; phiên giữ nguyên trạng thái. Người phụ trách phiên cũng giữ nguyên, kể cả khi bàn mới ở khu vực khác; phiên chỉ đổi người khi nhận ca hoặc bàn giao (BR-F02). | NV23 | Ràng buộc |
 | BR-D02 | Chuyển bàn không tạo lại order; các dòng món chưa phục vụ được cập nhật vị trí mới và bếp/quầy nhận thông báo. | NV23 | Kích hoạt |
 | BR-D03 | Thêm bàn vào phiên (đoàn mở rộng): bàn thêm phải Trống; mọi bàn của phiên chuyển Có khách và dùng chung order, hóa đơn. | NV24 | Ràng buộc |
 | BR-D04 | Gộp hai phiên đang phục vụ cần xác nhận của nhân viên và đại diện hai nhóm; không bao giờ gộp tự động khi chuyển vào bàn đang có khách. | NV24 | Phê duyệt |
@@ -122,17 +122,17 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-E13 | Giảm giá trong P05 thu ngân tự áp; vượt P05 cần PIN quản ca. Mọi giảm giá ghi lý do. | NV28 | Phê duyệt |
 | BR-E14 | Khi mọi hóa đơn đã thanh toán, phiên sang Đã thanh toán nhưng bàn vẫn Có khách; phiên đóng và bàn sang Chờ dọn khi nhân viên xác nhận khách đã rời (NV15). Khách gọi thêm trước khi rời thì xử lý theo BR-B01. | NV14, NV15 | Kích hoạt |
 | BR-E15 | Hóa đơn đã thanh toán không sửa; sai sót xử lý bằng chứng từ điều chỉnh liên kết hóa đơn gốc, quản ca duyệt; hoàn tiền qua phương thức gốc khi có thể. | NV29 | Phê duyệt |
-| BR-E16 | Không ghi nợ: phiên không đóng khi còn số phải trả > 0; khách bỏ về không trả thì quản ca duyệt bằng PIN, ghi nhận sự cố và đóng phiên với khoản thất thu bằng số còn phải trả. Khoản thất thu ghi ở phiên; hóa đơn chưa trả xong của phiên chuyển sang Thất thu. Phiên không có dòng món tính tiền (số phải trả = 0, không còn dòng chưa xử lý theo BR-E01) đóng bình thường, không cần duyệt. | NV14, NV11 | Phê duyệt |
+| BR-E16 | Không ghi nợ: phiên không đóng khi còn số phải trả > 0; khách bỏ về không trả thì quản ca duyệt bằng PIN, ghi nhận sự cố và đóng phiên với khoản thất thu bằng số còn phải trả. Khoản thất thu ghi ở phiên; hóa đơn chưa trả xong của phiên chuyển sang Thất thu. Phiên không có dòng món tính tiền (số phải trả = 0, không còn dòng chưa xử lý theo BR-E01) đóng bình thường, không cần duyệt; hóa đơn Mở chưa có giao dịch nào của phiên thì xóa, ghi nhật ký. | NV14, NV11 | Phê duyệt |
 
 ## F – Ca làm việc, bàn giao, đối soát
 
 | Mã | Quy tắc | NV | Loại |
 | --- | --- | --- | --- |
-| BR-F01 | Nhân viên chỉ thao tác nghiệp vụ khi đang trong một ca đã nhận; mỗi ca có một quản ca chịu trách nhiệm. Thao tác chỉ xem không yêu cầu đang trong ca, chỉ kiểm quyền theo vai trò; riêng danh sách lấy theo khu vực được giao (phiên đang mở, món chờ mang) vẫn cần ca đang mở. | NV01 | Ràng buộc |
-| BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. | NV01, NV17 | Kích hoạt |
+| BR-F01 | Nhân viên chỉ thao tác nghiệp vụ khi đang trong một ca đã nhận; mỗi ca có một quản ca chịu trách nhiệm. Thao tác chỉ xem không yêu cầu đang trong ca, chỉ kiểm quyền theo vai trò; riêng danh sách phiên mình phụ trách và món chờ mang vẫn cần ca đang mở. | NV01 | Ràng buộc |
+| BR-F02 | Nhận ca thì nhận khu vực được phân công; các phiên đang mở trong khu vực chuyển phụ trách sang người nhận. Nhận bàn giao thì nhận thêm các phiên ở khu vực khác ghi trong biên bản mà người giao còn phụ trách (BR-D01). | NV01, NV17 | Kích hoạt |
 | BR-F03 | Ca và phiên độc lập: kết thúc ca không đóng phiên, không đổi order hay hóa đơn. | NV17 | Ràng buộc |
 | BR-F04 | Nhân viên phục vụ còn phiên đang mở chỉ kết thúc ca khi đã bàn giao cho người nhận hoặc quản ca. | NV17 | Ràng buộc |
-| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý, phần chuyển khoản dư còn Chờ hoàn (BR-E09); nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
+| BR-F05 | Biên bản bàn giao tự lập gồm: bàn đang phục vụ trong khu vực của ca và bàn ở khu vực khác mà nhân viên còn phụ trách, order chờ làm, món sẵn sàng chưa mang ra, hóa đơn chưa trả, tiền cọc, yêu cầu đổi/hủy chưa xử lý, phần chuyển khoản dư còn Chờ hoàn (BR-E09); nếu nhân viên có thu hộ thì kèm khoản đã thu hộ và chênh lệch tiền. Người nhận xác nhận đã nhận. | NV17 | Kích hoạt |
 | BR-F06 | Chốt ca thu ngân: hệ thống tính số thu theo từng phương thức; thu ngân nhập tiền mặt thực đếm; chênh lệch = thực đếm − sổ sách. | NV30 | Tính toán |
 | BR-F07 | Mọi chênh lệch ≠ 0 đều ghi nhận; vượt P09 phải lập biên bản có giải trình và quản ca xác nhận. | NV30 | Phê duyệt |
 | BR-F08 | Báo cáo chốt ca kèm danh sách hủy món, giảm giá, miễn tiền, hoàn tiền trong ca, giao dịch chuyển khoản còn Chờ xác nhận, phần chuyển khoản dư còn Chờ hoàn hoặc đã hoàn ngoài hệ thống trong ca (BR-E09). | NV30 | Kích hoạt |

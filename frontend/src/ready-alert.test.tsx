@@ -17,7 +17,7 @@ function Probe({ on }: { on: boolean }) {
   return (
     <div>
       <p>{waiting}|{fresh.map((l) => l.menuItemName).join()}<i>{fresh.flatMap((l) => l.tableCodes).join()}</i></p>
-      <span data-undone>{undone.map((l) => `Bàn ${l.tableCodes.join(', ')}: ${l.menuItemName}`).join(';')}</span>
+      <span data-undone>{undone.map((l) => `Bàn ${l.tableCodes.join(', ')}: ${l.menuItemName}${l.qtyLeft ? ` còn ${l.qtyLeft}` : ''}`).join(';')}</span>
       <button type="button" onClick={dismissUndone}>Tắt</button>
     </div>
   )
@@ -36,7 +36,7 @@ it('BR-B09: món xong thì hiện tên món, số phần chờ mang; mang hết 
   await act(async () => handlers.get('line.ready')!(ready))
   expect(host.querySelector('p')!.textContent).toBe('3|NemB05') // BR-D02: khách đã chuyển từ B02 sang B05
   api.mockResolvedValue([{ id: 8, tables: [{ code: 'B07' }], qtyReadyToServe: 4, qtyOrdered: 4, qtyCancelled: 1, qtyServed: 0 }])
-  await act(async () => handlers.get('session.table_changed')!())
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 1, toTableCodes: ['B07'] }))
   expect(host.querySelector('p')!.textContent).toBe('3|NemB07')
   api.mockResolvedValue([])
   await act(async () => handlers.get('line.served')!())
@@ -117,4 +117,29 @@ it('NV21 BR-B08: line.ready_undone tải lại số chờ mang, hiện thông b�
     act(() => root.unmount())
     vi.unstubAllGlobals()
   }
+})
+
+it('BR-B08, BR-D02: thông báo chưa xong đổi theo bàn mới và số còn mang được', async () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const undone = () => host.querySelector('[data-undone]')!.textContent
+  const line = (code: string, qtyServed: number) => [{ id: 8, tables: [{ code }], qtyReadyToServe: 2 - qtyServed, qtyOrdered: 3, qtyCancelled: 0, qtyServed }]
+  api.mockResolvedValue(line('3', 0))
+  await act(async () => root.render(<Probe on />))
+  await act(async () => handlers.get('line.ready_undone')!({ ...ready, sessionId: 1, tableCodes: ['3'], qtyLeft: 2 }))
+  expect(undone()).toBe('Bàn 3: Nem còn 2')
+  api.mockResolvedValue(line('8', 1))
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 1, toTableCodes: ['8'] }))
+  expect(undone()).toBe('Bàn 8: Nem còn 1')
+  api.mockResolvedValue([]) // phần đã xong được mang hết, phần lùi vẫn đang làm
+  await act(async () => handlers.get('line.served')!())
+  expect(undone()).toBe('Bàn 8: Nem')
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 1, toTableCodes: ['9'] }))
+  expect(undone()).toBe('Bàn 9: Nem')
+  // Phiên bị gộp: món theo phiên nhận, lần đổi bàn sau vẫn cập nhật
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 2, mergedSessionId: 1, toTableCodes: ['9', '10'] }))
+  expect(undone()).toBe('Bàn 9, 10: Nem')
+  await act(async () => handlers.get('session.table_changed')!({ sessionId: 2, toTableCodes: ['10', '12'] }))
+  expect(undone()).toBe('Bàn 10, 12: Nem')
+  act(() => root.unmount())
 })

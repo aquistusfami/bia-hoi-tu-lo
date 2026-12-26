@@ -18,7 +18,7 @@ import {
 } from '../common/prisma.service.js';
 import { RealtimeGateway } from '../common/realtime.gateway.js';
 import type { SessionStatus } from '../generated/prisma/client.js';
-import { isChargeable } from './cancel-quantities.js';
+import { isChargeable, owesCrate } from './cancel-quantities.js';
 import {
   applyReturn,
   LineQuantityError,
@@ -139,7 +139,7 @@ export class ReturnRequestService {
     return served
       // Dòng vừa miễn hết mà còn yêu cầu trả thì vẫn hiện để rút được.
       .filter(
-        (l) => l.returnRequests.length > 0 || (!billed.has(l.id) && isChargeable(l)),
+        (l) => l.returnRequests.length > 0 || (!billed.has(l.id) && (isChargeable(l) || owesCrate(l))),
       )
       .map((l) => {
         const pending = l.returnRequests[0] ?? null;
@@ -232,7 +232,7 @@ export class ReturnRequestService {
         if (!unitOf(line).returnable)
           throw badRequest(
             'RETURN_NOT_ALLOWED',
-            `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, P07)`,
+            `${lineName(line)} không nhận trả (chỉ chai/lon nguyên nắp, hàng đóng gói chưa bóc, P07)`,
           );
         await this.assertNotBilled(line, tx); // BR-E15
         if (await this.returns.findPendingForLine(line.id, tx))

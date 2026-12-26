@@ -18,7 +18,8 @@ export interface DomainEventMap {
     sessionId: number;
     fromTableIds: number[];
     toTableIds: number[];
-    toTableCodes: string[];
+    toTableCodes: string[]; // mọi bàn của phiên sau khi đổi, không chỉ bàn vừa thêm
+    mergedSessionId?: number; // UC-D03: phiên bị gộp, món của nó nay thuộc sessionId
     changedAt: Date;
   };
   // UC-C02 / BR-C04: session phát yêu cầu hủy tới bếp/quầy qua dispatch.

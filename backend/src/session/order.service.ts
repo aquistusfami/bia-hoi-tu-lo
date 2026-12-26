@@ -38,9 +38,7 @@ export class OrderService {
 
   async getOpenSessionsForStaff(user: AuthUser) {
     await this.currentShift.require(user.id);
-    const shift = await this.currentShift.findOpen(user.id);
-    const areaIds = shift?.areaIds ?? [];
-    const sessions = await this.sessions.findOpenByStaffAndAreas(user.id, areaIds);
+    const sessions = await this.sessions.findOpenByStaff(user.id);
     return sessions.map((session) => ({
       id: session.id,
       status: session.status,

@@ -23,6 +23,7 @@ function setup(sessionStatus: string | null = 'SERVING') {
   const links = {
     hasOpenTable: vi.fn().mockResolvedValue(true),
     moveTable: vi.fn().mockResolvedValue(undefined),
+    openCodes: vi.fn().mockResolvedValue(['A02', 'A07']),
   };
   const tables = {
     occupy: vi.fn().mockResolvedValue(['A02']),
@@ -63,7 +64,7 @@ describe('SessionTransferService.transfer (UC-D01)', () => {
       sessionId: 5,
       fromTableIds: [1],
       toTableIds: [2],
-      toTableCodes: ['A02'],
+      toTableCodes: ['A02', 'A07'], // phiên đang ghép thêm A07
       changedAt: now,
     });
   });

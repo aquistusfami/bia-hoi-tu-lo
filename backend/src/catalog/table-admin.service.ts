@@ -10,6 +10,7 @@ import {
   isUniqueViolation,
   PrismaService,
 } from '../common/prisma.service.js';
+import { TableBookingGuard } from '../common/table-booking.guard.js';
 import {
   type TableData,
   TableAdminRepository,
@@ -29,6 +30,7 @@ export class TableAdminService {
     private readonly tables: TableRepository,
     private readonly audit: AuditService,
     private readonly prisma: PrismaService,
+    private readonly bookings: TableBookingGuard,
   ) {}
 
   createArea(user: AuthUser, name: string, device?: string) {
@@ -115,6 +117,10 @@ export class TableAdminService {
             ? `Bàn ${before.code} đang ${statusLabel[before.status]}, chỉ bàn Trống mới ngừng sử dụng được`
             : `Bàn ${before.code} đang ${statusLabel[before.status]}, chỉ bàn Ngừng sử dụng mới dùng lại được ở đây`,
         );
+
+      // BR-A13: ngừng bàn còn lượt đặt thì đến giờ không nhận được khách.
+      if (toggled && status === 'OUT_OF_SERVICE')
+        await this.bookings.assertNoBooking(id, tx);
 
       if (toggled) await this.tables.setStatus([id], status, tx);
       const table = await this.admin.updateTable(id, data, tx);

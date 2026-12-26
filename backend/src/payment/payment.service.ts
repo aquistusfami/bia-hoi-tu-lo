@@ -134,6 +134,7 @@ export class PaymentService {
 
       let inv = await this.mustInvoice(p.invoiceId, tx);
       const snap = await this.session.getForBilling(inv.sessionId, tx);
+      if (inv.status === 'OPEN') await this.invoiceService.requireNoPendingReturns(inv.sessionId, tx); // BR-E02, như lúc thu
       // A7: dòng món đổi mà hóa đơn chưa có giao dịch thành công thì tính lại trước khi phân bổ (BR-E05).
       if (inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion)
         inv = await this.invoiceService.refresh(user, inv, snap, tx, true);
@@ -264,6 +265,8 @@ export class PaymentService {
     // thì thu tiếp theo dòng món đã chốt của hóa đơn (BR-B01, #67).
     if (inv.status === 'OPEN' && inv.basedOnLineVersion !== snap.lineVersion)
       throw conflict('LINES_CHANGED', 'Dòng món của phiên vừa thay đổi, mở lại hóa đơn để tính lại');
+    // BR-E02: đồ trả chưa chốt mà thu thì khách trả tiền cả phần đã trả, quầy bia cũng không xác nhận được nữa.
+    if (inv.status === 'OPEN') await this.invoiceService.requireNoPendingReturns(inv.sessionId, tx);
 
     const priced = await this.invoiceService.price(snap);
     const { amountDue } = this.invoiceService.amountDue(inv, snap, priced);

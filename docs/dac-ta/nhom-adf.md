@@ -184,7 +184,7 @@ TV2 phụ trách 9 use case của nhóm A (đặt bàn, đón khách), D (chuy�
 | Tác nhân chính | Nhân viên phục vụ, thu ngân (quản ca có quyền tương tự) |
 | Mục đích | Chuyển khách của một phiên sang bàn khác mà giữ nguyên toàn bộ order, không để bếp/quầy làm trùng |
 | Tiền điều kiện | Điều kiện chung; có phiên đang mở (chưa Đã đóng) gắn với bàn nguồn |
-| Hậu điều kiện (thành công) | Phiên gắn sang **bàn đích** (Có khách); **bàn nguồn** sang Chờ dọn; order và dòng món giữ nguyên; bếp/quầy nhận vị trí mới của các dòng món chưa phục vụ; mã QR của phiên giữ nguyên (BR-B12); nhật ký (`AuditLog`) ghi người chuyển, thời điểm, thiết bị, bàn cũ và mới, lý do (BR-G05) |
+| Hậu điều kiện (thành công) | Phiên gắn sang **bàn đích** (Có khách); **bàn nguồn** sang Chờ dọn; order và dòng món giữ nguyên; bếp/quầy nhận vị trí mới của các dòng món chưa phục vụ; mã QR và người phụ trách phiên giữ nguyên, kể cả khi bàn đích ở khu vực khác (BR-B12, BR-D01); nhật ký (`AuditLog`) ghi người chuyển, thời điểm, thiết bị, bàn cũ và mới, lý do (BR-G05) |
 | Hậu điều kiện (thất bại) | Phiên vẫn ở bàn nguồn, không có thay đổi nào |
 
 ### Luồng sự kiện chính
@@ -306,7 +306,7 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 2. Hệ thống kiểm tra số phải trả còn lại bằng 0 và mọi **hóa đơn** đã thanh toán (BR-E14, BR-E16); nếu còn số phải trả thì rẽ sang A1 hoặc A3.
 3. Hệ thống yêu cầu xác nhận khách đã rời bàn.
 4. Nhân viên xác nhận khách đã rời.
-5. Hệ thống đổi phiên sang **Đã đóng**, chuyển mọi bàn của phiên sang **Chờ dọn** và vô hiệu hóa mã QR của phiên.
+5. Hệ thống xóa hóa đơn Mở chưa có giao dịch nào nếu còn (lập hóa đơn rồi mới miễn hoặc trả hết món, BR-E16) và ghi nhật ký, đổi phiên sang **Đã đóng**, chuyển mọi bàn của phiên sang **Chờ dọn** và vô hiệu hóa mã QR của phiên.
 6. Hệ thống đưa các bàn vào danh sách chờ dọn (UC-F05) và cập nhật sơ đồ bàn. Use case kết thúc.
 
 ### Luồng thay thế
@@ -347,7 +347,7 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 ### Luồng thay thế
 
 - **A1 – Bàn không còn ở trạng thái Chờ dọn** (bước 3): bàn đã được dọn hoặc đang có khách; hệ thống báo và làm mới sơ đồ.
-- **A2 – Bàn cần ngừng sử dụng** (bước 2): nhân viên báo quản lý; việc đặt trạng thái Ngừng sử dụng thuộc quản trị danh mục (UC-G03).
+- **A2 – Bàn cần ngừng sử dụng** (bước 2): nhân viên báo quản lý; việc đặt trạng thái Ngừng sử dụng thuộc quản trị danh mục (UC-G03). Bàn còn lượt đặt thì hệ thống từ chối, phải đổi bàn cho lượt đặt đó trước (BR-A13).
 - **A3 – Hủy**: nhân viên đóng màn hình, không ghi gì.
 
 ### Yêu cầu đặc biệt
