@@ -28,7 +28,7 @@ function setup(session: { id: number; status: string } | null = { id: 5, status:
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const clock = { now: () => now };
   const shift = { require: vi.fn().mockResolvedValue({ id: 1, staffId: 7, supervisorId: 1 }) };
-  const billed = { hasPaymentActivity: vi.fn().mockResolvedValue(false) };
+  const billed = { hasPaymentActivity: vi.fn().mockResolvedValue(false), discardUnpaid: vi.fn().mockResolvedValue([]) };
   const realtime = { notifyQr: vi.fn() };
   const service = new SessionClosingService(
     prisma as unknown as PrismaService,
@@ -85,11 +85,25 @@ describe('SessionClosingService.close (UC-F04)', () => {
     expect(tables.release).toHaveBeenCalledWith([1, 2], tx);
   });
 
+  it('đã lập hóa đơn rồi miễn hết món: xóa hóa đơn Mở và ghi nhật ký (BR-E16)', async () => {
+    const { service, sessions, billed, audit } = setup({ id: 5, status: 'AWAITING_PAYMENT' });
+    sessions.hasChargeableLines.mockResolvedValue(false);
+    billed.discardUnpaid.mockResolvedValue([{ id: 9, code: 'HD5-1', lines: [{ orderLineId: 3, quantity: 2 }] }]);
+    await service.close(5, true, user);
+    expect(billed.discardUnpaid).toHaveBeenCalledWith(5, tx);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'INVOICE_DISCARDED', actorId: 7, target: 'invoice:9', before: { code: 'HD5-1', lines: [{ orderLineId: 3, quantity: 2 }] } }),
+      tx,
+    );
+    expect(sessions.close).toHaveBeenCalledWith(5, now, tx);
+  });
+
   it('khách trả hết món nhưng chuyển khoản còn Chờ xác nhận: không đóng (BR-E11, BR-E16)', async () => {
     const { service, sessions, tables, billed } = setup({ id: 5, status: 'AWAITING_PAYMENT' });
     sessions.hasChargeableLines.mockResolvedValue(false);
     billed.hasPaymentActivity.mockResolvedValue(true);
     await expect(service.close(5, true, user)).rejects.toThrow(ConflictException);
+    expect(billed.discardUnpaid).not.toHaveBeenCalled();
     expect(billed.hasPaymentActivity).toHaveBeenCalledWith(5, tx);
     expect(sessions.close).not.toHaveBeenCalled();
     expect(tables.release).not.toHaveBeenCalled();

@@ -350,6 +350,7 @@ Nếu ở bước 1 khách đưa 1.000.000 tiền mặt cho cả hóa đơn: gia
 | Phiên | Chờ thanh toán → Đã thanh toán | Mọi hóa đơn của phiên Đã thanh toán | BR-E14 |
 | Phiên | Chờ thanh toán → Đã đóng | Khách bỏ về không trả; quản ca ghi sự cố, đóng với thất thu (UC-F04 A3) | BR-E16 |
 | Hóa đơn | Mở / Trả một phần → Thất thu | Phiên đóng với thất thu | BR-E16 |
+| Hóa đơn | Mở → (xóa) | Phiên đóng khi không còn gì phải trả, hóa đơn chưa có giao dịch nào (UC-F04) | BR-E16 |
 | Phiên | Đã thanh toán → Đang phục vụ | Gọi thêm khi khách chưa rời; dòng mới vào hóa đơn mới | BR-B01 |
 | Hóa đơn | (tạo) → Mở | Thu ngân bắt đầu thanh toán hoặc tách hóa đơn | – |
 | Hóa đơn | Mở → Trả một phần | Có giao dịch thành công, tổng < số phải trả | BR-E08, BR-E09 |

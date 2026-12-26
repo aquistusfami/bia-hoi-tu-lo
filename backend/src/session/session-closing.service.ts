@@ -42,6 +42,12 @@ export class SessionClosingService {
       ) {
         throw new ConflictException('Phiên còn số phải trả hoặc hóa đơn chưa thanh toán, hãy thanh toán trước (BR-E14, BR-E16)');
       }
+      // Lập hóa đơn rồi mới miễn, trả hết: không để hóa đơn Mở nằm lại ở phiên đã đóng (BR-E16).
+      for (const { id, ...before } of await this.billed.discardUnpaid(sessionId, tx))
+        await this.audit.record(
+          { action: 'INVOICE_DISCARDED', actorId: user.id, target: `invoice:${id}`, reason: 'Đóng phiên không còn gì phải trả', before: { ...before } },
+          tx,
+        );
       const tableIds = await this.sessions.openTableIds(sessionId, tx);
       await this.sessions.close(sessionId, this.clock.now(), tx); // BR-G10: giờ máy chủ
       await this.tables.release(tableIds, tx); // BR-E14: bàn Chờ dọn, không về Trống ngay

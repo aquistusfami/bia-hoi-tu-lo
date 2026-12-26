@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BilledLineGuard } from '../common/billed-line.guard.js';
+import { BilledLineGuard, type DiscardedInvoice } from '../common/billed-line.guard.js';
 import type { DbTx } from '../common/prisma.service.js';
 import { InvoiceRepository } from './invoice.repository.js';
 
@@ -17,5 +17,9 @@ export class InvoiceBilledLineGuard extends BilledLineGuard {
 
   hasPaymentActivity(sessionId: number, tx?: DbTx): Promise<boolean> {
     return this.invoices.hasPaymentActivity(sessionId, tx);
+  }
+
+  discardUnpaid(sessionId: number, tx: DbTx): Promise<DiscardedInvoice[]> {
+    return this.invoices.discardUnpaid(sessionId, tx);
   }
 }

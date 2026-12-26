@@ -306,7 +306,7 @@ Tầng Mở rộng: chỉ đặc tả và kiểm trên đặc tả (kịch bản
 2. Hệ thống kiểm tra số phải trả còn lại bằng 0 và mọi **hóa đơn** đã thanh toán (BR-E14, BR-E16); nếu còn số phải trả thì rẽ sang A1 hoặc A3.
 3. Hệ thống yêu cầu xác nhận khách đã rời bàn.
 4. Nhân viên xác nhận khách đã rời.
-5. Hệ thống đổi phiên sang **Đã đóng**, chuyển mọi bàn của phiên sang **Chờ dọn** và vô hiệu hóa mã QR của phiên.
+5. Hệ thống xóa hóa đơn Mở chưa có giao dịch nào nếu còn (lập hóa đơn rồi mới miễn hoặc trả hết món, BR-E16) và ghi nhật ký, đổi phiên sang **Đã đóng**, chuyển mọi bàn của phiên sang **Chờ dọn** và vô hiệu hóa mã QR của phiên.
 6. Hệ thống đưa các bàn vào danh sách chờ dọn (UC-F05) và cập nhật sơ đồ bàn. Use case kết thúc.
 
 ### Luồng thay thế

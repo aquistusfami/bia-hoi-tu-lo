@@ -122,7 +122,7 @@ SL_{\text{tính tiền}} &= SL_{\text{đã phục vụ}} - SL_{\text{đã trả}
 | BR-E13 | Giảm giá trong P05 thu ngân tự áp; vượt P05 cần PIN quản ca. Mọi giảm giá ghi lý do. | NV28 | Phê duyệt |
 | BR-E14 | Khi mọi hóa đơn đã thanh toán, phiên sang Đã thanh toán nhưng bàn vẫn Có khách; phiên đóng và bàn sang Chờ dọn khi nhân viên xác nhận khách đã rời (NV15). Khách gọi thêm trước khi rời thì xử lý theo BR-B01. | NV14, NV15 | Kích hoạt |
 | BR-E15 | Hóa đơn đã thanh toán không sửa; sai sót xử lý bằng chứng từ điều chỉnh liên kết hóa đơn gốc, quản ca duyệt; hoàn tiền qua phương thức gốc khi có thể. | NV29 | Phê duyệt |
-| BR-E16 | Không ghi nợ: phiên không đóng khi còn số phải trả > 0; khách bỏ về không trả thì quản ca duyệt bằng PIN, ghi nhận sự cố và đóng phiên với khoản thất thu bằng số còn phải trả. Khoản thất thu ghi ở phiên; hóa đơn chưa trả xong của phiên chuyển sang Thất thu. Phiên không có dòng món tính tiền (số phải trả = 0, không còn dòng chưa xử lý theo BR-E01) đóng bình thường, không cần duyệt. | NV14, NV11 | Phê duyệt |
+| BR-E16 | Không ghi nợ: phiên không đóng khi còn số phải trả > 0; khách bỏ về không trả thì quản ca duyệt bằng PIN, ghi nhận sự cố và đóng phiên với khoản thất thu bằng số còn phải trả. Khoản thất thu ghi ở phiên; hóa đơn chưa trả xong của phiên chuyển sang Thất thu. Phiên không có dòng món tính tiền (số phải trả = 0, không còn dòng chưa xử lý theo BR-E01) đóng bình thường, không cần duyệt; hóa đơn Mở chưa có giao dịch nào của phiên thì xóa, ghi nhật ký. | NV14, NV11 | Phê duyệt |
 
 ## F – Ca làm việc, bàn giao, đối soát
 

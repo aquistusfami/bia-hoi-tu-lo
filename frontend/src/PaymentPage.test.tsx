@@ -79,6 +79,17 @@ it('BR-E16: tạm tính không còn gì phải thu thì đóng phiên được n
   expect(paths.indexOf('/sessions/1/close')).toBeGreaterThan(paths.indexOf('/sessions/1/invoice'))
 })
 
+it.each([['SPLIT_TOTAL_DECREASED', true], ['RETURN_PENDING', false]])('BR-E16: hóa đơn báo %s thì đóng phiên: %s', async (code, closes) => {
+  responses['/sessions/1/prebill'] = { ...prebill, subtotal: 0, amountDue: 0, remaining: 0 }
+  api.mockImplementation(async (path: string) => {
+    if (path === '/sessions/1/invoice') throw new ApiError('Không lập được hóa đơn', 409, code)
+    return responses[path]
+  })
+  await requestPayment()
+  await click('Khách đã rời, đóng phiên')
+  expect(api.mock.calls.some((c) => c[0] === '/sessions/1/close')).toBe(closes)
+})
+
 it.each(['EQUAL', 'BY_AMOUNT'])('BR-E07: %s không hiện bảng món trống, vẫn có tổng tiền', async (splitMode) => {
   responses['/sessions/1/invoice'] = { invoices: [{ ...invoice, splitMode }] }
   await requestPayment()
