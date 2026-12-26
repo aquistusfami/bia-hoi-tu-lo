@@ -313,7 +313,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       ];
       if (action === 'READY') this.realtime.emitToRooms(waiterRooms, 'line.ready', statusPayload);
       // Màn chi tiết bàn của người ngoài khu chỉ nghe phòng phiên; số còn lấy được để phục vụ khỏi bỏ sót phần đã xong.
-      else this.realtime.emitToRooms([...waiterRooms, `session:${updated.order.sessionId}`], 'line.ready_undone', { ...statusPayload, qtyLeft: undoableQty(updated) });
+      else this.realtime.emitToRooms(waiterRooms, 'line.ready_undone', { ...statusPayload, qtyLeft: undoableQty(updated) });
     }
 
     return statusPayload;
