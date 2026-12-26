@@ -34,9 +34,9 @@ ERD vẽ theo ký hiệu Chen, gồm 2 hình:
 | Hình | File | Nội dung |
 | --- | --- | --- |
 | ERD chính | [`uml/erd.svg`](uml/erd.svg) | 18 thực thể nghiệp vụ, 23 mối liên kết, đủ thuộc tính |
-| Liên kết tài khoản | [`uml/erd-tai-khoan.svg`](uml/erd-tai-khoan.svg) | `Account`, `AuditLog`, `Param` và 15 mối liên kết "ai thực hiện, ai duyệt" từ `Account` tới 9 thực thể |
+| Liên kết tài khoản | [`uml/erd-tai-khoan.svg`](uml/erd-tai-khoan.svg) | `Account`, `AuditLog`, `Param` và 16 mối liên kết "ai thực hiện, ai duyệt" từ `Account` tới 9 thực thể |
 
-Tách hình thứ hai vì 15 liên kết của `Account` nối tới gần như mọi phần của sơ đồ: vẽ chung thì đường cắt ngang toàn hình, giống lý do mô hình miền ghi chúng là thuộc tính `tên : Account`. Hai hình cộng lại có đủ 21 thực thể, 38 mối liên kết. Hai lớp kết hợp của mô hình miền (`SessionTable`, `InvoiceLine`) là mối liên kết có thuộc tính (`uses`, `billed in`), đúng cách Chen biểu diễn liên kết nhiều – nhiều.
+Tách hình thứ hai vì 16 liên kết của `Account` nối tới gần như mọi phần của sơ đồ: vẽ chung thì đường cắt ngang toàn hình, giống lý do mô hình miền ghi chúng là thuộc tính `tên : Account`. Hai hình cộng lại có đủ 21 thực thể, 39 mối liên kết. Hai lớp kết hợp của mô hình miền (`SessionTable`, `InvoiceLine`) là mối liên kết có thuộc tính (`uses`, `billed in`), đúng cách Chen biểu diễn liên kết nhiều – nhiều.
 
 Hai thực thể có thể nối bằng nhiều mối liên kết khi mỗi liên kết mang một nghĩa (một vai trò) khác nhau. `Shift` và `Handover` có `hands over` (ca giao, 1–1: mỗi ca tối đa một biên bản, mỗi biên bản bắt buộc có ca giao nên đường đôi) và `receives` (ca nhận, chưa có cho tới khi bên nhận xác nhận, đường đơn); gộp làm một thì không phân biệt được ca nào giao, ca nào nhận. Hình 2 cũng vậy: `Order` có `creates` và `sends`, `CancelRequest` có `requests`, `confirms`, `approves`. Mỗi mối liên kết thành một khóa ngoại riêng (`from_shift_id`, `to_shift_id`…).
 
